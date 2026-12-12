@@ -19,8 +19,13 @@ mkdir -p "$out"
 
 ./gradlew connectedDebugAndroidTest 2>&1 | tee "$out/gradle.log"
 status=${PIPESTATUS[0]}
-echo "$status" > "$out/exit-code"
 if [ -d app/build/outputs/androidTest-results/connected ]; then
-  cp -R app/build/outputs/androidTest-results/connected "$out/results"
+  # A partial copy could leave the gate fewer reports than ran, so a failed
+  # copy fails the attempt instead of hiding behind Gradle's 0.
+  if ! cp -R app/build/outputs/androidTest-results/connected "$out/results"; then
+    echo "run-ui-tests: copying the test results failed" | tee -a "$out/gradle.log" >&2
+    [ "$status" -eq 0 ] && status=1
+  fi
 fi
+echo "$status" > "$out/exit-code"
 exit "$status"

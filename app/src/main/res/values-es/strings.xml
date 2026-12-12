@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- tools:ignore UnusedResources is temporary: feature lanes adopt these keys; the release lane removes it. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
     <!-- Scaffold placeholder, still referenced by PlaceholderScreen and MainActivityTest. -->
     <string name="placeholder_subtitle">Tu archivo aparecerá aquí.</string>
 
@@ -181,6 +182,7 @@
     <string name="topics_pinned">Fijado</string>
     <plurals name="topics_message_count">
         <item quantity="one">mensaje</item>
+        <item quantity="many">mensajes</item>
         <item quantity="other">mensajes</item>
     </plurals>
     <!-- Image tiles when an image does not load. -->
@@ -211,6 +213,7 @@
     <string name="chat_poll_correct">Respuesta correcta</string>
     <plurals name="chat_poll_voters">
         <item quantity="one">voto</item>
+        <item quantity="many">votos</item>
         <item quantity="other">votos</item>
     </plurals>
     <string name="chat_media_too_large">No descargado (demasiado grande)</string>
