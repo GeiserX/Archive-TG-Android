@@ -1,9 +1,11 @@
 package io.github.geiserx.tgarchive.feature.search
 
 import android.icu.text.BreakIterator
+import android.icu.util.VersionInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.Locale
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -43,14 +45,18 @@ class GraphemesIcuTest {
     }
 
     @Test fun indicConjunctsMatchIcu() {
+        // Conjunct clusters (GB9c) arrived in ICU 74; an older device ICU splits them.
+        assumeTrue(VersionInfo.ICU_VERSION.major >= 74)
         agree("\u0915\u094D\u0937")
         agree("\u0915\u0937")
         agree("\u0915\u094D\u200D\u0937")
         agree("\u0995\u09CD\u09B7 \u0D15\u0D4D\u0D15 \u0C15\u0C4D\u0C37")
         agree("\u0928\u092E\u0938\u094D\u0924\u0947 \u0926\u0941\u0928\u093F\u092F\u093E")
+        agree("\u0915\u094D\u200C\u0937")
     }
 
     @Test fun controlsMarksAndHangulMatchIcu() {
         agree("e\u0301 \r\n \t\u0301 \u1100\u1161\u11A8 \u0600\t")
+        agree("\u0600\u200E a\u200Fb \u00ADx \uFEFFy")
     }
 }
