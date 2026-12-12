@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- tools:ignore UnusedResources is temporary: feature lanes adopt these keys; the release lane removes it. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
     <!-- App name, shown on the connect and About screens. Invariant. -->
     <string name="app_name" translatable="false">TG Archive</string>
 
@@ -32,6 +33,7 @@
     <string name="banner_retry">Retry</string>
     <string name="banner_dismiss">Close</string>
     <string name="common_cancel">Cancel</string>
+    <string name="common_back">Back</string>
     <!-- Connect screen. -->
     <string name="connect_intro">TG Archive reads the backups of Telegram-Archive, an open source server you run yourself. Enter its address to read your archive here.</string>
     <string name="connect_docs">What is Telegram-Archive?</string>
@@ -79,6 +81,9 @@
     <string name="search_matched_transcript">Found in a voice message transcript</string>
     <string name="search_no_text">Message without text</string>
     <string name="search_limit">There are more results than this list can show. Add words to narrow the search.</string>
+    <string name="search_no_results">No Results for “%1$s”</string>
+    <string name="search_no_results_hint">Check the spelling or try a new search.</string>
+    <string name="search_clear">Clear search</string>
     <!-- Settings. -->
     <string name="settings_title">Settings</string>
     <string name="settings_section_connection">Connection</string>
@@ -98,6 +103,11 @@
     <string name="settings_clear_cache">Clear Cache</string>
     <string name="settings_clear_cache_done">Cache cleared</string>
     <string name="settings_clear_cache_footer">Removes the photos and files kept on this device. They download again when you open them.</string>
+    <string name="settings_section_storage">Storage</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System default</string>
+    <string name="settings_section_links">Links</string>
+    <string name="settings_ios_app">TG Archive for iPhone and iPad</string>
     <string name="settings_about">About</string>
     <string name="settings_sign_out">Sign Out</string>
     <string name="settings_sign_out_confirm_title">Sign out of this server?</string>
@@ -113,9 +123,12 @@
     <string name="about_source">Source Code</string>
     <string name="about_license">License (GPL-3.0-or-later)</string>
     <string name="about_license_footer">TG Archive is free software under the GNU General Public License, version 3 or later. The source code of every version is public.</string>
+    <string name="about_open_source">Open-Source Libraries</string>
+    <string name="about_open_source_footer">TG Archive is built with these libraries. Tap one to read its license.</string>
     <!-- Chat list (tab Chats). -->
     <string name="chats_title">Chats</string>
     <string name="chats_search_prompt">Search chats</string>
+    <string name="chats_search_clear">Clear search</string>
     <string name="chats_archived">Archived (%1$d)</string>
     <string name="chats_archived_title">Archived</string>
     <string name="chats_archived_empty">No archived chats</string>
@@ -124,6 +137,8 @@
     <string name="chats_folder_all">All chats</string>
     <string name="chats_forum">Forum</string>
     <string name="chats_preview_empty">No messages</string>
+    <string name="list_no_results">No Results for “%1$s”</string>
+    <string name="list_no_results_hint">Check the spelling or try a new search.</string>
     <!-- The preview line of a chat row: sender, then the kind's glyph and the text. -->
     <string name="chats_preview_sender">%1$s: %2$s%3$s</string>
     <string name="chat_deleted_account">Deleted account</string>
@@ -183,8 +198,8 @@
     <string name="topics_closed">Closed</string>
     <string name="topics_pinned">Pinned</string>
     <plurals name="topics_message_count">
-        <item quantity="one">message</item>
-        <item quantity="other">messages</item>
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
     </plurals>
     <!-- Image tiles when an image does not load. -->
     <string name="media_downloads_off">Downloads are off for this login</string>
@@ -200,7 +215,7 @@
     <string name="chat_reply_to">Reply to %1$s: %2$s</string>
     <string name="chat_service">Chat event</string>
     <string name="chat_reaction_custom">Custom emoji</string>
-    <string name="chat_reactions_taken_back">%1$d taken back</string>
+    <string name="chat_reactions_taken_back">Taken back: %1$d</string>
     <string name="chat_jump_to_latest">Jump to latest</string>
     <string name="chat_unavailable">This chat is no longer available to this login</string>
     <string name="chat_unavailable_ok">OK</string>
@@ -230,6 +245,10 @@
     <string name="chat_voice_unsupported">This voice note can\'t be played on this device</string>
     <string name="chat_voice_unsupported_transcript">This voice note can\'t be played on this device. Its transcript is below.</string>
     <string name="chat_audio_unsupported">This file can\'t be played on this device</string>
+    <!-- Opening and saving media files. -->
+    <string name="media_no_app">No app on this device can open this file.</string>
+    <string name="media_save_as">Save As…</string>
+    <string name="media_saved_copy_note">A copy you save stays on your device after you sign out.</string>
     <!-- iPad: the detail column before a chat is open -->
     <string name="split_chats_empty_title">Choose a Chat</string>
     <string name="split_chats_empty_message">Pick a chat from the list to read it here.</string>

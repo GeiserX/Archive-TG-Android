@@ -14,7 +14,7 @@ class AppVersionTest {
 
     @Test
     fun malformedNamesHaveNoCode() {
-        listOf("1.2", "1.2.3.4", "1.2.x", "01.2.3", "1.100.0", "1.2.100", "", "1..3", "-1.2.3")
+        listOf("1.2", "1.2.3.4", "1.2.x", "01.2.3", "1.100.0", "1.2.100", "", "1..3", "-1.2.3", "429497.0.0")
             .forEach { assertNull(it, AppVersion.codeFor(it)) }
     }
 
