@@ -47,6 +47,11 @@ internal class ShellStores : ViewModel() {
         stores.clear()
     }
 
+    /** Clears only while [identity] still owns the stores: a new login's stores stay. */
+    fun clearFor(identity: String) {
+        if (this.identity == identity) clearAll()
+    }
+
     override fun onCleared() = clearAll()
 }
 
@@ -59,7 +64,7 @@ internal fun rememberShellStores(identity: String): ShellStores {
     // and keeps them.
     DisposableEffect(stores, identity) {
         onDispose {
-            if (activity?.isChangingConfigurations != true) stores.clearAll()
+            if (activity?.isChangingConfigurations != true) stores.clearFor(identity)
         }
     }
     return stores
