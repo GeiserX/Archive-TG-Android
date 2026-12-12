@@ -1,1 +1,0 @@
-- A privacy policy for Android: the app talks only to your server, keeps the session encrypted on the device, and has no analytics, ads, trackers or Google Play Services.

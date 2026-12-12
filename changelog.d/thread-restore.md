@@ -1,1 +1,0 @@
-- Return to the message you were reading when Android restarts the app in the background.

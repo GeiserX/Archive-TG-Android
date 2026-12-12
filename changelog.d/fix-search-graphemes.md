@@ -1,2 +1,0 @@
-- A very long search keeps whole characters when it is shortened to the server's limit: an Arabic number sign stays with its digit, an Indic conjunct stays whole, and a joiner after a letter no longer swallows the rest of the query.
-- Search results show the chat's photo, as the chat list does, and an access error reads the same as everywhere else.

@@ -1,1 +1,0 @@
-- Keep your open screens after rotation when the server fills in your username.

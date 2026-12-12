@@ -1,1 +1,0 @@
-- Connect to a server or open the demo, then sign in with an account or a pasted share link.

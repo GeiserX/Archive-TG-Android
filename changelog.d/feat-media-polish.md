@@ -1,2 +1,0 @@
-- Save As puts a photo, video or file in a folder you pick: use the button next to Share in the viewer, or press and hold a file in a chat. Settings now says that a copy you save stays after you sign out.
-- A file that scrolls out of view while it downloads stops downloading.

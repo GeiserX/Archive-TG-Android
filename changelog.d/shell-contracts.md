@@ -1,1 +1,0 @@
-- Follow the system's light and dark appearance everywhere, with wallpaper colours on Android 12 and later and the app's teal elsewhere.

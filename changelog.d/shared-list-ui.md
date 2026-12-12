@@ -1,1 +1,0 @@
-- Chat rows, search results and threads share one avatar with initials, one preview line for every message kind and service event, and one relative date.

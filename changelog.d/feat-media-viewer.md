@@ -1,1 +1,0 @@
-- Photos, videos, GIFs and round videos open full screen: swipe between them, pinch or double-tap a photo to zoom, and share only when the login may download.
