@@ -39,4 +39,4 @@ $notes"
 esac
 
 printf '%s\n' "$notes" | REF="$tag" REPO="$repo" perl -pe \
-  's{\]\((?!https?://|#|mailto:)([^)\s]+)\)}{](https://github.com/$ENV{REPO}/blob/$ENV{REF}/$1)}g'
+  's{\]\((?!https?://|#|mailto:)([^)\s]+)(\s+"[^"]*")?\)}{](https://github.com/$ENV{REPO}/blob/$ENV{REF}/$1$2)}g'

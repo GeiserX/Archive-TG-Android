@@ -6,7 +6,6 @@ import io.github.geiserx.tgarchive.R
 
 @Composable
 fun ApiError.message(): String {
-    if (this is ApiError.Http) return stringResource(R.string.api_error_server, status)
     return stringResource(when (this) {
         ApiError.InvalidServer -> R.string.session_error_invalid_address
         ApiError.WrongServer -> R.string.api_error_not_an_archive_server
@@ -27,6 +26,6 @@ fun ApiError.message(): String {
         ApiError.Tls -> R.string.api_error_certificate
         ApiError.Offline -> R.string.api_error_offline
         ApiError.Decoding, ApiError.Storage -> R.string.api_error_decoding
-        is ApiError.Http -> error("Handled above")
+        is ApiError.Http -> return stringResource(R.string.api_error_server, status)
     })
 }
