@@ -68,17 +68,23 @@ fun AppRoot(
             is Phase.SignIn -> Box(Modifier.fillMaxSize().testTag(RootTags.SIGN_IN)) {
                 SignInScreen(store, current)
             }
-            is Phase.Ready -> key(current.session.generation) {
-                val session = current.session
-                Box(Modifier.fillMaxSize().testTag(RootTags.READY)) {
-                    ArchiveShell(
-                        session = session,
-                        screens = screens,
-                        imageLoader = imageLoaderFor(session),
-                        connectionProblem = problem?.message(),
-                        onDismissConnectionProblem = store::dismissConnectionProblem,
-                        onExitDemo = { scope.launch { store.signOut() } },
-                    )
+            is Phase.Ready -> {
+                // Keyed by login, not generation: a login restored after process
+                // death finds its saved place again (rememberLoginKey).
+                val loginKey = rememberLoginKey(current.session)
+                key(loginKey) {
+                    val session = current.session
+                    Box(Modifier.fillMaxSize().testTag(RootTags.READY)) {
+                        ArchiveShell(
+                            session = session,
+                            loginKey = loginKey,
+                            screens = screens,
+                            imageLoader = imageLoaderFor(session),
+                            connectionProblem = problem?.message(),
+                            onDismissConnectionProblem = store::dismissConnectionProblem,
+                            onExitDemo = { scope.launch { store.signOut() } },
+                        )
+                    }
                 }
             }
         }

@@ -1,0 +1,105 @@
+package io.github.geiserx.tgarchive
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.geiserx.tgarchive.session.Hints
+import io.github.geiserx.tgarchive.session.SessionStore
+import io.github.geiserx.tgarchive.session.SessionVault
+import io.github.geiserx.tgarchive.session.StoredSession
+import io.github.geiserx.tgarchive.ui.navigation.RootTags
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * A share link that arrives while the saved session still restores must
+ * reach Connect even when the activity is recreated (rotation) in between.
+ */
+@RunWith(AndroidJUnit4::class)
+class ShareLinkRecreationTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private val app = ApplicationProvider.getApplicationContext<TGArchiveApp>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val vault = DelayedVault()
+    private lateinit var original: AppContainer
+
+    @Before
+    fun swapContainer() {
+        original = app.container
+        val store = SessionStore(
+            vault = vault,
+            scope = scope,
+            demoFactory = { error("the demo is not used here") },
+            cleanup = { _, _ -> },
+            cacheDir = null,
+        )
+        app.container = AppContainer(app, storeOverride = store)
+    }
+
+    @After
+    fun restoreContainer() {
+        app.container = original
+        scope.cancel()
+    }
+
+    private fun waitFor(tag: String) {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun linkSurvivesRecreation(intent: Intent) {
+        ActivityScenario.launch<MainActivity>(intent.setClass(app, MainActivity::class.java)).use { scenario ->
+            waitFor(RootTags.RESTORING)
+            scenario.recreate()
+            waitFor(RootTags.RESTORING)
+            vault.open.complete(Unit)
+            waitFor(RootTags.CONNECT)
+            compose.onNodeWithTag("connect.address").assertTextContains("archive.example", substring = true)
+        }
+    }
+
+    @Test
+    fun aViewLinkSurvivesRotationWhileTheSessionRestores() =
+        linkSurvivesRecreation(Intent(Intent.ACTION_VIEW, Uri.parse(LINK)))
+
+    @Test
+    fun aSentLinkSurvivesRotationWhileTheSessionRestores() =
+        linkSurvivesRecreation(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, LINK))
+
+    private companion object {
+        const val LINK = "https://archive.example/#token=abc"
+    }
+}
+
+/** A vault with nothing saved that answers only once the test opens it. */
+private class DelayedVault : SessionVault {
+    val open = CompletableDeferred<Unit>()
+    override suspend fun load(): StoredSession? {
+        open.await()
+        return null
+    }
+    override suspend fun save(session: StoredSession) = Unit
+    override suspend fun clear() = Unit
+    override suspend fun hints(): Hints {
+        open.await()
+        return Hints()
+    }
+    override suspend fun remember(hints: Hints) = Unit
+}

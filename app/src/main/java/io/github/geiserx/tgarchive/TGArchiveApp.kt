@@ -8,7 +8,7 @@ import android.app.Application
  */
 class TGArchiveApp : Application() {
     lateinit var container: AppContainer
-        private set
+        internal set // tests swap in a container with a fake vault
 
     override fun onCreate() {
         super.onCreate()

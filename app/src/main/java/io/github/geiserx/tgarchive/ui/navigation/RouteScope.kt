@@ -4,6 +4,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -35,6 +36,12 @@ internal class ShellStores : ViewModel() {
         stores.remove(key)?.clear()
     }
 
+    /** Every key a store was made for and not cleared yet. */
+    fun keys(): Set<String> = stores.keys.toSet()
+
+    /** Keys of the screens composed right now; their own onDispose cleans them up. */
+    val composed = HashSet<String>()
+
     fun clearAll() {
         stores.values.forEach(ViewModelStore::clear)
         stores.clear()
@@ -59,10 +66,32 @@ internal fun rememberShellStores(identity: String): ShellStores {
 }
 
 /**
+ * Drops the stores and saved UI state of every screen that left [live], also
+ * the ones not composed when they left: a list hidden behind a thread on a
+ * phone, or a tab that is not showing, has no composition whose onDispose
+ * could do it (reselecting Chats while a thread covers Topics, for example).
+ */
+@Composable
+internal fun PruneClosedScreens(holder: SaveableStateHolder, stores: ShellStores, live: State<Set<String>>) {
+    val known = remember { HashSet<String>() }
+    val current = live.value
+    SideEffect {
+        known += stores.keys()
+        known += current
+        val closed = known - current - stores.composed
+        for (key in closed) {
+            stores.clear(key)
+            holder.removeState(key)
+        }
+        known -= closed
+    }
+}
+
+/**
  * Hosts one route's screen: its saved UI state ([holder]) and its
  * ViewModels survive the pane being hidden, the window resizing and the
  * activity being recreated, and both are dropped once [live] no longer holds
- * [route].
+ * its key ([routeKey] of [slot] and [route]).
  */
 @Composable
 internal fun RouteScope(
@@ -71,10 +100,10 @@ internal fun RouteScope(
     identity: String,
     holder: SaveableStateHolder,
     stores: ShellStores,
-    live: State<Set<Route>>,
+    live: State<Set<String>>,
     content: @Composable () -> Unit,
 ) {
-    val key = remember(route, slot) { slot + "/" + RouteCodec.encode(route) }
+    val key = remember(route, slot) { routeKey(slot, route) }
     holder.SaveableStateProvider(key) {
         val owner = remember(key, identity) {
             object : ViewModelStoreOwner {
@@ -82,8 +111,10 @@ internal fun RouteScope(
             }
         }
         DisposableEffect(key) {
+            stores.composed += key
             onDispose {
-                if (route !in live.value) {
+                stores.composed -= key
+                if (key !in live.value) {
                     stores.clear(key)
                     holder.removeState(key)
                 }
