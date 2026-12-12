@@ -66,8 +66,8 @@ class TopicsTest {
         compose.onNodeWithTag(TopicListTags.TITLE).assertTextEquals("Book Club")
         compose.onNodeWithText("Hidden").assertDoesNotExist()
         compose.onNodeWithText(resources.getString(R.string.topics_untitled)).assertIsDisplayed()
-        val messages = resources.getQuantityString(R.plurals.topics_message_count, 12)
-        compose.onNodeWithText("12 $messages").assertIsDisplayed()
+        val messages = resources.getQuantityString(R.plurals.topics_message_count, 12, "12")
+        compose.onNodeWithText(messages).assertIsDisplayed()
         compose.onNodeWithContentDescription(resources.getString(R.string.topics_closed)).assertExists()
         compose.onNodeWithContentDescription(resources.getString(R.string.topics_pinned)).assertExists()
         // Pinned first: Rules sits above General.
