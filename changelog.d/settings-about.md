@@ -1,0 +1,1 @@
+- Settings shows where the app is connected and as whom, the archive figures, the cache with Clear Cache, the app language and the way out; About shows the version, licence and open-source libraries.

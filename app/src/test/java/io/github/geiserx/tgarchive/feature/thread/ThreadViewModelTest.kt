@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.feature.thread
 
+import androidx.compose.runtime.saveable.SaverScope
 import io.github.geiserx.tgarchive.api.*
 import io.github.geiserx.tgarchive.api.model.*
 import io.github.geiserx.tgarchive.ui.navigation.Route
@@ -21,6 +22,42 @@ class ThreadViewModelTest {
 
     @Before fun setup() = Dispatchers.setMain(main)
     @After fun cleanup() = Dispatchers.resetMain()
+
+    @Test fun manualPositionReopensItsPageAfterProcessDeath() = runTest(main) {
+        val original = ThreadViewport(manual = true, top = 80, offset = 13)
+        val saved = with(ThreadViewport.Saver) { SaverScope { true }.save(original) }
+        val restored = checkNotNull(ThreadViewport.Saver.restore(checkNotNull(saved)))
+        val model = model()
+        repo.respond = { cursor ->
+            when (cursor) {
+                Cursor.BeforeId(81) -> page(80, 79)
+                Cursor.After(80) -> page(82, 81)
+                else -> page(200, 199)
+            }
+        }
+        model.open(restored.manualTop)
+        advanceUntilIdle()
+        assertEquals(listOf(Cursor.BeforeId(81), Cursor.After(80)), repo.calls)
+        assertEquals(1, model.state.value.window.indexOf(80))
+        assertEquals(13, restored.offset)
+        assertNull(model.state.value.placement?.anchor)
+    }
+
+    @Test fun restoredManualScrollTakesPriorityOverSearchEvenOnRetry() = runTest(main) {
+        val model = model(20)
+        repo.respond = { throw ArchiveException(ApiError.Offline) }
+        model.open(restoredTop = 80)
+        advanceUntilIdle()
+        assertNull(model.state.value.placement)
+        repo.respond = { if (it is Cursor.After) page(81) else page(80) }
+        model.retry()
+        advanceUntilIdle()
+        model.open(restoredTop = 80)
+        advanceUntilIdle()
+        assertEquals(listOf(Cursor.BeforeId(81), Cursor.BeforeId(81), Cursor.After(80)), repo.calls)
+        assertEquals(Placement(1, null), model.state.value.placement)
+        assertNull(ThreadViewport(manual = false, top = 80).manualTop)
+    }
 
     @Test fun anchorLoadsContextOnceAndKeepsTopicOnBothEdges() = runTest(main) {
         val model = model(80)

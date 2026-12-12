@@ -1,0 +1,1 @@
+- Search every chat the login sees, with the matched words highlighted, and open a hit in its chat at the message.

@@ -1,0 +1,1 @@
+- Ask for local network access when your server name points to a home network address.
