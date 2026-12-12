@@ -1,5 +1,242 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- App name, shown on the connect and About screens. Invariant. -->
     <string name="app_name" translatable="false">TG Archive</string>
+
+    <!-- Scaffold placeholder, still referenced by PlaceholderScreen and MainActivityTest. -->
     <string name="placeholder_subtitle">Your archive will appear here.</string>
+
+    <!-- Errors from the archive server, one per kind (APIError.message). -->
+    <string name="api_error_unauthorized">Your session on this server ended. It may have expired, been signed out elsewhere, or the link may have been revoked. Sign in again.</string>
+    <string name="api_error_forbidden">Downloads are off for this login.</string>
+    <string name="api_error_not_found">This chat is no longer available to this login.</string>
+    <string name="api_error_rate_limited">Too many sign-in attempts from your network. Wait about 5 minutes.</string>
+    <string name="api_error_bad_request">Your server did not accept this request.</string>
+    <string name="api_error_setup_required">Your server has no login mode configured.</string>
+    <string name="api_error_server_unavailable">Your server can\'t reach its database.</string>
+    <string name="api_error_server">Your server answered with an error (%1$d).</string>
+    <string name="api_error_not_an_archive_server">This does not look like a Telegram-Archive server.</string>
+    <string name="api_error_https_required">Remote servers need https. Put your server behind a reverse proxy with a certificate.</string>
+    <string name="api_error_cancelled">The request was cancelled.</string>
+    <string name="api_error_timed_out">Your server took too long to answer.</string>
+    <string name="api_error_certificate">Your server\'s certificate can\'t be trusted.</string>
+    <string name="api_error_offline">Can\'t reach your server. Check your connection and try again.</string>
+    <string name="api_error_decoding">Your server sent an answer this version can\'t read.</string>
+    <!-- Connecting and signing in (SessionError.message). -->
+    <string name="session_error_invalid_address">Enter your server\'s address, like archive.example.com, or paste a share link.</string>
+    <string name="session_error_proxy_auth_unsupported">Proxy sign-in isn\'t supported in this version.</string>
+    <string name="session_error_busy">Already signing in.</string>
+    <string name="session_error_wrong_credentials">Wrong username or password.</string>
+    <string name="session_error_invalid_link">This link is invalid, revoked or expired.</string>
+    <!-- The error banner (ErrorBanner). -->
+    <string name="banner_retry">Retry</string>
+    <string name="banner_dismiss">Close</string>
+    <string name="common_cancel">Cancel</string>
+    <!-- Connect screen. -->
+    <string name="connect_intro">TG Archive reads the backups of Telegram-Archive, an open source server you run yourself. Enter its address to read your archive here.</string>
+    <string name="connect_docs">What is Telegram-Archive?</string>
+    <string name="connect_address_label">Server address</string>
+    <string name="connect_address_prompt">archive.example.com</string>
+    <string name="connect_address_footer">The address you open your archive at in a browser. Remote servers need https; plain http works only on your local network.</string>
+    <string name="connect_continue">Continue</string>
+    <string name="connect_paste_label">Have a share link?</string>
+    <string name="connect_paste_footer">Paste a share link to open the archive it gives access to, without an account.</string>
+    <string name="connect_setup_docs">How to set up sign-in on your server</string>
+    <string name="connect_demo">Try the Demo</string>
+    <string name="connect_demo_footer">Browse an invented archive built into the app, with no server and no account.</string>
+    <string name="demo_banner">Demo: invented chats, not a real archive</string>
+    <string name="demo_exit">Exit Demo</string>
+    <string name="demo_server">Demo archive in the app</string>
+    <!-- Sign-in screen. -->
+    <string name="signin_title">Sign In</string>
+    <string name="signin_change_server">Other Server</string>
+    <string name="signin_server">Server</string>
+    <string name="signin_server_footer">Your password or link goes only to this server.</string>
+    <string name="signin_method">Sign in with</string>
+    <string name="signin_method_account">Account</string>
+    <string name="signin_method_link">Share link</string>
+    <string name="signin_username">Username</string>
+    <string name="signin_password">Password</string>
+    <string name="signin_password_show">Show password</string>
+    <string name="signin_password_hide">Hide password</string>
+    <string name="signin_password_footer">Copied your password from a message? Tap the paste button, then the eye to check it.</string>
+    <string name="signin_token">Share link</string>
+    <string name="signin_token_prompt">Share link or token</string>
+    <string name="signin_token_footer">Paste the whole link or only its token.</string>
+    <string name="signin_submit">Sign In</string>
+    <string name="signin_footer_one_session">TG Archive keeps one session on your server and ends it when you sign out, so it never pushes out your browser\'s session.</string>
+    <string name="signin_notice_expired">Your session expired. Sign in again.</string>
+    <string name="signin_notice_local_sign_out">Your server couldn\'t be reached while signing out, so its session stays open there until it expires.</string>
+    <!-- Tabs. -->
+    <string name="tab_chats">Chats</string>
+    <string name="tab_search">Search</string>
+    <string name="tab_settings">Settings</string>
+    <!-- Search (the Search tab). -->
+    <string name="search_prompt">Search messages</string>
+    <string name="search_start_title">Search Your Archive</string>
+    <string name="search_start_description">Find messages in every chat this login can see. Words match from their start, so \"photo\" also finds \"photos\".</string>
+    <string name="search_not_indexed">Message search needs your server\'s search index. Your server builds it when its backup starts on version 8.5 or later.</string>
+    <string name="search_matched_transcript">Found in a voice message transcript</string>
+    <string name="search_no_text">Message without text</string>
+    <string name="search_limit">There are more results than this list can show. Add words to narrow the search.</string>
+    <!-- Settings. -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_connection">Connection</string>
+    <string name="settings_server">Server</string>
+    <string name="settings_signed_in_as">Signed in as</string>
+    <string name="settings_role_master">Owner</string>
+    <string name="settings_role_viewer">Viewer</string>
+    <string name="settings_role_token">Share link</string>
+    <string name="settings_role_token_named">Share link “%1$s”</string>
+    <string name="settings_role_anonymous">Open server</string>
+    <string name="settings_no_download">Downloads are off for this login.</string>
+    <string name="settings_section_archive">Archive</string>
+    <string name="settings_stats_chats">Chats</string>
+    <string name="settings_stats_messages">Messages</string>
+    <string name="settings_stats_media">Media files</string>
+    <string name="settings_stats_last_backup">Last backup</string>
+    <string name="settings_clear_cache">Clear Cache</string>
+    <string name="settings_clear_cache_done">Cache cleared</string>
+    <string name="settings_clear_cache_footer">Removes the photos and files kept on this device. They download again when you open them.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_sign_out">Sign Out</string>
+    <string name="settings_sign_out_confirm_title">Sign out of this server?</string>
+    <string name="settings_sign_out_confirm_message">TG Archive ends its session on your server and removes everything it kept on this device.</string>
+    <string name="settings_disconnect">Disconnect</string>
+    <string name="settings_disconnect_confirm_title">Disconnect from this server?</string>
+    <string name="settings_disconnect_confirm_message">TG Archive removes everything it kept on this device.</string>
+    <!-- About. -->
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_disclaimer">TG Archive is part of the open-source Telegram-Archive project and is independent of Telegram. It reads backups made by Telegram-Archive, a server you run yourself, which uses the Telegram API.</string>
+    <string name="about_privacy">Privacy Policy</string>
+    <string name="about_source">Source Code</string>
+    <string name="about_license">License (GPL-3.0-or-later)</string>
+    <string name="about_license_footer">TG Archive is free software under the GNU General Public License, version 3 or later. The source code of every version is public.</string>
+    <!-- Chat list (tab Chats). -->
+    <string name="chats_title">Chats</string>
+    <string name="chats_search_prompt">Search chats</string>
+    <string name="chats_archived">Archived (%1$d)</string>
+    <string name="chats_archived_title">Archived</string>
+    <string name="chats_archived_empty">No archived chats</string>
+    <string name="chats_empty">No chats yet</string>
+    <string name="chats_folders">Folders</string>
+    <string name="chats_folder_all">All chats</string>
+    <string name="chats_forum">Forum</string>
+    <string name="chats_preview_empty">No messages</string>
+    <!-- The preview line of a chat row: sender, then the kind's glyph and the text. -->
+    <string name="chats_preview_sender">%1$s: %2$s%3$s</string>
+    <string name="chat_deleted_account">Deleted account</string>
+    <string name="chat_placeholder">Messages open here soon</string>
+    <string name="list_retry">Retry</string>
+    <!-- The relative date of a row. -->
+    <string name="date_yesterday">Yesterday</string>
+    <!-- The preview line's label for a message without text, by kind. -->
+    <string name="preview_you">You</string>
+    <string name="preview_kind_photo">Photo</string>
+    <string name="preview_kind_video">Video</string>
+    <string name="preview_kind_video_note">Video message</string>
+    <string name="preview_kind_voice">Voice message</string>
+    <string name="preview_kind_audio">Audio</string>
+    <string name="preview_kind_animation">GIF</string>
+    <string name="preview_kind_sticker">Sticker</string>
+    <string name="preview_kind_document">File</string>
+    <string name="preview_kind_location">Location</string>
+    <string name="preview_kind_live_location">Live location</string>
+    <string name="preview_kind_venue">Place</string>
+    <string name="preview_kind_contact">Contact</string>
+    <string name="preview_kind_poll">Poll</string>
+    <string name="preview_kind_dice">Dice</string>
+    <string name="preview_kind_game">Game</string>
+    <string name="preview_kind_invoice">Invoice</string>
+    <string name="preview_kind_story">Story</string>
+    <string name="preview_kind_giveaway">Giveaway</string>
+    <string name="preview_kind_link">Link</string>
+    <string name="preview_kind_unsupported">Unsupported message</string>
+    <string name="preview_kind_message">Message</string>
+    <!-- Service rows the archive kept without a sentence, worded from the action (the server's own table). -->
+    <string name="service_joined_by_link_actor">%1$s joined the group via invite link</string>
+    <string name="service_joined_by_link">Joined the group via invite link</string>
+    <string name="service_joined_by_request_actor">%1$s joined the group</string>
+    <string name="service_joined_by_request">Joined the group</string>
+    <string name="service_edit_photo_actor">%1$s changed the group photo</string>
+    <string name="service_edit_photo">Group photo changed</string>
+    <string name="service_delete_photo_actor">%1$s removed the group photo</string>
+    <string name="service_delete_photo">Group photo removed</string>
+    <string name="service_edit_title_actor">%1$s changed the group name to “%2$s”</string>
+    <string name="service_edit_title">Group name changed to “%1$s”</string>
+    <string name="service_edit_title_unknown_actor">%1$s changed the group name</string>
+    <string name="service_edit_title_unknown">Group name changed</string>
+    <string name="service_chat_create_actor">%1$s created the group “%2$s”</string>
+    <string name="service_chat_create">Group “%1$s” created</string>
+    <string name="service_chat_create_unknown_actor">%1$s created the group</string>
+    <string name="service_chat_create_unknown">Group created</string>
+    <string name="service_channel_create_actor">%1$s created the channel “%2$s”</string>
+    <string name="service_channel_create">Channel “%1$s” created</string>
+    <string name="service_channel_create_unknown_actor">%1$s created the channel</string>
+    <string name="service_channel_create_unknown">Channel created</string>
+    <string name="service_add_user">Someone was added to the group</string>
+    <string name="service_delete_user">Someone was removed from the group</string>
+    <!-- Forum topics. -->
+    <string name="topics_empty">No topics</string>
+    <string name="topics_untitled">Untitled topic</string>
+    <string name="topics_closed">Closed</string>
+    <string name="topics_pinned">Pinned</string>
+    <plurals name="topics_message_count">
+        <item quantity="one">message</item>
+        <item quantity="other">messages</item>
+    </plurals>
+    <!-- Image tiles when an image does not load. -->
+    <string name="media_downloads_off">Downloads are off for this login</string>
+    <string name="media_missing">No preview</string>
+    <string name="media_failed">Couldn\'t load</string>
+    <!-- The thread (a chat's messages). -->
+    <string name="chat_empty">No messages</string>
+    <string name="chat_day_today">Today</string>
+    <string name="chat_deleted">Deleted in Telegram</string>
+    <string name="chat_edited">edited</string>
+    <string name="chat_pinned">Pinned</string>
+    <string name="chat_forwarded_from">Forwarded from %1$s</string>
+    <string name="chat_reply_to">Reply to %1$s: %2$s</string>
+    <string name="chat_service">Chat event</string>
+    <string name="chat_reaction_custom">Custom emoji</string>
+    <string name="chat_reactions_taken_back">%1$d taken back</string>
+    <string name="chat_jump_to_latest">Jump to latest</string>
+    <string name="chat_unavailable">This chat is no longer available to this login</string>
+    <string name="chat_unavailable_ok">OK</string>
+    <string name="chat_play">Play</string>
+    <string name="chat_transcript">Transcript</string>
+    <string name="chat_transcript_more">Show more</string>
+    <string name="chat_transcript_less">Show less</string>
+    <string name="chat_poll_quiz">Quiz</string>
+    <string name="chat_poll_closed">Closed</string>
+    <string name="chat_poll_multiple">Multiple answers</string>
+    <string name="chat_poll_correct">Correct answer</string>
+    <plurals name="chat_poll_voters">
+        <item quantity="one">vote</item>
+        <item quantity="other">votes</item>
+    </plurals>
+    <string name="chat_media_too_large">Not downloaded (too large)</string>
+    <string name="chat_media_filtered">Not downloaded (filtered)</string>
+    <string name="chat_media_not_downloaded">Not downloaded yet</string>
+    <string name="chat_media_details_not_archived">Details not archived</string>
+    <string name="chat_location_unavailable">Location unavailable</string>
+    <string name="chat_location_open_in_maps">Open in Maps</string>
+    <!-- The media viewer and in-place playback. -->
+    <string name="media_viewer_done">Done</string>
+    <string name="media_viewer_share">Share</string>
+    <string name="chat_pause">Pause</string>
+    <string name="chat_file_missing">The file is not on the server</string>
+    <string name="chat_voice_unsupported">This voice note can\'t be played on this device</string>
+    <string name="chat_voice_unsupported_transcript">This voice note can\'t be played on this device. Its transcript is below.</string>
+    <string name="chat_audio_unsupported">This file can\'t be played on this device</string>
+    <!-- iPad: the detail column before a chat is open -->
+    <string name="split_chats_empty_title">Choose a Chat</string>
+    <string name="split_chats_empty_message">Pick a chat from the list to read it here.</string>
+    <string name="split_search_empty_title">Open a Result</string>
+    <string name="split_search_empty_message">Open a result to read it in its chat, at the message.</string>
+
+    <!-- Android explanations ported from InfoPlist.strings. -->
+    <string name="local_network_permission_explanation">TG Archive connects to your archive server when you enter an address on your local network.</string>
+    <string name="export_media_explanation">TG Archive saves a photo or video you share from the archive to your photo library.</string>
 </resources>
