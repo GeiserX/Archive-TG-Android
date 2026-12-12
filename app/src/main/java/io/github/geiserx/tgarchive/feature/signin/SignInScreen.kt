@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -57,7 +58,21 @@ internal fun SignInForm(
     changeServer: () -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val usernameFocus = remember { FocusRequester() }
     val passwordFocus = remember { FocusRequester() }
+    val tokenFocus = remember { FocusRequester() }
+    // Save only a field identifier. The draft and selection stay in the ViewModel.
+    var focusedField by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        if (!model.busy) {
+            when {
+                model.share && focusedField == "link" -> tokenFocus.requestFocus()
+                !model.share && focusedField == "password" -> passwordFocus.requestFocus()
+                !model.share && focusedField == "username" -> usernameFocus.requestFocus()
+            }
+        }
+    }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     val submit: () -> Unit = {
@@ -66,7 +81,7 @@ internal fun SignInForm(
             model.submit(actions, limited)
         }
     }
-    Box(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+    Box(modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxSize().padding(horizontal = 16.dp)) {
             Column(
                 Modifier.weight(1f).fillMaxWidth().onSizeChanged { viewport = it }
@@ -97,18 +112,24 @@ internal fun SignInForm(
                 }
                 if (model.share) {
                     val available = with(density) { viewport.height.toDp() }.coerceAtLeast(48.dp)
-                    ShareLinkField(model, fieldModifier(viewport), available, submit)
+                    VisibleField(viewport, tokenFocus, { focusedField = "link" }, model.lastPaste) {
+                        ShareLinkField(model, available, submit, it)
+                    }
                 } else {
-                    OutlinedTextField(
-                        model.username, { model.username = it },
-                        modifier = fieldModifier(viewport).testTag("signin.username"),
-                        enabled = !model.busy, singleLine = true,
-                        label = { Text(stringResource(R.string.signin_username)) },
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false,
-                            capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
-                    )
-                    PasswordField(model, fieldModifier(viewport).focusRequester(passwordFocus), submit)
+                    VisibleField(viewport, usernameFocus, { focusedField = "username" }) { field ->
+                        OutlinedTextField(
+                            model.username, { model.username = it },
+                            modifier = field.testTag("signin.username"),
+                            enabled = !model.busy, singleLine = true,
+                            label = { Text(stringResource(R.string.signin_username)) },
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false,
+                                capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
+                        )
+                    }
+                    VisibleField(viewport, passwordFocus, { focusedField = "password" }, model.lastPaste) {
+                        PasswordField(model, submit, it)
+                    }
                 }
                 Text(stringResource(R.string.signin_footer_one_session), style = MaterialTheme.typography.bodySmall)
                 val error = if (limited) ApiError.RateLimited else model.error
@@ -129,19 +150,29 @@ internal fun SignInForm(
     }
 }
 
-// Scroll only on focus or geometry changes. A manual drag never triggers another request.
+// Scroll only on focus, paste or geometry changes. A manual drag never triggers another request.
 @Composable
-private fun fieldModifier(viewport: IntSize): Modifier {
+private fun VisibleField(
+    viewport: IntSize,
+    focus: FocusRequester,
+    onFocused: () -> Unit,
+    lastPaste: Int = 0,
+    content: @Composable (Modifier) -> Unit,
+) {
     val requester = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val bottom = WindowInsets.ime.getBottom(LocalDensity.current)
-    LaunchedEffect(focused, viewport, size, bottom) {
+    LaunchedEffect(focused, viewport, size, bottom, lastPaste) {
         if (focused && size.height > 0) {
             withFrameNanos { }
             requester.bringIntoView()
         }
     }
-    return Modifier.fillMaxWidth().bringIntoViewRequester(requester)
-        .onSizeChanged { size = it }.onFocusChanged { focused = it.isFocused }
+    val field = Modifier.fillMaxWidth().bringIntoViewRequester(requester).focusRequester(focus)
+        .onSizeChanged { size = it }.onFocusChanged {
+            focused = it.isFocused
+            if (focused) onFocused()
+        }
+    content(field)
 }

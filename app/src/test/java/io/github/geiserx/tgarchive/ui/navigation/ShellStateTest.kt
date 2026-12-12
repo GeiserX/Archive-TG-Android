@@ -103,7 +103,7 @@ class ShellStateTest {
         state.selectTab(ShellTab.SEARCH)
         state.open(threadA)
         val saver = ShellState.saver("session-1")
-        val saved = checkNotNull(with(saver) { SaverScope { true }.save(state) })
+        val saved = checkNotNull(with(saver) { AcceptAll.save(state) })
 
         val restored = checkNotNull(ShellState.restore("session-1", saved))
         assertEquals(ShellTab.SEARCH, restored.tab)
@@ -132,4 +132,8 @@ class ShellStateTest {
         assertNull(ShellState.restore("s", good.dropLast(1)))
         assertNull(ShellState.restore("s", "not a list"))
     }
+}
+
+private object AcceptAll : SaverScope {
+    override fun canBeSaved(value: Any) = true
 }

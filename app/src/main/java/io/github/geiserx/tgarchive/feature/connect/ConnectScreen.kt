@@ -81,7 +81,7 @@ internal fun ConnectForm(
         else model.submit(actions)
     }
 
-    Box(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+    Box(modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxWidth()
                 .verticalScroll(rememberScrollState()).padding(20.dp),

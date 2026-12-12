@@ -149,6 +149,7 @@ Leave those four out. Pick exactly one cursor mode.
 | Newer | `after_id=maxLoadedId` only | Nearest greater IDs up to limit. Server reverses that slice to newest first. |
 
 Merge by ID within ref. Sort ascending by date then ID for display.
+The anchor and newer modes page by ID, and the older mode pages by date then ID. The window stays contiguous while IDs follow date order, which Telegram keeps within a chat. Imported history can break that order (an old date on a new ID), and then a search window can miss a message next to the hit. The server offers no date-based newer cursor, so we accept that gap, as the iOS app does.
 A page is full if kept plus dropped reaches the requested limit. Stop and expose Retry if a full page cannot advance the cursor.
 
 ```text
