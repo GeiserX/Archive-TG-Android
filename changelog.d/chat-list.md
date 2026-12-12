@@ -1,0 +1,1 @@
+- Browse every chat newest first, search titles, filter by folder and open the archived chats; forums open their topics.

@@ -1,0 +1,95 @@
+package io.github.geiserx.tgarchive.feature.topics
+
+import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.ArchiveException
+import androidx.compose.ui.graphics.Color
+import io.github.geiserx.tgarchive.api.model.Topic
+import io.github.geiserx.tgarchive.feature.chats.FakeListRepository
+import io.github.geiserx.tgarchive.feature.chats.chat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TopicListModelTest {
+    /**
+     * The model's scope on the test clock. Not `backgroundScope`: advanceUntilIdle
+     * does not wait for background work, so loads would never finish.
+     */
+    private fun TestScope.modelScope() = CoroutineScope(StandardTestDispatcher(testScheduler))
+
+    private fun TestScope.model(repo: FakeListRepository) = TopicListModel(repo, "forum", modelScope())
+
+    private fun topic(id: Long, pinned: Boolean = false, hidden: Boolean = false, closed: Boolean = false) =
+        Topic(id = id, title = "T$id", isPinned = pinned, isHidden = hidden, isClosed = closed)
+
+    @Test fun hiddenTopicsDropAndPinnedOnesComeFirstInServerOrder() {
+        val topics = listOf(topic(1), topic(2, pinned = true), topic(3, hidden = true), topic(4), topic(5, pinned = true),
+            topic(6, pinned = true, hidden = true), topic(7, closed = true))
+        assertEquals(listOf(2L, 5L, 1L, 4L, 7L), TopicListModel.visible(topics).map { it.id })
+    }
+
+    @Test fun loadsOnceWithTheForumsTitleAndKeepsItOnReopen() = runTest {
+        val repo = FakeListRepository(topics = { listOf(topic(1)) }, chat = { chat(it, "Book Club", forum = true) })
+        val model = model(repo)
+        model.open()
+        advanceUntilIdle()
+        assertEquals(listOf(1L), model.state.value.topics.map { it.id })
+        assertEquals("Book Club", model.state.value.chat?.title)
+        assertTrue(model.state.value.loaded)
+        model.open()
+        advanceUntilIdle()
+        assertEquals(1, repo.topicCalls)
+    }
+
+    @Test fun aMissingForumRowStillShowsTheTopics() = runTest {
+        val repo = FakeListRepository(topics = { listOf(topic(1)) })
+        val model = model(repo)
+        model.open()
+        advanceUntilIdle()
+        assertNull(model.state.value.chat)
+        assertEquals(1, model.state.value.topics.size)
+        assertNull(model.state.value.error)
+    }
+
+    @Test fun aFailureShowsTheErrorAndOpenOrRetryLoadsAgain() = runTest {
+        var fail = true
+        val repo = FakeListRepository(topics = { if (fail) throw ArchiveException(ApiError.Offline) else listOf(topic(1)) })
+        val model = model(repo)
+        model.open()
+        advanceUntilIdle()
+        assertEquals(ApiError.Offline, model.state.value.error)
+        fail = false
+        model.refresh()
+        advanceUntilIdle()
+        assertNull(model.state.value.error)
+        assertEquals(1, model.state.value.topics.size)
+    }
+
+    @Test fun aRefreshFailureKeepsTheTopics() = runTest {
+        var fail = false
+        val repo = FakeListRepository(topics = { if (fail) throw ArchiveException(ApiError.Timeout) else listOf(topic(1)) })
+        val model = model(repo)
+        model.open()
+        advanceUntilIdle()
+        fail = true
+        model.refresh()
+        advanceUntilIdle()
+        assertEquals(1, model.state.value.topics.size)
+        assertEquals(ApiError.Timeout, model.state.value.error)
+    }
+
+    @Test fun topicColoursOutOfRangeFallBackToTheAccent() {
+        assertEquals(null, topicColor(null))
+        assertEquals(null, topicColor(-1))
+        assertEquals(null, topicColor(0x1000000))
+        assertEquals(Color(0xFF6FB9F0), topicColor(0x6FB9F0))
+    }
+}
