@@ -1,0 +1,132 @@
+package io.github.geiserx.tgarchive.ui.navigation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldDefaults
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldDestinationItem
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.calculateThreePaneScaffoldValue
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
+
+/**
+ * The pane directive for the current window: Material 3 adaptive's own rule,
+ * from the window size and any separating hinge. Compact and medium widths get
+ * one pane, expanded and wider two (docs/DESIGN.md, "Adaptive layout and
+ * input").
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+internal fun rememberPaneDirective(): PaneScaffoldDirective =
+    calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+
+internal val PaneScaffoldDirective.isTwoPane: Boolean
+    get() = maxHorizontalPartitions > 1
+
+/**
+ * A list beside its detail when the window has room, otherwise one of the
+ * two. [showDetail] says the detail holds something: on one pane it then
+ * covers the list, on two the list stays beside it. The caller keeps every
+ * piece of state, so the panes can come and go with the window size without
+ * losing anything.
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+internal fun ListDetailPanes(
+    directive: PaneScaffoldDirective,
+    showDetail: Boolean,
+    modifier: Modifier = Modifier,
+    list: @Composable () -> Unit,
+    detail: @Composable () -> Unit,
+) {
+    val destination = ThreePaneScaffoldDestinationItem<Nothing>(
+        if (showDetail) ListDetailPaneScaffoldRole.Detail else ListDetailPaneScaffoldRole.List,
+    )
+    val value = calculateThreePaneScaffoldValue(
+        maxHorizontalPartitions = directive.maxHorizontalPartitions,
+        adaptStrategies = ListDetailPaneScaffoldDefaults.adaptStrategies(),
+        currentDestination = destination,
+    )
+    ListDetailPaneScaffold(
+        directive = directive,
+        value = value,
+        modifier = modifier,
+        listPane = {
+            AnimatedPane(
+                modifier = Modifier
+                    .preferredWidth(ArchiveDimens.listPaneWidth)
+                    .testTag(ShellTags.LIST_PANE),
+            ) { list() }
+        },
+        detailPane = {
+            AnimatedPane(modifier = Modifier.testTag(ShellTags.DETAIL_PANE)) { detail() }
+        },
+    )
+}
+
+/** What a list-detail tab's detail pane says before anything is open. */
+internal enum class EmptyDetail(val title: Int, val message: Int, val tag: String) {
+    CHATS(R.string.split_chats_empty_title, R.string.split_chats_empty_message, ShellTags.CHATS_EMPTY_DETAIL),
+    SEARCH(R.string.split_search_empty_title, R.string.split_search_empty_message, ShellTags.SEARCH_EMPTY_DETAIL),
+}
+
+@Composable
+internal fun EmptyDetailPrompt(kind: EmptyDetail, modifier: Modifier = Modifier) {
+    val title = stringResource(kind.title)
+    val message = stringResource(kind.message)
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp)
+                .testTag(kind.tag)
+                .semantics(mergeDescendants = true) { contentDescription = "$title. $message" },
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_tab_chats),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(48.dp),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 16.dp).widthIn(max = ArchiveDimens.formMaxWidth),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp).widthIn(max = ArchiveDimens.formMaxWidth),
+            )
+        }
+    }
+}

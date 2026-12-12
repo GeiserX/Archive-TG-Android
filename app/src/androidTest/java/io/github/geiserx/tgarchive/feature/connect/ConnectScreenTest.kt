@@ -1,0 +1,90 @@
+package io.github.geiserx.tgarchive.feature.connect
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.ArchiveException
+import io.github.geiserx.tgarchive.session.SessionActions
+import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+internal open class FormActions : SessionActions {
+    override suspend fun connect(input: String) = Unit
+    override suspend fun signIn(username: String, password: String) = Unit
+    override suspend fun signInWithToken(token: String) = Unit
+    override suspend fun startDemo() = Unit
+    override suspend fun restore() = Unit
+    override suspend fun signOut() = Unit
+    override suspend fun sessionEnded(generation: Long) = Unit
+    override suspend fun clearCache() = Unit
+}
+
+class ConnectScreenTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun emptyLoadingFailureRetryAndDemo() {
+        val model = ConnectViewModel()
+        val pending = CompletableDeferred<Unit>()
+        var attempts = 0
+        var demos = 0
+        val actions = object : FormActions() {
+            override suspend fun connect(input: String) {
+                attempts++
+                pending.await()
+                if (attempts == 1) throw ArchiveException(ApiError.Offline)
+            }
+            override suspend fun startDemo() { demos++ }
+        }
+        compose.setContent { TGArchiveTheme { ConnectForm(model, actions) } }
+        val submit = compose.onNodeWithTag("connect.submit")
+        submit.assertIsNotEnabled()
+        compose.onNodeWithTag("connect.address").performScrollTo().performTextInput("archive.example")
+        submit.performScrollTo().performClick()
+        submit.assertIsNotEnabled()
+        compose.onNodeWithTag("connect.demo").assertIsNotEnabled()
+        compose.runOnIdle { pending.complete(Unit) }
+        compose.waitUntil { model.error == ApiError.Offline }
+        submit.performScrollTo().performClick()
+        compose.waitUntil { attempts == 2 && !model.busy }
+        compose.runOnIdle { assertNull(model.error) }
+        compose.onNodeWithTag("connect.demo").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, demos) }
+    }
+
+    @Test fun pasteDisplaysOnlyTheDestinationAndLanPermissionCanBeRetried() {
+        val model = ConnectViewModel()
+        var destination: String? = null
+        val actions = object : FormActions() {
+            override suspend fun connect(input: String) { destination = input }
+        }
+        compose.setContent { TGArchiveTheme { ConnectForm(model, actions) } }
+        compose.runOnIdle {
+            model.paste("  http://archive.local/path/#token=A+b%2F  ")
+            model.submit(actions) { model.denied() }
+        }
+        compose.onNodeWithTag("connect.address").assertTextContains("http://archive.local/path")
+        compose.runOnIdle {
+            assertNull(destination)
+            assertEquals(ApiError.LocalNetworkDenied, model.error)
+            model.submit(actions)
+        }
+        compose.runOnIdle { assertEquals("  http://archive.local/path/#token=A+b%2F  ", destination) }
+    }
+
+    @Test fun acceptsOnlyExplicitArchiveSharesWithRawNonemptyFragments() {
+        fun view(input: String) = Intent(Intent.ACTION_VIEW, Uri.parse(input)).archiveShareLink()
+        assertEquals("https://archive.example/path#x=1&token=A+b%2F",
+            view("tgarchive://archive.example/path#x=1&token=A+b%2F"))
+        assertNull(view("https://archive.example?token=ignored"))
+        assertNull(view("https://archive.example#token="))
+        assertNull(view("file://archive.example#token=x"))
+        val text = "https://archive.example#token=A+b%2F"
+        assertEquals(text, Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, text).archiveShareLink())
+    }
+}
