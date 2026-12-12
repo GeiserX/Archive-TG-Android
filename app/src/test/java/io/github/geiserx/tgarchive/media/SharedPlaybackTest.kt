@@ -200,6 +200,37 @@ class SharedPlaybackTest {
         assertTrue(engine.released)
     }
 
+    @Test fun aRefreshedRowThatForbidsDownloadsCannotResumeThePausedItem() = runTest {
+        val repository = MediaRepository()
+        val playback = playback(session(repository = repository))
+        val voice = target()
+        playback.toggle(voice)
+        engine.events!!.ready(5_000)
+        playback.toggle(voice)
+        assertEquals(PlaybackStatus.PAUSED, playback.status())
+
+        // Same ref, message and key; the refreshed row now says no_download.
+        val refreshed = voice.copy(media = voice.media.copy(noDownload = true))
+        assertTrue(refreshed.sameItem(voice))
+        playback.toggle(refreshed)
+        assertEquals(PlaybackStatus.FAILED, playback.status())
+        assertTrue(playback.state.value.isFor(voice))
+        assertTrue("the paused player is let go", engine.released)
+        assertFalse(engine.calls.takeLast(2).contains("play"))
+        assertNull(playback.player.value)
+        assertEquals(1, repository.requests.size)
+    }
+
+    @Test fun aRefreshedRowThatForbidsDownloadsStopsThePlayingItem() = runTest {
+        val playback = playback()
+        val voice = target()
+        playback.toggle(voice)
+        engine.events!!.ready(5_000)
+        playback.toggle(voice.copy(media = voice.media.copy(downloaded = false)))
+        assertEquals(PlaybackStatus.FAILED, playback.status())
+        assertTrue(engine.released)
+    }
+
     @Test fun pauseIsANoOpWhenNothingPlays() = runTest {
         val playback = playback()
         playback.pause()

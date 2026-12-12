@@ -104,6 +104,16 @@ class SessionStore internal constructor(
         Unit
     }
 
+    /** Retry from the connection banner without creating a new server session. */
+    suspend fun retryVerification() {
+        val (session, record) = changes.withLock {
+            val session = ready() ?: return
+            if (session.isDemo) return
+            session to (vault.load() ?: return)
+        }
+        verifyRestored(session, record, session.repository as HttpArchiveApi)
+    }
+
     private suspend fun verifyRestored(session: Session, record: StoredSession, api: HttpArchiveApi) {
         try {
             val check = api.authCheck()
