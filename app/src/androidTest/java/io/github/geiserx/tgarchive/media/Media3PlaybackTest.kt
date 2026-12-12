@@ -2,6 +2,7 @@ package io.github.geiserx.tgarchive.media
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.AssetManager
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -38,10 +39,11 @@ class Media3PlaybackTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    // The test APK's own assets (app/src/androidTest/assets/media). Media3 reads
-    // assets and builds renderers through getApplicationContext(), which the
-    // test context lacks, so this wrapper answers as its own application context.
-    private val assetsContext: Context = object : ContextWrapper(instrumentation.context) {
+    // The app's context (audio focus and codecs need its package) reading the
+    // test APK's assets (app/src/androidTest/assets/media). Media3 reaches both
+    // through getApplicationContext(), so the wrapper answers as its own.
+    private val assetsContext: Context = object : ContextWrapper(instrumentation.targetContext) {
+        override fun getAssets(): AssetManager = instrumentation.context.assets
         override fun getApplicationContext(): Context = this
     }
     private val playback = SharedPlayback(scope, { ExoPlayerEngine(assetsContext, null) }, tickMs = 50)
