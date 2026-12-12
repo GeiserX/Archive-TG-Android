@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Telegram-Archive mark (docs/images/icon.svg of the server project): an
+  open ring that runs back around two message rows. Scaled into the adaptive
+  icon's safe zone (66 of 108 dp).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="360"
+    android:viewportHeight="360">
+    <group
+        android:pivotX="180"
+        android:pivotY="180"
+        android:scaleX="0.78"
+        android:scaleY="0.78">
+        <path
+            android:pathData="M66,210.5 A118,118 0 1,0 78,121"
+            android:strokeColor="#2DD4BF"
+            android:strokeWidth="16"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M118,106 L78,121 L70,80"
+            android:strokeColor="#2DD4BF"
+            android:strokeWidth="16"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#CCFBF1"
+            android:pathData="M122,134 h80 a16,16 0 0,1 0,32 h-80 a16,16 0 0,1 0,-32 z" />
+        <path
+            android:fillColor="#5EEAD4"
+            android:pathData="M158,194 h80 a16,16 0 0,1 0,32 h-80 a16,16 0 0,1 0,-32 z" />
+    </group>
+</vector>

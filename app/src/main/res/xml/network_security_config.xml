@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A self-hosted archive on the local network is often plain http (192.168.x.x,
+  nas.local). The platform cannot express "private addresses only", so
+  cleartext is permitted here and ServerAddress refuses plain http to any
+  host outside the local network, as iOS's NSAllowsLocalNetworking does.
+  Only system CAs are trusted.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

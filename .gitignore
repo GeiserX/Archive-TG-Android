@@ -1,0 +1,27 @@
+*.iml
+.gradle
+.kotlin
+/local.properties
+local.properties
+/.idea
+.DS_Store
+/build
+/app/build
+/app/release
+/captures
+.externalNativeBuild
+.cxx
+
+# Signing: keys never enter git
+*.jks
+*.keystore
+*.p12
+signing.properties
+
+# Beads: bead text lives in the Dolt tracker only, never in git
+.beads/issues.jsonl
+.beads/interactions.jsonl
+.beads/events.jsonl
+
+# Local build-host settings for scripts/remote-gradle.sh
+scripts/remote-gradle.env

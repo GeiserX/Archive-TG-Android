@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Telegram-Archive mark: teal on the dark plate. -->
+    <color name="icon_plate">#0E1621</color>
+    <color name="window_light">#FFFFFF</color>
+    <color name="window_dark">#0E1621</color>
+</resources>

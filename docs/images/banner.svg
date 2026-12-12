@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="TG-Archive-android"><clipPath id="k"><rect width="1200" height="300" rx="18"/></clipPath><rect width="1200" height="300" rx="18" fill="#0E1621"/>
+  <g clip-path="url(#k)">
+    <path d="M760 0 L1200 0 L1200 300 L660 300 Z" fill="#070C12"/>
+    <path d="M760 0 L660 300" stroke="#2DD4BF" stroke-width="14" stroke-opacity="0.18"/>
+    <path d="M760 0 L660 300" stroke="#2DD4BF" stroke-width="5"/>
+    <g transform="translate(790.5 -4.5) scale(0.8582)">
+  <g fill="none" stroke="#2DD4BF" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M66 210.5 A118 118 0 1 0 78 121"/>
+    <path d="M118 106 L78 121 L70 80"/>
+  </g>
+  <rect x="106" y="134" width="112" height="32" rx="16" fill="#CCFBF1"/>
+  <rect x="142" y="194" width="112" height="32" rx="16" fill="#5EEAD4"/>
+
+    </g>
+  </g>
+  <text x="80" y="142" font-family="-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="58" font-weight="800" fill="#F2F6FA" letter-spacing="-1.5">TG-Archive-android</text>
+  <rect x="84" y="164" width="64" height="5" rx="2.5" fill="#2DD4BF"/>
+  <text x="84" y="208" font-family="-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="21" fill="#8FA3B5">Read your self-hosted chat backup on your Android phone.</text>
+</svg>
