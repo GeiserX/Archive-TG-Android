@@ -154,6 +154,38 @@ class SettingsViewModelTest {
         assertFalse(model.state.value.clearing)
     }
 
+    @Test fun retryAfterAFailedClearClearsAgainWithoutReloadingStats() {
+        var failures = 1
+        val actions = object : RecordingActions() {
+            override suspend fun clearCache() {
+                super.clearCache()
+                if (failures-- > 0) throw ArchiveException(ApiError.Storage)
+            }
+        }
+        val repository = StatsRepository({ shown })
+        val model = SettingsViewModel(session(repository), actions) { 1L }
+        model.clearCache()
+        assertEquals(SettingsAction.CLEAR_CACHE, model.state.value.failed)
+        model.retry()
+        assertEquals(2, actions.clears)
+        assertEquals(1, repository.calls)
+        assertNull(model.state.value.error)
+        assertNull(model.state.value.failed)
+        assertTrue(model.state.value.cacheCleared)
+    }
+
+    @Test fun retryAfterAFailedLoadReloadsStatsWithoutClearing() {
+        val repository = StatsRepository({ throw ArchiveException(ApiError.Offline) }, { shown })
+        val actions = RecordingActions()
+        val model = SettingsViewModel(session(repository), actions) { 1L }
+        assertEquals(SettingsAction.LOAD_STATS, model.state.value.failed)
+        model.retry()
+        assertEquals(2, repository.calls)
+        assertEquals(0, actions.clears)
+        assertNull(model.state.value.failed)
+        assertEquals(shown, model.state.value.stats)
+    }
+
     @Test fun leaveSignsOutOnceWhileInFlight() {
         val gate = CompletableDeferred<Unit>()
         val actions = object : RecordingActions() {

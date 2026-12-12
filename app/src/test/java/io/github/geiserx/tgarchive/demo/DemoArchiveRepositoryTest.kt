@@ -63,7 +63,7 @@ class DemoArchiveRepositoryTest {
     @Test fun everyRowDecodesWithTheServerModels() = runBlocking {
         assertEquals(0, demo.droppedRows)
         val chats = allChats()
-        assertEquals(15, demo.chats(limit = 200).total)
+        assertEquals(15L, demo.chats(limit = 200).total)
         assertEquals(1L, demo.archivedCount())
         assertEquals(16, chats.map { it.ref }.toSet().size)
         assertEquals(2, demo.folders().size)
@@ -133,6 +133,15 @@ class DemoArchiveRepositoryTest {
         assertEquals(listOf(juniper), demo.chats(search = "juniper vale").chats.map { it.ref })
         assertEquals(listOf(mirela), demo.chats(search = "Mirela", archived = true).chats.map { it.ref })
         assertTrue(demo.chats(search = "Mirela").chats.isEmpty())
+        assertEquals(listOf(mirela), demo.chats(search = "Mirela", archived = null).chats.map { it.ref })
+
+        // No archived filter means both sets, like the server: 15 active plus 1 archived.
+        val both = demo.chats(limit = 200, archived = null)
+        assertEquals(16, both.chats.map { it.ref }.toSet().size)
+        assertEquals(16L, both.total)
+        assertEquals(allChats().map { it.ref }.toSet(), both.chats.map { it.ref }.toSet())
+        assertEquals(15, demo.chats(limit = 200, archived = false).chats.size)
+        assertEquals(listOf(mirela), demo.chats(limit = 200, archived = true).chats.map { it.ref })
 
         val first = demo.chats(limit = 10)
         assertTrue(first.hasMore)
