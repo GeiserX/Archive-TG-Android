@@ -1,0 +1,1 @@
+- Voice notes, audio files and round video messages play in place, one at a time, and stop when you leave the chat or sign out.
