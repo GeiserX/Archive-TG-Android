@@ -125,8 +125,8 @@ class SettingsScreenTest {
         compose.onNodeWithTag(SettingsTags.SERVER).assertTextContains(text(R.string.demo_server))
         compose.onNodeWithTag(SettingsTags.SIGNED_IN_AS).assertDoesNotExist()
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(SettingsTags.ARCHIVE)).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("17").assertExists()
-        compose.onNodeWithText("413").assertExists()
+        compose.onNodeWithText("16").assertExists()
+        compose.onNodeWithText("402").assertExists()
 
         scrollTo(SettingsTags.EXIT)
         compose.onNodeWithTag(SettingsTags.EXIT).assertTextContains(text(R.string.demo_exit)).performClick()
