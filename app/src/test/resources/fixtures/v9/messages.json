@@ -1,0 +1,207 @@
+[
+  {
+    "id": 29,
+    "chat_id": -1001900000002,
+    "sender_id": 7100009,
+    "sender_name": "Reader",
+    "date": "2026-10-05T13:10:00",
+    "text": "Two in the parts drawer, second shelf.",
+    "reply_to_msg_id": null,
+    "reply_to_top_id": 20,
+    "reply_to_text": null,
+    "forward_from_id": null,
+    "edit_date": null,
+    "edit_hide": 1,
+    "raw_data": {
+      "grouped_id": 9007199254740993,
+      "entities": [
+        {
+          "type": "bold",
+          "offset": 0,
+          "length": 3,
+          "document_id": 9007199254740993
+        }
+      ],
+      "forward_origin": {
+        "chat_id": 2,
+        "message_id": 3
+      },
+      "webpage": {
+        "title": "News"
+      },
+      "sticker": {
+        "emoji": "🌻"
+      }
+    },
+    "created_at": "2026-10-07T14:00:01.880391",
+    "is_outgoing": 0,
+    "is_pinned": 1,
+    "is_deleted": 0,
+    "deleted_at": null,
+    "first_name": null,
+    "last_name": null,
+    "username": null,
+    "media": {
+      "id": "009_voice",
+      "type": "voice",
+      "duration": 1.75,
+      "downloaded": true,
+      "no_download": false,
+      "transcripts": [
+        {
+          "id": 4,
+          "status": "done",
+          "text": "Hi",
+          "completed_at": "2026-10-05T13:10:00",
+          "turns": []
+        }
+      ]
+    },
+    "snapshots": {
+      "preview": {
+        "payload": {
+          "title": "Updated"
+        },
+        "observed_at": "2026-10-05T13:10:00",
+        "differs_from_first": true
+      }
+    },
+    "version_count": 0,
+    "reactions": [
+      {
+        "emoji": "👏",
+        "count": 1,
+        "user_ids": [
+          7000001
+        ]
+      }
+    ],
+    "reaction_history": [
+      {
+        "emoji": "👏",
+        "count": 1,
+        "previous_count": null,
+        "observed_at": "2026-10-05T13:11:00",
+        "source": "listener"
+      }
+    ],
+    "reaction_history_omitted": 0,
+    "removed_reactions": [
+      {
+        "emoji": "✨",
+        "count": 0,
+        "count_before": 1,
+        "removed_at": "2026-10-05T13:10:00"
+      }
+    ],
+    "sender_account_id": null,
+    "sender_avatar_url": null
+  },
+  {
+    "id": 28,
+    "date": "2026-10-05T13:10:00",
+    "raw_data": {
+      "poll": {
+        "question": "When?",
+        "answers": [
+          {
+            "text": "Now",
+            "option": "AA=="
+          }
+        ],
+        "closed": false,
+        "public_voters": true,
+        "multiple_choice": false,
+        "quiz": true,
+        "results": {
+          "total_voters": 1,
+          "results": [
+            {
+              "option": "AA==",
+              "voters": 1,
+              "correct": true
+            }
+          ]
+        }
+      }
+    },
+    "snapshots": {
+      "poll": {
+        "payload": {
+          "question": "When?",
+          "answers": [
+            {
+              "text": "Now",
+              "option": "AA=="
+            }
+          ],
+          "closed": false,
+          "public_voters": true,
+          "multiple_choice": false,
+          "quiz": true,
+          "results": {
+            "total_voters": 1,
+            "results": [
+              {
+                "option": "AA==",
+                "voters": 1,
+                "correct": true
+              }
+            ]
+          }
+        },
+        "count": 1
+      }
+    }
+  },
+  {
+    "id": 27,
+    "date": "2026-10-05T13:10:00",
+    "raw_data": {
+      "geo": {
+        "lat": 42.5,
+        "long": -1.2
+      }
+    }
+  },
+  {
+    "id": 26,
+    "date": "2026-10-05T13:10:00",
+    "raw_data": {
+      "venue": {
+        "lat": 42.5,
+        "long": -1.2,
+        "title": "Gym",
+        "venue_id": "0007"
+      }
+    }
+  },
+  {
+    "id": 25,
+    "date": "2026-10-05T13:10:00",
+    "raw_data": {
+      "geo_live": {
+        "lat": 42.5,
+        "long": -1.2,
+        "at": "2026-10-05T13:10:00",
+        "earlier": [
+          {
+            "lat": 42.5,
+            "long": -1.2,
+            "at": "2026-10-05T13:10:00"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": 24,
+    "date": "2026-10-05T13:10:00",
+    "raw_data": {
+      "contact": {
+        "first_name": "Reader",
+        "user_id": 42
+      }
+    }
+  }
+]

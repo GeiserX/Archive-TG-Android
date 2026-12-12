@@ -1,0 +1,18 @@
+{
+  "topics": [
+    {
+      "id": "39",
+      "chat_id": "-1001900000002",
+      "title": "Events",
+      "icon_color": "16749490",
+      "icon_emoji_id": null,
+      "icon_emoji": "📅",
+      "is_closed": false,
+      "is_pinned": true,
+      "is_hidden": false,
+      "date": "2026-09-08T13:59:00+00:00",
+      "message_count": "9",
+      "last_message_date": "2026-10-05T10:16:00+00:00"
+    }
+  ]
+}
