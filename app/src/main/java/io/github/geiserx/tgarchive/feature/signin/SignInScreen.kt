@@ -42,7 +42,6 @@ fun SignInScreen(store: SessionStore, phase: Phase.SignIn, modifier: Modifier = 
     key(phase) {
         model.bind(phase, store.lastUsername)
         SignInForm(model, phase, store, limited, modifier) {
-            model.clear()
             scope.launch { store.changeServer() }
         }
     }
