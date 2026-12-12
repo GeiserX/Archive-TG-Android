@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- tools:ignore UnusedResources is temporary: feature lanes adopt these keys; the release lane removes it. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
-    <!-- Scaffold placeholder, still referenced by PlaceholderScreen and MainActivityTest. -->
-    <string name="placeholder_subtitle">Tu archivo aparecerá aquí.</string>
-
+<resources>
     <!-- Errors from the archive server, one per kind (APIError.message). -->
     <string name="api_error_unauthorized">Tu sesión en este servidor ha terminado. Puede que haya caducado, que se haya cerrado en otro sitio o que el enlace se haya revocado. Vuelve a iniciar sesión.</string>
     <string name="api_error_forbidden">Las descargas están desactivadas para este acceso.</string>
@@ -16,7 +12,6 @@
     <string name="api_error_server">Tu servidor ha respondido con un error (%1$d).</string>
     <string name="api_error_not_an_archive_server">Esto no parece un servidor de Telegram-Archive.</string>
     <string name="api_error_https_required">Los servidores remotos necesitan https. Pon tu servidor detrás de un proxy inverso con certificado.</string>
-    <string name="api_error_cancelled">Se ha cancelado la petición.</string>
     <string name="api_error_timed_out">Tu servidor ha tardado demasiado en responder.</string>
     <string name="api_error_certificate">No se puede confiar en el certificado de tu servidor.</string>
     <string name="api_error_offline">No se puede conectar con tu servidor. Comprueba la conexión y vuelve a intentarlo.</string>
@@ -24,7 +19,6 @@
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Escribe la dirección de tu servidor, como archive.example.com, o pega un enlace compartido.</string>
     <string name="session_error_proxy_auth_unsupported">Esta versión no admite el inicio de sesión mediante proxy.</string>
-    <string name="session_error_busy">Ya se está iniciando sesión.</string>
     <string name="session_error_wrong_credentials">Usuario o contraseña incorrectos.</string>
     <string name="session_error_invalid_link">Este enlace no es válido, se ha revocado o ha caducado.</string>
     <!-- The error banner (ErrorBanner). -->
@@ -141,8 +135,6 @@
     <!-- The preview line of a chat row: sender, then the kind's glyph and the text. -->
     <string name="chats_preview_sender">%1$s: %2$s%3$s</string>
     <string name="chat_deleted_account">Cuenta eliminada</string>
-    <string name="chat_placeholder">Pronto verás aquí los mensajes</string>
-    <string name="list_retry">Reintentar</string>
     <!-- The relative date of a row. -->
     <string name="date_yesterday">Ayer</string>
     <!-- The preview line's label for a message without text, by kind. -->
@@ -258,5 +250,4 @@
 
     <!-- Android explanations ported from InfoPlist.strings. -->
     <string name="local_network_permission_explanation">TG Archive se conecta a tu servidor de archivo cuando introduces una dirección de tu red local.</string>
-    <string name="export_media_explanation">TG Archive guarda en tu fototeca la foto o el vídeo que compartes desde el archivo.</string>
 </resources>
