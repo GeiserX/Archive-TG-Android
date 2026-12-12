@@ -37,6 +37,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -147,12 +148,14 @@ internal fun ChatListContent(
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack, modifier = Modifier.testTag(ChatListTags.BACK)) {
-                            Icon(painterResource(R.drawable.ic_chats_back), stringResource(R.string.chats_title))
+                            Icon(painterResource(R.drawable.ic_chats_back), stringResource(R.string.common_back))
                         }
                     }
                 },
                 actions = {
-                    if (!model.archived && state.folders.isNotEmpty()) {
+                    // A restored folder filter keeps the menu, so All stays
+                    // reachable even before (or without) the folder list.
+                    if (!model.archived && (state.folders.isNotEmpty() || folderId != null)) {
                         FolderMenu(state.folders, folderId) { folderId = it }
                     }
                 },
@@ -196,7 +199,7 @@ internal fun ChatListContent(
                         }
                     }
                 }
-                LoadMoreWhenAtEnd(listState, model)
+                LoadMoreWhenAtEnd(listState, state, model)
                 Placeholder(state, model.archived, showsArchivedRow)
             }
         }
@@ -214,8 +217,14 @@ internal fun routeFor(chat: Chat): Route =
 internal fun Route.Thread.isSameScreen(other: Route.Thread?): Boolean =
     other != null && ref == other.ref && topicId == other.topicId && anchor == other.anchor
 
+/**
+ * Asks for the next page while the end of the list shows. It reads [state]
+ * through Compose state, so a page that adds no new rows (all repeats) still
+ * moves [ChatListState.nextOffset] and ends a load, and the next page goes out.
+ */
 @Composable
-private fun LoadMoreWhenAtEnd(listState: LazyListState, model: ChatListModel) {
+private fun LoadMoreWhenAtEnd(listState: LazyListState, state: ChatListState, model: ChatListModel) {
+    val current by rememberUpdatedState(state)
     val atEnd by remember(listState) {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -224,9 +233,9 @@ private fun LoadMoreWhenAtEnd(listState: LazyListState, model: ChatListModel) {
         }
     }
     LaunchedEffect(listState, model) {
-        snapshotFlow { atEnd to model.state.value.chats.size }
+        snapshotFlow { Triple(atEnd, current.nextOffset, current.loading) }
             .distinctUntilChanged()
-            .filter { it.first }
+            .filter { (end, _, loading) -> end && !loading }
             .collect { model.loadMore() }
     }
 }
@@ -246,7 +255,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
         trailingIcon = {
             if (value.isNotEmpty()) {
                 IconButton(onClick = { onChange("") }, modifier = Modifier.testTag(ChatListTags.SEARCH_CLEAR)) {
-                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.banner_dismiss))
+                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.chats_search_clear))
                 }
             }
         },
@@ -342,8 +351,8 @@ private fun Placeholder(state: ChatListState, archived: Boolean, showsArchivedRo
         applied == null || state.loading -> Unit
         applied.search.isNotEmpty() -> EmptyMessage(
             icon = R.drawable.ic_chats_search,
-            // TODO(lane H): "No results for “%1$s”" once list_no_results lands; the query alone until then.
-            text = "“${applied.search}”",
+            text = stringResource(R.string.list_no_results, applied.search),
+            hint = stringResource(R.string.list_no_results_hint),
             tag = ChatListTags.NO_MATCHES,
         )
         else -> EmptyMessage(
@@ -355,7 +364,7 @@ private fun Placeholder(state: ChatListState, archived: Boolean, showsArchivedRo
 }
 
 @Composable
-private fun EmptyMessage(icon: Int, text: String, tag: String) {
+private fun EmptyMessage(icon: Int, text: String, tag: String, hint: String? = null) {
     Column(
         modifier = Modifier.fillMaxSize().padding(32.dp).testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -373,6 +382,15 @@ private fun EmptyMessage(icon: Int, text: String, tag: String) {
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 12.dp).widthIn(max = 320.dp),
         )
+        if (hint != null) {
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp).widthIn(max = 320.dp),
+            )
+        }
     }
 }
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -23,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -67,6 +69,7 @@ object TopicListTags {
     const val EMPTY = "topics.empty"
     const val BACK = "topics.back"
     const val TITLE = "topics.title"
+    const val UNAVAILABLE_OK = "topics.unavailable.ok"
     fun row(id: Long) = "topic.row.$id"
 }
 
@@ -77,6 +80,8 @@ private const val LARGE_FONT_SCALE = 1.5f
  * A forum chat's topics, in the list pane. Tapping a topic opens the thread
  * filtered to it: the topic ID travels on every request of that thread, so
  * no unrelated message shows. [selected] tints the topic open beside the list.
+ * [onUnavailable] runs once when the forum turns out to be gone (404), so the
+ * shell can load the chat lists again; the reader then leaves with OK or Back.
  */
 @Composable
 fun Topics(
@@ -86,11 +91,12 @@ fun Topics(
     onOpen: (Route) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onUnavailable: () -> Unit = {},
 ) {
     val viewModel = viewModel(key = "topics-${session.generation}-$ref") {
         TopicListViewModel(session.repository, ref)
     }
-    TopicsContent(viewModel.model, selected, onOpen, onBack, modifier)
+    TopicsContent(viewModel.model, selected, onOpen, onBack, modifier, onUnavailable)
 }
 
 /** The list for [model]; split out so tests can drive it with a fake repository. */
@@ -102,9 +108,22 @@ internal fun TopicsContent(
     onOpen: (Route) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onUnavailable: () -> Unit = {},
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.open() }
+    LaunchedEffect(model, state.unavailable) { if (state.unavailable) onUnavailable() }
+    if (state.unavailable) {
+        AlertDialog(
+            onDismissRequest = onBack,
+            text = { Text(stringResource(R.string.chat_unavailable)) },
+            confirmButton = {
+                TextButton(onClick = onBack, modifier = Modifier.testTag(TopicListTags.UNAVAILABLE_OK)) {
+                    Text(stringResource(R.string.chat_unavailable_ok))
+                }
+            },
+        )
+    }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -119,7 +138,7 @@ internal fun TopicsContent(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag(TopicListTags.BACK)) {
-                        Icon(painterResource(R.drawable.ic_chats_back), stringResource(R.string.chats_title))
+                        Icon(painterResource(R.drawable.ic_chats_back), stringResource(R.string.common_back))
                     }
                 },
             )
@@ -143,7 +162,7 @@ internal fun TopicsContent(
                         )
                     }
                 }
-                if (state.topics.isEmpty() && state.error == null) {
+                if (state.topics.isEmpty() && state.error == null && !state.unavailable) {
                     if (state.loaded && !state.loading) {
                         Column(
                             Modifier.fillMaxSize().padding(32.dp).testTag(TopicListTags.EMPTY),

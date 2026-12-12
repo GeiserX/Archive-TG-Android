@@ -4,13 +4,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,6 +26,9 @@ import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -133,10 +137,47 @@ class ChatListTest {
         compose.onNodeWithTag(ChatListTags.SEARCH).performTextInput("zebra")
         waitForTag(ChatListTags.NO_MATCHES)
         assertEquals("zebra", repo.calls.last().search)
-        compose.onNodeWithText("“zebra”").assertIsDisplayed()
+        compose.onNodeWithText(resources.getString(R.string.list_no_results, "zebra")).assertIsDisplayed()
+        compose.onNodeWithText(resources.getString(R.string.list_no_results_hint)).assertIsDisplayed()
         compose.onNodeWithTag(ChatListTags.SEARCH_CLEAR).performClick()
         waitForTag(ChatListTags.row("hikers"))
     }
+
+    @Test
+    fun aFolderRestoredIntoAFreshModelKeepsTheMenuAndAll() {
+        val repo = FakeListRepository(
+            chats = { call -> if (call.folderId == 7L) ChatsPage(listOf(chat("work", "Work chat"))) else ChatsPage(listOf(hikers)) },
+            archivedCount = { 1 },
+            folders = { listOf(Folder(7, "Work", "💼")) },
+        )
+        var model = freshModel(repo)
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                ChatListContent(model, selected = null, onOpen = { opened += it }, onBack = null)
+            }
+        }
+        waitForTag(ChatListTags.FOLDERS)
+        compose.onNodeWithTag(ChatListTags.FOLDERS).performClick()
+        compose.onNodeWithText("💼 Work").performClick()
+        waitForTag(ChatListTags.row("work"))
+
+        // Process death: the saved folder comes back, the model and its folders do not.
+        // The folder list now fails, and the menu must still offer All.
+        repo.folders = { throw ArchiveException(ApiError.Offline) }
+        model = freshModel(repo)
+        restoration.emulateSavedInstanceStateRestore()
+        waitForTag(ChatListTags.row("work"))
+        assertEquals(7L, repo.calls.last().folderId)
+        compose.onNodeWithTag(ChatListTags.FOLDERS).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        compose.onNodeWithTag(ChatListTags.FOLDERS).performClick()
+        compose.onNodeWithTag(ChatListTags.FOLDER_ALL).performClick()
+        waitForTag(ChatListTags.row("hikers"))
+        assertEquals(null, repo.calls.last().folderId)
+    }
+
+    private fun freshModel(repo: FakeListRepository) =
+        ChatListModel(repo, archived = false, scope = CoroutineScope(SupervisorJob() + Dispatchers.Main))
 
     @Test
     fun theChatOpenBesideTheListIsMarkedSelected() {
@@ -154,7 +195,10 @@ class ChatListTest {
         })
         show(repo)
         waitForTag(ChatListTags.row("c0"))
-        compose.onNodeWithTag(ChatListTags.LIST).performScrollToNode(hasTestTag(ChatListTags.LOADING_MORE))
+        // Scroll to the footer by index (50 rows, then the footer at 50), not by
+        // its tag: the fake answers at once, so the footer can be gone before a
+        // tag search finds it.
+        compose.onNodeWithTag(ChatListTags.LIST).performScrollToIndex(50)
         compose.waitUntil(5_000) { repo.calls.any { it.offset == 50 } }
         compose.onNodeWithTag(ChatListTags.LIST).performScrollToNode(hasText("last"))
         compose.onNodeWithTag(ChatListTags.LOADING_MORE).assertDoesNotExist()

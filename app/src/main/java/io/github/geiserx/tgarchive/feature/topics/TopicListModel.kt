@@ -24,6 +24,8 @@ import kotlinx.coroutines.launch
  * @property chat the forum itself, for the title; null until it loads or when it fails.
  * @property loaded the topics answered at least once.
  * @property refreshing the running load is a pull to refresh.
+ * @property unavailable the server answered 404: the forum is gone for this
+ *   login, so nothing it showed stays on screen.
  */
 @Immutable
 data class TopicListState(
@@ -33,6 +35,7 @@ data class TopicListState(
     val refreshing: Boolean = false,
     val loaded: Boolean = false,
     val error: ApiError? = null,
+    val unavailable: Boolean = false,
 )
 
 /**
@@ -40,7 +43,9 @@ data class TopicListState(
  * out, the server's order otherwise. Closed topics stay listed and open, so
  * archived discussions stay readable. Loads once; coming back keeps what it
  * shows. The forum's own row (for the title) loads beside the topics, and its
- * failure never hides them.
+ * failure never hides them. A failed load keeps the rows it shows, except a
+ * 404: then the forum is gone, its title and topics are cleared and the model
+ * stops loading.
  */
 class TopicListModel(
     private val repository: ArchiveRepository,
@@ -54,7 +59,7 @@ class TopicListModel(
     /** Loads once, or again after a failure. */
     fun open() {
         val current = _state.value
-        if ((current.loaded && current.error == null) || job?.isActive == true) return
+        if ((current.loaded && current.error == null) || current.unavailable || job?.isActive == true) return
         load(refreshing = false)
     }
 
@@ -62,7 +67,7 @@ class TopicListModel(
     fun refresh() = load(refreshing = true)
 
     private fun load(refreshing: Boolean) {
-        if (job?.isActive == true) return
+        if (job?.isActive == true || _state.value.unavailable) return
         _state.update { it.copy(loading = true, refreshing = refreshing) }
         job = scope.launch {
             try {
@@ -83,7 +88,13 @@ class TopicListModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ArchiveException) {
-                _state.update { it.copy(error = if (e.error == ApiError.SessionEnded) null else e.error) }
+                _state.update {
+                    when (e.error) {
+                        ApiError.NotFound -> TopicListState(unavailable = true)
+                        ApiError.SessionEnded -> it.copy(error = null)
+                        else -> it.copy(error = e.error)
+                    }
+                }
             } finally {
                 _state.update { it.copy(loading = false, refreshing = false) }
             }
