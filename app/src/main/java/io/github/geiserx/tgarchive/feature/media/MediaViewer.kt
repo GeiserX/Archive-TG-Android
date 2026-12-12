@@ -170,8 +170,10 @@ fun MediaViewer(
                 val target = items[page]
                 val active = pager.settledPage == page
                 when (target.media.type) {
-                    "video", "animation" -> VideoPage(session, target, active, onChrome = { chrome = it })
-                    "video_note" -> RoundVideoPage(session, target, active, onTap = { chrome = !chrome })
+                    "video", "animation" ->
+                        VideoPage(session, target, active, onChrome = { chrome = it }, onTap = { chrome = !chrome })
+                    "video_note" ->
+                        RoundVideoPage(session, target, active, onChrome = { chrome = it }, onTap = { chrome = !chrome })
                     else -> PhotoPage(
                         session = session,
                         target = target,

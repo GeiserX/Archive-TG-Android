@@ -44,6 +44,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -146,7 +149,9 @@ internal fun failureText(error: Throwable?): String = when ((error as? HttpExcep
 /**
  * One ExoPlayer for one page, on the session's client. It plays only while its
  * page is the settled one, keeps its place and its play state through a
- * rotation, and is released when the page goes.
+ * rotation, pauses when the app goes to the background, and is released when
+ * the page goes. It is not the inline [io.github.geiserx.tgarchive.media.SharedPlayback]
+ * player, so it watches the lifecycle itself.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -189,6 +194,20 @@ private fun rememberPagePlayer(
             player.release()
         }
     }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val activity = LocalActivity.current
+    DisposableEffect(player, lifecycle) {
+        // Home, the lock screen or another app on top: stop the sound and stay
+        // paused on return. A rotation also stops the activity; it keeps playing.
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) {
+                wantPlay = false
+                player.playWhenReady = false
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(player, active) {
         player.playWhenReady = active && wantPlay
         // Saved state is written before the activity is destroyed, so keep it current while it plays.
@@ -201,18 +220,39 @@ private fun rememberPagePlayer(
     return player
 }
 
-/** A video with Media3's controls, or a GIF looping muted. A tap shows or hides the controls and the bars. */
+/**
+ * A page that cannot play shows the bars once it settles, so Done is on screen
+ * even when the reader hid them on the page before. Its status also takes a
+ * tap, like a photo's.
+ */
+@Composable
+private fun ShowBarsWhenUnplayable(active: Boolean, unplayable: Boolean, onChrome: (Boolean) -> Unit) {
+    val chrome by rememberUpdatedState(onChrome)
+    LaunchedEffect(active, unplayable) { if (active && unplayable) chrome(true) }
+}
+
+/**
+ * A video with Media3's controls, or a GIF looping muted. A tap shows or hides
+ * the controls and the bars; on a video that cannot play, [onTap] toggles the bars.
+ */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun VideoPage(session: Session, target: MediaTarget, active: Boolean, onChrome: (Boolean) -> Unit) {
+internal fun VideoPage(
+    session: Session,
+    target: MediaTarget,
+    active: Boolean,
+    onChrome: (Boolean) -> Unit,
+    onTap: () -> Unit,
+) {
     val loop = target.media.type == "animation"
     var failure by remember(target) { mutableStateOf<PlaybackStatus?>(null) }
     val player = rememberPagePlayer(session, target, active, loop) { failure = it }
     val label = stringResource(if (loop) R.string.preview_kind_animation else R.string.preview_kind_video)
     val chrome by rememberUpdatedState(onChrome)
+    ShowBarsWhenUnplayable(active, player == null || failure != null, onChrome)
     when {
-        player == null -> MediaStatus(unavailableText(session, target))
-        failure != null -> MediaStatus(statusText(failure))
+        player == null -> MediaStatus(unavailableText(session, target), Modifier.clickable(onClick = onTap))
+        failure != null -> MediaStatus(statusText(failure), Modifier.clickable(onClick = onTap))
         else -> AndroidView(
             factory = { context ->
                 PlayerView(context).apply {
@@ -241,11 +281,18 @@ internal fun VideoPage(session: Session, target: MediaTarget, active: Boolean, o
  */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun RoundVideoPage(session: Session, target: MediaTarget, active: Boolean, onTap: () -> Unit) {
+internal fun RoundVideoPage(
+    session: Session,
+    target: MediaTarget,
+    active: Boolean,
+    onChrome: (Boolean) -> Unit,
+    onTap: () -> Unit,
+) {
     var failure by remember(target) { mutableStateOf<PlaybackStatus?>(null) }
     val player = rememberPagePlayer(session, target, active, loop = false) { failure = it }
-    if (player == null) return MediaStatus(unavailableText(session, target))
-    failure?.let { return MediaStatus(statusText(it)) }
+    ShowBarsWhenUnplayable(active, player == null || failure != null, onChrome)
+    if (player == null) return MediaStatus(unavailableText(session, target), Modifier.clickable(onClick = onTap))
+    failure?.let { return MediaStatus(statusText(it), Modifier.clickable(onClick = onTap)) }
     var elapsed by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(player.isPlaying) }

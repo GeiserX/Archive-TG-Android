@@ -1,18 +1,30 @@
 package io.github.geiserx.tgarchive.feature.media
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.AssetManager
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ArchiveRepository
+import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.media.MediaTarget
@@ -52,8 +64,42 @@ class MediaViewerTest {
         isDemo = false,
     )
 
+    /** A demo-like session whose originals are the test APK's assets under media/, named by key. */
+    private fun assetSession() = Session(
+        generation = 1,
+        repository = Proxy.newProxyInstance(
+            ArchiveRepository::class.java.classLoader,
+            arrayOf(ArchiveRepository::class.java),
+        ) { proxy, method, args ->
+            when (method.name) {
+                "source" -> when (val request = args!![0]) {
+                    is MediaRequest.Original -> MediaSource.Asset("media/${request.key}")
+                    else -> MediaSource.Missing
+                }
+                "equals" -> proxy === args!![0]
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "assets"
+                else -> error("the viewer must not call ${method.name}")
+            }
+        } as ArchiveRepository,
+        host = null,
+        username = null,
+        role = Role.ANONYMOUS,
+        noDownload = false,
+        isDemo = true,
+    )
+
+    // The activity, reading the test APK's assets; Media3 reaches them through getApplicationContext().
+    private fun assetsContext(): Context = object : ContextWrapper(compose.activity) {
+        override fun getAssets(): AssetManager = InstrumentationRegistry.getInstrumentation().context.assets
+        override fun getApplicationContext(): Context = this
+    }
+
     private fun photo(id: Long, downloaded: Boolean = true, noDownload: Boolean? = null) =
         MediaTarget("chat", id, MessageMedia(id = "${id}_photo", type = "photo", downloaded = downloaded, noDownload = noDownload))
+
+    private fun video(id: Long, type: String = "video", downloaded: Boolean = true, noDownload: Boolean? = null) =
+        MediaTarget("chat", id, MessageMedia(id = "${id}_$type", type = type, downloaded = downloaded, noDownload = noDownload))
 
     private fun string(id: Int) = compose.activity.getString(id)
 
@@ -118,6 +164,58 @@ class MediaViewerTest {
         compose.onNodeWithTag(MediaViewerTags.DONE).assertDoesNotExist()
         compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).performClick()
         compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+    }
+
+    @Test fun aVideoThatCannotPlayShowsTheBarsAgainAndTakesATap() {
+        val items = listOf(photo(1, downloaded = false), video(2, noDownload = true), video(3, type = "video_note", noDownload = true))
+        val session = session()
+        compose.setContent { Viewer(session, items) }
+        val photoStatus = hasTestTag(MediaViewerTags.STATUS) and hasText(string(R.string.media_missing))
+        val videoStatus = hasTestTag(MediaViewerTags.STATUS) and hasText(string(R.string.media_downloads_off))
+        // Hide the bars on the photo, then swipe to a video that cannot play.
+        compose.onNode(photoStatus, useUnmergedTree = true).performClick()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertDoesNotExist()
+        compose.onNodeWithTag(MediaViewerTags.PAGER).performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+        // Its status hides and shows the bars like a photo's.
+        compose.onNode(videoStatus, useUnmergedTree = true).performClick()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertDoesNotExist()
+        // The round video that cannot play brings the bars back too.
+        compose.onNodeWithTag(MediaViewerTags.PAGER).performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+        compose.onNode(videoStatus, useUnmergedTree = true).performClick()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertDoesNotExist()
+        compose.onNode(videoStatus, useUnmergedTree = true).performClick()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+    }
+
+    private fun roundVideoAction(): String? = runCatching {
+        compose.onNodeWithTag(MediaViewerTags.VIDEO).fetchSemanticsNode().config[SemanticsActions.OnClick].label
+    }.getOrNull()
+
+    @Test fun goingToTheBackgroundPausesAPlayingClip() {
+        val context = assetsContext()
+        // 30 s long, so it cannot pause by reaching its end during the test.
+        val clip = video(1, type = "video_note").let {
+            it.copy(media = it.media.copy(id = "long-clip.mp4"))
+        }
+        val session = assetSession()
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides context) { Viewer(session, listOf(clip)) }
+        }
+        val pause = string(R.string.chat_pause)
+        val play = string(R.string.chat_play)
+        compose.waitUntil(10_000) { roundVideoAction() == pause }
+
+        // Home: the activity stops. Back: it stays paused.
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(5_000) { roundVideoAction() == play }
+        SystemClock.sleep(800)
+        compose.waitForIdle()
+        assertEquals(play, roundVideoAction())
     }
 
     @Test fun aSwipeMovesToTheNextItem() {
