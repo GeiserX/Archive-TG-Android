@@ -139,8 +139,8 @@ class ShellState(
     /** One Back step. Returns false when there is nothing left to undo. */
     fun goBack(): Boolean {
         when {
-            viewer != null -> viewer = null
             detailOf(tab) != null -> closeDetail(tab)
+            viewer != null -> viewer = null
             currentStack().size > 1 -> popStack()
             tab != ShellTab.CHATS -> tab = ShellTab.CHATS
             else -> return false
