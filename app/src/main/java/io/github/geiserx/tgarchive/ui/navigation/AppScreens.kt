@@ -59,7 +59,7 @@ object AppScreensTags {
  * Things that live above one screen live here:
  * - one [ViewerTargets] per session, which the thread fills before it opens
  *   the viewer and the viewer reads back;
- * - [chatsChanged], bumped when a thread finds its chat gone (404), so the
+ * - [chatsChanged], bumped when a thread or a forum finds its chat gone (404), so the
  *   chat lists load again instead of showing a chat that no longer exists.
  */
 @Stable
@@ -120,7 +120,11 @@ class AppScreens(
         selected: Route.Thread?,
         onOpen: (Route) -> Unit,
         onBack: () -> Unit,
-    ) = TopicsScreen(session, ref, selected, onOpen, onBack)
+    ) = TopicsScreen(
+        session, ref, selected, onOpen, onBack,
+        // A forum that went away (404) is gone from the chat list too.
+        onUnavailable = { changed.value += 1 },
+    )
 
     @Composable
     override fun Thread(
