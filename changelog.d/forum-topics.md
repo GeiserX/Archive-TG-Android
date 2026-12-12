@@ -1,0 +1,1 @@
+- Open a forum to see its topics, pinned first, with their icons, message counts and last dates, and read one topic at a time.
