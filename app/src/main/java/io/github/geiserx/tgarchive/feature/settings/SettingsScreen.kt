@@ -325,6 +325,8 @@ private fun LazyListScope.storage(state: SettingsState, onClearCache: () -> Unit
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     state.cacheBytes?.let { Text(Formatter.formatShortFileSize(context, it)) }
                     Text(stringResource(R.string.settings_clear_cache_footer))
+                    // Clear Cache and sign-out reach only the app's own copies (docs/DESIGN.md "Documents and export").
+                    Text(stringResource(R.string.media_saved_copy_note))
                 }
             },
             trailingContent = {

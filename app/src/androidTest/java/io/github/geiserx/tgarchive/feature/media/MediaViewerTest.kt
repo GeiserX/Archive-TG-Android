@@ -111,9 +111,10 @@ class MediaViewerTest {
         onSelect: (MediaTarget) -> Unit = {},
         onShare: ((MediaTarget) -> Unit)? = {},
         onDismiss: () -> Unit = {},
+        onSaveAs: ((MediaTarget) -> Unit)? = {},
     ) {
         TGArchiveTheme(dynamicColor = false) {
-            MediaViewer(session, items, selected, onSelect, onShare, onDismiss)
+            MediaViewer(session, items, selected, onSelect, onShare, onDismiss, onSaveAs = onSaveAs)
         }
     }
 
@@ -139,15 +140,32 @@ class MediaViewerTest {
         assertEquals(item, shared)
     }
 
+    @Test fun saveAsGoesToTheItemOnScreenNextToShare() {
+        var saved: MediaTarget? = null
+        val items = listOf(photo(1), photo(2))
+        compose.setContent { Viewer(session(), items, selected = items[1], onSaveAs = { saved = it }) }
+        compose.onNodeWithTag(MediaViewerTags.SHARE).assertIsDisplayed()
+        compose.onNodeWithTag(MediaViewerTags.SAVE_AS).assertIsDisplayed().performClick()
+        assertEquals(items[1], saved)
+    }
+
+    @Test fun noSaveAsWithoutASaveAction() {
+        compose.setContent { Viewer(session(), listOf(photo(1)), onSaveAs = null) }
+        compose.onNodeWithTag(MediaViewerTags.SAVE_AS).assertDoesNotExist()
+        compose.onNodeWithTag(MediaViewerTags.SHARE).assertIsDisplayed()
+    }
+
     @Test fun noShareWhenThisLoginCannotDownload() {
         compose.setContent { Viewer(session(noDownload = true), listOf(photo(1))) }
         compose.onNodeWithTag(MediaViewerTags.SHARE).assertDoesNotExist()
+        compose.onNodeWithTag(MediaViewerTags.SAVE_AS).assertDoesNotExist()
         compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).assertTextEquals(string(R.string.media_downloads_off))
     }
 
     @Test fun noShareForARowThatForbidsDownloadOrWasNeverArchived() {
         compose.setContent { Viewer(session(), listOf(photo(1, noDownload = true))) }
         compose.onNodeWithTag(MediaViewerTags.SHARE).assertDoesNotExist()
+        compose.onNodeWithTag(MediaViewerTags.SAVE_AS).assertDoesNotExist()
         compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).assertTextEquals(string(R.string.media_downloads_off))
     }
 

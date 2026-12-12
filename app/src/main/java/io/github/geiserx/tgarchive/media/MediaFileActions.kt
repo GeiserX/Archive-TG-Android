@@ -151,6 +151,16 @@ class MediaFileActions internal constructor(
     }
 
     /**
+     * Stops the Open, Share or Save As still staging its file, as when its
+     * document cell scrolls away. Nothing opens and no failure shows. A Save
+     * As copy the picker already started keeps going.
+     */
+    fun cancel() {
+        job?.cancel()
+        job = null
+    }
+
+    /**
      * The picker returned [destination] (null when cancelled) for the Save
      * As [token] names. A save that is gone (process death, sign-out, Clear
      * Cache) writes nothing, and the document the picker created is deleted.

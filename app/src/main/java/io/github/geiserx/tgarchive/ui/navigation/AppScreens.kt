@@ -6,33 +6,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.feature.about.AboutScreen
 import io.github.geiserx.tgarchive.feature.chats.ChatList as ChatListScreen
-import io.github.geiserx.tgarchive.feature.chats.ChatListViewModel
 import io.github.geiserx.tgarchive.feature.media.MediaViewerScreen
 import io.github.geiserx.tgarchive.feature.media.ViewerTargets
 import io.github.geiserx.tgarchive.feature.media.ViewerTargets.Companion.isViewable
 import io.github.geiserx.tgarchive.feature.search.SearchScreen
 import io.github.geiserx.tgarchive.feature.settings.SettingsScreen
 import io.github.geiserx.tgarchive.feature.thread.ThreadScreen
-import io.github.geiserx.tgarchive.feature.thread.ThreadViewModel
 import io.github.geiserx.tgarchive.feature.topics.Topics as TopicsScreen
 import io.github.geiserx.tgarchive.media.MediaFileActions
 import io.github.geiserx.tgarchive.media.MediaFiles
-import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.media.PlaybackVideoSurface
 import io.github.geiserx.tgarchive.media.SharedPlayback
 import io.github.geiserx.tgarchive.media.StopPlaybackOnLeave
@@ -98,28 +88,8 @@ class AppScreens(
         onOpen: (Route) -> Unit,
         onBack: (() -> Unit)?,
     ) {
-        RefreshOnChatsChanged(session, archived)
-        ChatListScreen(session, archived, selected, onOpen, onBack)
-    }
-
-    /**
-     * Loads the list again after a chat went away. The list's ViewModel lives
-     * in this route's store under the key ChatList uses, so this reaches the
-     * same instance (until lane B takes a change signal itself).
-     */
-    @Composable
-    private fun RefreshOnChatsChanged(session: Session, archived: Boolean) {
-        val model = viewModel(key = "chats-${session.generation}-$archived") {
-            ChatListViewModel(session.repository, archived)
-        }
-        val now by chatsChanged.collectAsStateWithLifecycle()
-        var seen by rememberSaveable { mutableLongStateOf(now) }
-        LaunchedEffect(now) {
-            if (now != seen) {
-                seen = now
-                model.model.refresh()
-            }
-        }
+        val changes by chatsChanged.collectAsStateWithLifecycle()
+        ChatListScreen(session, archived, selected, onOpen, onBack, refreshKey = changes)
     }
 
     @Composable
@@ -143,11 +113,8 @@ class AppScreens(
         onBack: (() -> Unit)?,
         onClose: () -> Unit,
     ) {
-        val scope = rememberCoroutineScope()
-        val bridge = remember(scope) { ThreadPlaybackBridge(playback, scope) }
         val fileActions = rememberMediaFileActions(session, files)
         val targets = viewerTargets(session)
-        val neighbours = threadMedia(session, route)
         StopPlaybackOnLeave(playback)
         WithFileFailure(fileActions) {
             ThreadScreen(
@@ -156,44 +123,27 @@ class AppScreens(
                 onOpen = onOpen,
                 onBack = onBack,
                 onClose = onClose,
-                playback = bridge,
-                onMedia = { tapped ->
-                    val target = tapped.toMedia()
+                playback = playback,
+                onMedia = { target, loaded ->
                     val key = target.key
                     if (target.isViewable() && key != null) {
                         playback.pause()
-                        targets.open(target, neighbours())
+                        targets.open(target, loaded)
                         onOpen(Route.Viewer(target.ref, target.messageId, key))
                     } else {
                         fileActions.open(target)
                     }
                 },
+                onSaveAs = fileActions::saveAs,
                 onUnavailable = { changed.value += 1 },
                 onSessionEnded = actions::sessionEnded,
-                openingDocument = fileActions.busy?.toThread(),
+                openingDocument = fileActions.busy,
+                // The cell that was staging left the screen: stop, as iOS does on disappear.
+                onDocumentDismiss = { fileActions.cancel() },
                 videoSurface = { target ->
-                    PlaybackVideoSurface(playback, target.toMedia(), Modifier.fillMaxSize())
+                    PlaybackVideoSurface(playback, target, Modifier.fillMaxSize())
                 },
             )
-        }
-    }
-
-    /**
-     * The media of the messages the thread has loaded, in thread order, so the
-     * viewer can swipe to the neighbours of the tapped item. The thread's
-     * ViewModel lives in this route's store under the key ThreadScreen uses.
-     */
-    @Composable
-    private fun threadMedia(session: Session, route: Route.Thread): () -> List<MediaTarget> {
-        val model = viewModel(key = "${session.generation}:${RouteCodec.encode(route)}") {
-            ThreadViewModel(session.repository, route)
-        }
-        return remember(model, route) {
-            {
-                model.state.value.window.messages.mapNotNull { message ->
-                    message.media?.let { MediaTarget(route.ref, message.id, it) }
-                }
-            }
         }
     }
 
@@ -208,6 +158,7 @@ class AppScreens(
                 playback = playback,
                 onShare = fileActions::share,
                 onBack = onBack,
+                onSaveAs = fileActions::saveAs,
             )
         }
     }
