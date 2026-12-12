@@ -4,7 +4,6 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -26,6 +25,7 @@ internal class ThreadViewport(
 ) : NestedScrollConnection {
     var manual by mutableStateOf(manual)
         private set
+    val manualTop: Long? get() = if (manual) top else null
     var ready by mutableStateOf(false)
     var measured by mutableStateOf(IntSize.Zero)
     var takeover by mutableIntStateOf(0)
@@ -50,12 +50,12 @@ internal class ThreadViewport(
 
 /** Placement is driven by navigation and measured size, never by the list's scroll offset. */
 @Composable
-internal fun rememberThreadViewport(
+internal fun PlaceMessages(
+    viewport: ThreadViewport,
     list: LazyListState,
     placement: Placement,
     window: MessageWindow,
-): ThreadViewport {
-    val viewport = rememberSaveable(placement.serial, saver = ThreadViewport.Saver) { ThreadViewport() }
+) {
     val density = LocalDensity.current.density
     val latest by rememberUpdatedState(window)
     LaunchedEffect(list, viewport, density) {
@@ -78,8 +78,8 @@ internal fun rememberThreadViewport(
                 val rows = latest
                 val id = if (manual) viewport.top else placement.anchor
                 val index = id?.let(rows::indexOf)?.takeIf { it >= 0 }
-                if (manual) {
-                    if (index != null) list.scrollToItem(index, viewport.offset)
+                if (manual && index != null) {
+                    list.scrollToItem(index, viewport.offset)
                 } else {
                     list.place(index ?: rows.messages.lastIndex, center = index != null)
                 }
@@ -100,7 +100,6 @@ internal fun rememberThreadViewport(
             }
         }
     }
-    return viewport
 }
 
 private suspend fun LazyListState.place(index: Int, center: Boolean) {
