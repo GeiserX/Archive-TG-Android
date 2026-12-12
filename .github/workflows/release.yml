@@ -1,0 +1,124 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+# Read-only unless a job asks for more.
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      # The GitHub Release and its files.
+      contents: write
+      # Keyless signing of the build provenance for the APK and the AAB.
+      id-token: write
+      attestations: write
+    env:
+      # The release certificate's SHA-256. Public; pinned so a build signed by
+      # any other key never reaches the Releases page.
+      EXPECTED_CERT_SHA256: 7b70127eb77d9ab509ac69389c7945d37097e309fc0cbdd667f8f3507aa26405
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # F-Droid rebuilds from gradle.properties without our -P flags, so a tag
+      # that disagrees with the file ships an APK F-Droid can never reproduce.
+      # Stop before building.
+      - name: Check gradle.properties matches the tag
+        run: ./scripts/check-release-version.sh "$GITHUB_REF_NAME"
+
+      # The release notes are the tag's CHANGELOG.md entry. Written before the
+      # build, so a tag without an entry fails before anything is published.
+      - name: Write the release notes from the changelog
+        run: ./scripts/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          # A release builds from scratch: no cache from another branch's build.
+          cache-disabled: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Decode the release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::the KEYSTORE_BASE64 secret is not set"; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      # gradle.properties already holds the tag's version (checked above), so
+      # no -P override: the build is exactly what F-Droid rebuilds.
+      - name: Build the signed AAB and APK
+        env:
+          TGA_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          TGA_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          TGA_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          TGA_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew bundleRelease assembleRelease
+
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Check the APK is signed by our key
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          ./scripts/check-apk-signer.sh "$apk" "$EXPECTED_CERT_SHA256"
+          if ./scripts/check-apk-signer.sh "$apk" "$(printf '0%.0s' {1..64})" 2>/dev/null; then
+            echo "::error::the signer check accepted a wrong fingerprint, so it proves nothing"
+            exit 1
+          fi
+
+      - name: Name the files after the version
+        id: files
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/tg-archive-$version.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "dist/tg-archive-$version.aab"
+          echo "apk=dist/tg-archive-$version.apk" >> "$GITHUB_OUTPUT"
+          echo "aab=dist/tg-archive-$version.aab" >> "$GITHUB_OUTPUT"
+
+      # Build provenance for the two files the release ships, signed keyless
+      # with a certificate that names this workflow. A user checks a download
+      # with: gh attestation verify tg-archive-X.Y.Z.apk -R GeiserX/TG-Archive-Android
+      - name: Attest the APK and the AAB
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            ${{ steps.files.outputs.apk }}
+            ${{ steps.files.outputs.aab }}
+
+      # The check a user runs, run here first. The wrong repository must fail,
+      # or the first check proves nothing.
+      - name: Verify the attestation as a user would
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ steps.files.outputs.apk }}
+        run: |
+          gh attestation verify "$APK" -R "$GITHUB_REPOSITORY" > /dev/null
+          echo "$APK carries a provenance attestation from $GITHUB_REPOSITORY"
+          if gh attestation verify "$APK" -R GeiserX/TG-Archive-iOS > /dev/null 2>&1; then
+            echo "::error::the attestation verified for a repository that did not build $APK, so the check above proves nothing"
+            exit 1
+          fi
+
+      - name: Create the GitHub Release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}/notes.md
+          files: |
+            ${{ steps.files.outputs.apk }}
+            ${{ steps.files.outputs.aab }}

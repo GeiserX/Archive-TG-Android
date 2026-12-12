@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Telegram-Archive mark, traced from the iOS app's AppIcon.png (1024 px
+     grid): an open ring that runs back around two message rows, with an arrow
+     head at its upper-left end. Scaled to 82% so the whole mark, arrow head included, sits inside the
+     adaptive icon's 66 dp safe zone with a margin. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.82"
+        android:scaleY="0.82">
+        <path
+            android:pathData="M268.65,371.5 A281,281 0 1,1 239.8,581.9"
+            android:strokeWidth="38"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M248,270 L268.65,371.5 L368,335"
+            android:strokeWidth="38"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M373,402 H565 A38,38 0 0,1 565,478 H373 A38,38 0 0,1 373,402 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M459,545 H651 A38,38 0 0,1 651,621 H459 A38,38 0 0,1 459,545 Z" />
+    </group>
+</vector>
