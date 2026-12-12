@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The archive is self-hosted: a user may run it on the local network over
+     plain HTTP, at an address no domain rule can list in advance (any private
+     IP, any .local or bare host name). This file cannot express "local
+     addresses only", so it permits cleartext and the app enforces the rule in
+     code: session/ServerAddress refuses http:// unless the host is a local name
+     or every resolved address is private, loopback or link-local
+     (docs/DESIGN.md, "Entry and exit", step 3). HTTPS keeps the platform's
+     certificate checks: system trust anchors only, no user-installed CAs. -->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
