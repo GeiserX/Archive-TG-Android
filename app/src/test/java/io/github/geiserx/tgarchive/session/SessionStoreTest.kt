@@ -239,6 +239,26 @@ class SessionStoreTest {
         assertEquals(2, server.requestCount)
     }
 
+    @Test fun anUnreadableLoginOnRetryWarnsAndStaysPending() = runBlocking {
+        vault.saved = record()
+        val store = store(this)
+        reply("", 503)
+        store.restore()
+        withTimeout(3000) { store.verificationPending.first { it } }
+        store.dismissConnectionProblem()
+        vault.failLoad = true
+        store.retryPendingVerification()
+        assertEquals(ApiError.Storage, store.connectionProblem.value)
+        assertTrue(store.verificationPending.value)
+        assertEquals(1, server.requestCount)
+        // Once storage reads again, the next foreground retry finishes the check.
+        vault.failLoad = false
+        reply(signedIn)
+        store.retryPendingVerification()
+        assertFalse(store.verificationPending.value)
+        assertEquals(2, server.requestCount)
+    }
+
     @Test fun expiredAndCorruptRecordsNeverSendRequests() = runBlocking {
         vault.saved = record(expiry = 1)
         val expired = store(this)
@@ -409,7 +429,11 @@ class SessionStoreTest {
         var saved: StoredSession? = null
         var last = Hints()
         var failClear = false
-        override suspend fun load() = saved
+        var failLoad = false
+        override suspend fun load(): StoredSession? {
+            if (failLoad) throw ArchiveException(ApiError.Storage)
+            return saved
+        }
         override suspend fun save(session: StoredSession) { saved = session }
         override suspend fun clear() {
             if (failClear) throw ArchiveException(ApiError.Storage)
