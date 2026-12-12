@@ -79,9 +79,18 @@ internal class AndroidSessionVault(context: Context) : SessionVault {
             Json.decodeFromString<T>(cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString())
         } catch (_: java.io.FileNotFoundException) {
             null
-        } catch (_: Exception) {
-            file.delete()
-            null
+        } catch (error: Exception) {
+            when (error) {
+                // The record itself is unreadable (tampered, written under a lost key, or
+                // malformed): it can never be recovered, so delete it.
+                is javax.crypto.AEADBadTagException, is java.security.InvalidKeyException,
+                is IllegalArgumentException -> {
+                    file.delete()
+                    null
+                }
+                // Keystore or IO trouble can pass: keep the record and report storage.
+                else -> throw ArchiveException(ApiError.Storage)
+            }
         }
     }
 
@@ -91,15 +100,18 @@ internal class AndroidSessionVault(context: Context) : SessionVault {
             cipher.init(Cipher.ENCRYPT_MODE, key())
             cipher.updateAAD(file.baseFile.name.encodeToByteArray())
             val sealed = cipher.doFinal(Json.encodeToString(value).encodeToByteArray())
+            val bytes = cipher.iv + sealed
             val output = file.startWrite()
             try {
-                output.write(cipher.iv)
-                output.write(sealed)
+                output.write(bytes)
                 file.finishWrite(output)
             } catch (failure: Exception) {
                 file.failWrite(output)
                 throw failure
             }
+            // finishWrite can log a failed rename and return normally: only the bytes
+            // on disk prove the commit.
+            if (!file.baseFile.readBytes().contentEquals(bytes)) throw java.io.IOException("Record not committed")
         } catch (_: Exception) {
             throw ArchiveException(ApiError.Storage)
         }
