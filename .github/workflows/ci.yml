@@ -29,10 +29,16 @@ jobs:
 
       # Needs no JDK, so these run before the expensive setup.
       - name: No credentials in tracked files
-        run: ./scripts/check-no-committed-credentials.sh
+        run: |
+          ./scripts/check-no-committed-credentials.sh --self-test
+          ./scripts/check-no-committed-credentials.sh
 
       - name: Version in gradle.properties is consistent
         run: ./scripts/check-release-version.sh "v$(sed -n 's/^VERSION_NAME=//p' gradle.properties)"
+
+      # The release gates run for real only on a tag; these cases show they can fail.
+      - name: Release gates reject bad input
+        run: ./scripts/test-release-gates.sh
 
       - name: UI test gate self-test
         run: ./scripts/ui-test-gate.sh --self-test
@@ -50,7 +56,8 @@ jobs:
       # Lint treats every warning as an error and has no baseline
       # (app/build.gradle.kts, lint block).
       - name: Lint and unit tests
-        run: ./gradlew lintDebug testDebugUnitTest
+        # --continue: a lint error still lets the unit tests run and report.
+        run: ./gradlew --continue lintDebug testDebugUnitTest
 
       - name: Keep the lint and test reports
         if: failure()
