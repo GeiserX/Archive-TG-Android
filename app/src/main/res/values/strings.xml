@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- tools:ignore UnusedResources is temporary: feature lanes adopt these keys; the release lane removes it. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
+<resources>
     <!-- App name, shown on the connect and About screens. Invariant. -->
     <string name="app_name" translatable="false">TG Archive</string>
-
-    <!-- Scaffold placeholder, still referenced by PlaceholderScreen and MainActivityTest. -->
-    <string name="placeholder_subtitle">Your archive will appear here.</string>
 
     <!-- Errors from the archive server, one per kind (APIError.message). -->
     <string name="api_error_unauthorized">Your session on this server ended. It may have expired, been signed out elsewhere, or the link may have been revoked. Sign in again.</string>
@@ -19,7 +15,6 @@
     <string name="api_error_server">Your server answered with an error (%1$d).</string>
     <string name="api_error_not_an_archive_server">This does not look like a Telegram-Archive server.</string>
     <string name="api_error_https_required">Remote servers need https. Put your server behind a reverse proxy with a certificate.</string>
-    <string name="api_error_cancelled">The request was cancelled.</string>
     <string name="api_error_timed_out">Your server took too long to answer.</string>
     <string name="api_error_certificate">Your server\'s certificate can\'t be trusted.</string>
     <string name="api_error_offline">Can\'t reach your server. Check your connection and try again.</string>
@@ -27,7 +22,6 @@
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Enter your server\'s address, like archive.example.com, or paste a share link.</string>
     <string name="session_error_proxy_auth_unsupported">Proxy sign-in isn\'t supported in this version.</string>
-    <string name="session_error_busy">Already signing in.</string>
     <string name="session_error_wrong_credentials">Wrong username or password.</string>
     <string name="session_error_invalid_link">This link is invalid, revoked or expired.</string>
     <!-- The error banner (ErrorBanner). -->
@@ -144,8 +138,6 @@
     <!-- The preview line of a chat row: sender, then the kind's glyph and the text. -->
     <string name="chats_preview_sender">%1$s: %2$s%3$s</string>
     <string name="chat_deleted_account">Deleted account</string>
-    <string name="chat_placeholder">Messages open here soon</string>
-    <string name="list_retry">Retry</string>
     <!-- The relative date of a row. -->
     <string name="date_yesterday">Yesterday</string>
     <!-- The preview line's label for a message without text, by kind. -->
@@ -259,5 +251,4 @@
 
     <!-- Android explanations ported from InfoPlist.strings. -->
     <string name="local_network_permission_explanation">TG Archive connects to your archive server when you enter an address on your local network.</string>
-    <string name="export_media_explanation">TG Archive saves a photo or video you share from the archive to your photo library.</string>
 </resources>
