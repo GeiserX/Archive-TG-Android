@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Claves del carril F a la espera del carril H; ver values/strings_settings_pending.xml. -->
+<resources>
+    <string name="settings_section_storage">Almacenamiento</string>
+    <string name="settings_language">Idioma</string>
+    <string name="settings_language_system">Predeterminado del sistema</string>
+    <string name="settings_section_links">Enlaces</string>
+    <string name="settings_ios_app">TG Archive para iPhone y iPad</string>
+    <string name="about_open_source">Bibliotecas de código abierto</string>
+    <string name="about_open_source_footer">TG Archive usa estas bibliotecas. Toca una para leer su licencia.</string>
+</resources>

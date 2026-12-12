@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lane F keys waiting for lane H. Lane H moves them into strings.xml and
+     deletes this file and its values-es twin. -->
+<resources>
+    <string name="settings_section_storage">Storage</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System default</string>
+    <string name="settings_section_links">Links</string>
+    <string name="settings_ios_app">TG Archive for iPhone and iPad</string>
+    <string name="about_open_source">Open-Source Libraries</string>
+    <string name="about_open_source_footer">TG Archive is built with these libraries. Tap one to read its license.</string>
+</resources>
