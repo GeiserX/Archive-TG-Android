@@ -8,6 +8,7 @@ import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.session.ServerAddress
 import io.github.geiserx.tgarchive.session.SessionActions
 import java.net.InetAddress
+import java.net.UnknownHostException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -24,6 +25,8 @@ class ConnectViewModel(
         private set
     var error by mutableStateOf<ApiError?>(null)
         private set
+    // A lookup can outlive the activity that started it. Let the current form launch the prompt.
+    var permissionPending by mutableStateOf(false)
     private var link: String? = null
 
     fun edit(value: String) {
@@ -58,24 +61,35 @@ class ConnectViewModel(
             error = failure.error
             return
         }
-        if (server.isLocal && requestPermission != null) {
-            requestPermission()
-            return
-        }
-        perform {
+        runBusy {
+            if (requestPermission != null && (server.isLocal || resolvesLocally(server.host))) {
+                requestPermission()
+                return@runBusy
+            }
             actions.connect(input)
             address = server.base
+            link = null
         }
     }
 
-    fun perform(action: suspend () -> Unit) {
+    private suspend fun resolvesLocally(host: String): Boolean = try {
+        resolve(host).any { ServerAddress.isLocalAddress(it) }
+    } catch (_: UnknownHostException) {
+        throw ArchiveException(ApiError.Offline)
+    }
+
+    fun perform(action: suspend () -> Unit) = runBusy {
+        action()
+        link = null
+    }
+
+    private fun runBusy(action: suspend () -> Unit) {
         if (busy) return
         busy = true
         error = null
         viewModelScope.launch {
             try {
                 action()
-                link = null
             } catch (failure: ArchiveException) {
                 error = failure.error
             } finally {

@@ -3,6 +3,7 @@ package io.github.geiserx.tgarchive.feature.connect
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.session.SessionActions
 import java.net.InetAddress
+import java.net.UnknownHostException
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.After
@@ -53,6 +54,27 @@ class ConnectViewModelTest {
         model.edit("archive.example")
         model.submit(actions) { error("unexpected prompt") }
         advanceUntilIdle()
+        assertEquals(listOf("archive.example"), actions.inputs)
+    }
+
+    @Test fun pendingLookupBlocksDuplicatesAndFailureAllowsRetry() = runTest(main) {
+        val pending = CompletableDeferred<List<InetAddress>>()
+        var lookups = 0
+        val model = ConnectViewModel {
+            if (++lookups == 1) pending.await() else listOf(nonLocal)
+        }
+        model.edit("archive.example")
+        model.submit(actions) { error("unexpected prompt") }
+        runCurrent()
+        assertTrue(model.busy)
+        model.submit(actions) { error("duplicate submission") }
+        pending.completeExceptionally(UnknownHostException())
+        advanceUntilIdle()
+        assertEquals(ApiError.Offline, model.error)
+        assertTrue(actions.inputs.isEmpty())
+        model.submit(actions) { error("unexpected prompt") }
+        advanceUntilIdle()
+        assertEquals(2, lookups)
         assertEquals(listOf("archive.example"), actions.inputs)
     }
 
