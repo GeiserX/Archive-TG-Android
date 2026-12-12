@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,10 +31,13 @@ class AboutScreenTest {
     private val links = mutableListOf<String>()
     private var backs = 0
 
-    private fun show(dark: Boolean = false) {
+    private fun show(dark: Boolean = false, noBrowser: Boolean = false) {
         compose.setContent {
             CompositionLocalProvider(LocalUriHandler provides object : UriHandler {
-                override fun openUri(uri: String) { links += uri }
+                override fun openUri(uri: String) {
+                    if (noBrowser) throw IllegalArgumentException("no browser")
+                    links += uri
+                }
             }) {
                 TGArchiveTheme(darkTheme = dark, dynamicColor = false) { AboutScreen(onBack = { backs++ }) }
             }
@@ -70,5 +74,13 @@ class AboutScreenTest {
             compose.onNodeWithTag(tag).assertTextContains(library.license, substring = true).performClick()
             compose.runOnIdle { assertEquals(library.url, links.last()) }
         }
+    }
+
+    @Test fun aLinkWithNoBrowserSaysSoInsteadOfCrashing() {
+        show(noBrowser = true)
+        scrollTo(AboutTags.LICENSE)
+        compose.onNodeWithTag(AboutTags.LICENSE).performClick()
+        compose.onNodeWithText(context.getString(R.string.media_no_app)).assertIsDisplayed()
+        compose.runOnIdle { assertTrue(links.isEmpty()) }
     }
 }

@@ -26,6 +26,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -38,9 +40,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,7 +49,6 @@ import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.os.ConfigurationCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
@@ -65,7 +65,6 @@ import java.text.NumberFormat
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -127,7 +126,7 @@ fun SettingsScreen(
         state = state,
         language = language,
         onRefresh = { model.load(refresh = true) },
-        onRetry = { model.load() },
+        onRetry = model::retry,
         onClearCache = model::clearCache,
         onLanguage = {
             language = it
@@ -153,13 +152,15 @@ internal fun SettingsContent(
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val uri = LocalUriHandler.current
+    val snackbar = remember { SnackbarHostState() }
+    val open = rememberLinkOpener(snackbar)
     val exit = SettingsViewModel.exitAction(session)
     var confirming by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_title)) }) },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             state.error?.let { ErrorBanner(it.message(), onRetry = onRetry) }
@@ -185,17 +186,17 @@ internal fun SettingsContent(
                         languages(language, onLanguage)
                         section(R.string.settings_section_links)
                         item {
-                            LinkRow(R.string.connect_docs, SettingsTags.DOCS) { uri.openUri(SettingsLinks.TELEGRAM_ARCHIVE) }
-                            LinkRow(R.string.settings_ios_app, SettingsTags.IOS) { uri.openUri(SettingsLinks.IOS_APP) }
-                            LinkRow(R.string.about_privacy, SettingsTags.PRIVACY) { uri.openUri(SettingsLinks.PRIVACY) }
-                            LinkRow(R.string.about_source, SettingsTags.SOURCE) { uri.openUri(SettingsLinks.SOURCE) }
+                            LinkRow(R.string.connect_docs, SettingsTags.DOCS) { open(SettingsLinks.TELEGRAM_ARCHIVE) }
+                            LinkRow(R.string.settings_ios_app, SettingsTags.IOS) { open(SettingsLinks.IOS_APP) }
+                            LinkRow(R.string.about_privacy, SettingsTags.PRIVACY) { open(SettingsLinks.PRIVACY) }
+                            LinkRow(R.string.about_source, SettingsTags.SOURCE) { open(SettingsLinks.SOURCE) }
                             HorizontalDivider()
                             LinkRow(R.string.settings_about, SettingsTags.ABOUT) { onOpen(Route.About) }
                             HorizontalDivider()
                         }
                         item {
                             ListItem(
-                                headlineContent = {
+                                content = {
                                     Text(stringResource(exit.label), color = MaterialTheme.colorScheme.error)
                                 },
                                 trailingContent = {
@@ -261,7 +262,7 @@ private fun LazyListScope.connection(session: Session) {
     section(R.string.settings_section_connection)
     item {
         ListItem(
-            headlineContent = { Text(stringResource(R.string.settings_server)) },
+            content = { Text(stringResource(R.string.settings_server)) },
             supportingContent = {
                 Text(
                     if (session.isDemo) stringResource(R.string.demo_server) else session.host.orEmpty(),
@@ -278,7 +279,7 @@ private fun LazyListScope.connection(session: Session) {
                 stringResource(SettingsViewModel.roleLabel(session.role))
             }
             ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_signed_in_as)) },
+                content = { Text(stringResource(R.string.settings_signed_in_as)) },
                 supportingContent = {
                     Text(listOfNotNull(name, role).joinToString("\n"), Modifier.testTag(SettingsTags.SIGNED_IN_AS))
                 },
@@ -286,7 +287,7 @@ private fun LazyListScope.connection(session: Session) {
         }
         if (session.noDownload) {
             ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_no_download)) },
+                content = { Text(stringResource(R.string.settings_no_download)) },
                 modifier = Modifier.testTag(SettingsTags.NO_DOWNLOAD),
             )
         }
@@ -296,7 +297,7 @@ private fun LazyListScope.connection(session: Session) {
 private fun LazyListScope.archive(stats: ArchiveStats) {
     section(R.string.settings_section_archive)
     item {
-        val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.getDefault()
+        val locale = LocalLocale.current.platformLocale
         val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
         Column(Modifier.testTag(SettingsTags.ARCHIVE)) {
             stats.chats?.let { Figure(R.string.settings_stats_chats, numbers.format(it)) }
@@ -319,7 +320,7 @@ private fun LazyListScope.storage(state: SettingsState, onClearCache: () -> Unit
     item {
         val context = LocalContext.current
         ListItem(
-            headlineContent = { Text(stringResource(R.string.settings_clear_cache)) },
+            content = { Text(stringResource(R.string.settings_clear_cache)) },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     state.cacheBytes?.let { Text(Formatter.formatShortFileSize(context, it)) }
@@ -369,7 +370,7 @@ private fun LazyListScope.languages(selected: String?, onSelect: (String?) -> Un
 @Composable
 private fun Figure(label: Int, value: String) {
     ListItem(
-        headlineContent = { Text(stringResource(label)) },
+        content = { Text(stringResource(label)) },
         trailingContent = { Text(value, style = MaterialTheme.typography.bodyLarge) },
     )
 }
@@ -377,7 +378,7 @@ private fun Figure(label: Int, value: String) {
 @Composable
 internal fun LinkRow(label: Int, tag: String, onClick: () -> Unit) {
     ListItem(
-        headlineContent = { Text(stringResource(label), color = MaterialTheme.colorScheme.primary) },
+        content = { Text(stringResource(label), color = MaterialTheme.colorScheme.primary) },
         modifier = Modifier
             .clickable(role = SemanticsRole.Button, onClick = onClick)
             .heightIn(min = ArchiveDimens.minTouchTarget)

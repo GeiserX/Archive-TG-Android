@@ -20,12 +20,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,6 +40,7 @@ import io.github.geiserx.tgarchive.BuildConfig
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.feature.settings.LinkRow
 import io.github.geiserx.tgarchive.feature.settings.SettingsLinks
+import io.github.geiserx.tgarchive.feature.settings.rememberLinkOpener
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
 
 /** A library the app ships, for the open-source list. Names are proper nouns and stay untranslated. */
@@ -81,9 +84,11 @@ object About {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val uri = LocalUriHandler.current
+    val snackbar = remember { SnackbarHostState() }
+    val open = rememberLinkOpener(snackbar)
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.about_title)) },
@@ -123,9 +128,9 @@ fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag(AboutTags.DISCLAIMER),
                     )
                     HorizontalDivider(Modifier.padding(top = 8.dp))
-                    LinkRow(R.string.about_privacy, AboutTags.PRIVACY) { uri.openUri(SettingsLinks.PRIVACY) }
-                    LinkRow(R.string.about_source, AboutTags.SOURCE) { uri.openUri(SettingsLinks.SOURCE) }
-                    LinkRow(R.string.about_license, AboutTags.LICENSE) { uri.openUri(SettingsLinks.LICENSE) }
+                    LinkRow(R.string.about_privacy, AboutTags.PRIVACY) { open(SettingsLinks.PRIVACY) }
+                    LinkRow(R.string.about_source, AboutTags.SOURCE) { open(SettingsLinks.SOURCE) }
+                    LinkRow(R.string.about_license, AboutTags.LICENSE) { open(SettingsLinks.LICENSE) }
                     Text(
                         stringResource(R.string.about_license_footer),
                         style = MaterialTheme.typography.bodySmall,
@@ -142,10 +147,10 @@ fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 items(About.libraries, key = { it.name }) { library ->
                     ListItem(
-                        headlineContent = { Text(library.name) },
+                        content = { Text(library.name) },
                         supportingContent = { Text(library.license) },
                         modifier = Modifier
-                            .clickable(role = Role.Button) { uri.openUri(library.url) }
+                            .clickable(role = Role.Button) { open(library.url) }
                             .heightIn(min = ArchiveDimens.minTouchTarget)
                             .testTag(AboutTags.LIBRARY + library.name),
                     )

@@ -24,6 +24,8 @@ data class SettingsState(
     val loading: Boolean = true,
     val refreshing: Boolean = false,
     val error: ApiError? = null,
+    /** Which action [error] came from, so Retry repeats that action and not another. */
+    val failed: SettingsAction? = null,
     /** Bytes the app keeps in its cache folder; null until measured or when unreadable. */
     val cacheBytes: Long? = null,
     val clearing: Boolean = false,
@@ -34,6 +36,9 @@ data class SettingsState(
     /** The Archive section shows only when the server's owner allows it. */
     val visibleStats: ArchiveStats? get() = stats?.takeIf { it.showStats == true }
 }
+
+/** The actions whose failure shows the error banner. */
+enum class SettingsAction { LOAD_STATS, CLEAR_CACHE }
 
 /** The button at the bottom of Settings, and whether it asks first (DESIGN.md "Leave"). */
 enum class ExitAction(@param:StringRes val label: Int, val confirms: Boolean) {
@@ -64,7 +69,7 @@ class SettingsViewModel(
     /** `GET /api/stats` on open, on pull and on Retry. A new load replaces a running one. */
     fun load(refresh: Boolean = false) {
         loadJob?.cancel()
-        current.update { it.copy(loading = it.stats == null, refreshing = refresh, error = null) }
+        current.update { it.copy(loading = it.stats == null, refreshing = refresh, error = null, failed = null) }
         loadJob = viewModelScope.launch {
             try {
                 val stats = session.repository.stats()
@@ -73,14 +78,25 @@ class SettingsViewModel(
                 throw error
             } catch (error: ArchiveException) {
                 val shown = error.error.takeUnless { it == ApiError.SessionEnded }
-                current.update { it.copy(loading = false, refreshing = false, error = shown) }
+                current.update {
+                    it.copy(loading = false, refreshing = false, error = shown,
+                        failed = shown?.let { SettingsAction.LOAD_STATS })
+                }
             }
+        }
+    }
+
+    /** The banner's Retry: repeats the action that failed, a stats load or a cache clear. */
+    fun retry() {
+        when (current.value.failed) {
+            SettingsAction.CLEAR_CACHE -> clearCache()
+            SettingsAction.LOAD_STATS, null -> load()
         }
     }
 
     fun clearCache() {
         if (current.value.clearing) return
-        current.update { it.copy(clearing = true, cacheCleared = false, error = null) }
+        current.update { it.copy(clearing = true, cacheCleared = false, error = null, failed = null) }
         viewModelScope.launch {
             try {
                 actions.clearCache()
@@ -88,7 +104,7 @@ class SettingsViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: ArchiveException) {
-                current.update { it.copy(clearing = false, error = error.error) }
+                current.update { it.copy(clearing = false, error = error.error, failed = SettingsAction.CLEAR_CACHE) }
             }
             measureCache()
         }

@@ -35,6 +35,7 @@ import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,7 +85,7 @@ class SettingsScreenTest {
     }
 
     private fun content(session: Session, state: SettingsState, language: String? = null, dark: Boolean = false,
-                        fontScale: Float = 1f): Calls {
+                        fontScale: Float = 1f, noBrowser: Boolean = false): Calls {
         val calls = Calls()
         compose.setContent {
             var chosen by remember { mutableStateOf(language) }
@@ -92,7 +93,10 @@ class SettingsScreenTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, fontScale),
                 LocalUriHandler provides object : UriHandler {
-                    override fun openUri(uri: String) { calls.links += uri }
+                    override fun openUri(uri: String) {
+                        if (noBrowser) throw IllegalArgumentException("no browser")
+                        calls.links += uri
+                    }
                 },
             ) {
                 TGArchiveTheme(darkTheme = dark, dynamicColor = false) {
@@ -222,6 +226,14 @@ class SettingsScreenTest {
         scrollTo(SettingsTags.ABOUT)
         compose.onNodeWithTag(SettingsTags.ABOUT).performClick()
         compose.runOnIdle { assertEquals(listOf<Route>(Route.About), calls.opened) }
+    }
+
+    @Test fun aLinkWithNoBrowserSaysSoInsteadOfCrashing() {
+        val calls = content(session(), SettingsState(loading = false), noBrowser = true)
+        scrollTo(SettingsTags.PRIVACY)
+        compose.onNodeWithTag(SettingsTags.PRIVACY).performClick()
+        compose.onNodeWithText(text(R.string.media_no_app)).assertIsDisplayed()
+        compose.runOnIdle { assertTrue(calls.links.isEmpty()) }
     }
 
     @Test fun darkThemeAtDoubleFontScaleStillReachesEveryAction() {
