@@ -96,13 +96,13 @@ class MediaViewerTest {
     @Test fun noShareWhenThisLoginCannotDownload() {
         compose.setContent { Viewer(session(noDownload = true), listOf(photo(1))) }
         compose.onNodeWithTag(MediaViewerTags.SHARE).assertDoesNotExist()
-        compose.onNodeWithTag(MediaViewerTags.STATUS).assertTextEquals(string(R.string.media_downloads_off))
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).assertTextEquals(string(R.string.media_downloads_off))
     }
 
     @Test fun noShareForARowThatForbidsDownloadOrWasNeverArchived() {
         compose.setContent { Viewer(session(), listOf(photo(1, noDownload = true))) }
         compose.onNodeWithTag(MediaViewerTags.SHARE).assertDoesNotExist()
-        compose.onNodeWithTag(MediaViewerTags.STATUS).assertTextEquals(string(R.string.media_downloads_off))
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).assertTextEquals(string(R.string.media_downloads_off))
     }
 
     @Test fun noShareWithoutAShareAction() {
@@ -113,10 +113,10 @@ class MediaViewerTest {
 
     @Test fun aTapHidesAndShowsTheBars() {
         compose.setContent { Viewer(session(), listOf(photo(1, downloaded = false))) }
-        compose.onNodeWithTag(MediaViewerTags.STATUS).assertTextEquals(string(R.string.media_missing))
-        compose.onNodeWithTag(MediaViewerTags.STATUS).performClick()
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).assertTextEquals(string(R.string.media_missing))
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).performClick()
         compose.onNodeWithTag(MediaViewerTags.DONE).assertDoesNotExist()
-        compose.onNodeWithTag(MediaViewerTags.STATUS).performClick()
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).performClick()
         compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
     }
 
