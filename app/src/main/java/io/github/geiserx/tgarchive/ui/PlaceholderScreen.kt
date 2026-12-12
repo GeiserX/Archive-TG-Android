@@ -17,6 +17,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.session.Session
+import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.navigation.ShellScreens
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 
 /** Shown until the first real screen lands. The UI test looks for its title. */
@@ -53,4 +56,50 @@ private fun PlaceholderScreenPreview() {
     TGArchiveTheme(dynamicColor = false) {
         PlaceholderScreen()
     }
+}
+
+/**
+ * Stands in for every screen another lane has not delivered yet. Lane G's
+ * wiring PR replaces each method with the lane's screen and then deletes this.
+ */
+object PlaceholderScreens : ShellScreens {
+    @Composable
+    override fun ChatList(
+        session: Session,
+        archived: Boolean,
+        selected: Route.Thread?,
+        onOpen: (Route) -> Unit,
+        onBack: (() -> Unit)?,
+    ) = PlaceholderScreen()
+
+    @Composable
+    override fun Topics(
+        session: Session,
+        ref: String,
+        selected: Route.Thread?,
+        onOpen: (Route) -> Unit,
+        onBack: () -> Unit,
+    ) = PlaceholderScreen()
+
+    @Composable
+    override fun Thread(
+        session: Session,
+        route: Route.Thread,
+        onOpen: (Route) -> Unit,
+        onBack: (() -> Unit)?,
+        onClose: () -> Unit,
+    ) = PlaceholderScreen()
+
+    @Composable
+    override fun Viewer(session: Session, route: Route.Viewer, onBack: () -> Unit) = PlaceholderScreen()
+
+    @Composable
+    override fun Search(session: Session, selected: Route.Thread?, onOpen: (Route) -> Unit) =
+        PlaceholderScreen()
+
+    @Composable
+    override fun Settings(session: Session, onOpen: (Route) -> Unit) = PlaceholderScreen()
+
+    @Composable
+    override fun About(session: Session, onBack: () -> Unit) = PlaceholderScreen()
 }
