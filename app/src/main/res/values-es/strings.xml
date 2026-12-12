@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- tools:ignore UnusedResources is temporary: feature lanes adopt these keys; the release lane removes it. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
     <!-- Scaffold placeholder, still referenced by PlaceholderScreen and MainActivityTest. -->
     <string name="placeholder_subtitle">Tu archivo aparecerá aquí.</string>
 
