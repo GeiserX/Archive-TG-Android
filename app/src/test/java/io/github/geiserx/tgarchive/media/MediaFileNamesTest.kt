@@ -73,6 +73,8 @@ class MediaFileNamesTest {
         assertEquals("image/png", MediaFileNames.mimeType(media(mimeType = " IMAGE/PNG "), table::get))
         assertEquals("application/pdf", MediaFileNames.mimeType(media(mimeType = "nonsense", fileName = "1_a.PDF"), table::get))
         assertEquals(MediaFileNames.GENERIC_MIME, MediaFileNames.mimeType(media(fileName = "x.bad"), table::get))
+        // The extension comes from the cleaned staged name, as the file itself is named.
+        assertEquals("application/pdf", MediaFileNames.mimeType(media(fileName = "report.pdf "), table::get))
         assertEquals(MediaFileNames.GENERIC_MIME, MediaFileNames.mimeType(media(fileName = "noext"), table::get))
         assertEquals(MediaFileNames.GENERIC_MIME, MediaFileNames.mimeType(media(), table::get))
     }

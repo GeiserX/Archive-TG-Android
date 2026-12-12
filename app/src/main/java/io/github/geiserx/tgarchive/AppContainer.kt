@@ -53,13 +53,20 @@ class AppContainer(
     val screens: AppScreens by lazy { AppScreens(sessionStore, playback, mediaFiles) }
 
     /**
-     * Keeps the player on the active session: a new session or a sign-out
+     * Purges files staged by an earlier process, then keeps the player on the active session: a new session or a sign-out
      * stops whatever the last one played. Runs on the main thread, where the
      * player lives, for the life of the process.
      */
     fun start() {
+        // Staged copies are derived data and no session from an earlier process
+        // owns them any more: a crash or a kill skipped the sign-out wipe.
+        appScope.launch(Dispatchers.IO) { mediaFiles.wipe() }
         appScope.launch(Dispatchers.Main.immediate) {
-            sessionStore.phase.collect { phase -> playback.bind((phase as? Phase.Ready)?.session) }
+            sessionStore.phase.collect { phase ->
+                val session = (phase as? Phase.Ready)?.session
+                playback.bind(session)
+                screens.keepViewerTargetsOf(session?.generation)
+            }
         }
     }
 }

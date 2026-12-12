@@ -31,7 +31,11 @@ fun StopPlaybackOnLeave(playback: Playback) {
 /** Pauses inline playback when the app goes to the background, as iOS does without a background audio mode. */
 @Composable
 fun PausePlaybackInBackground(playback: SharedPlayback) {
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { playback.pause() }
+    val activity = LocalActivity.current
+    // A rotation stops the activity too, but the app stays in front: play on.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (activity?.isChangingConfigurations != true) playback.pause()
+    }
 }
 
 /**
