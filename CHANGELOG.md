@@ -15,7 +15,7 @@ The first release of TG Archive for Android: read the Telegram archive on your o
 - Connect to your server, or try the bundled demo archive with no server at all. The demo works offline and has real photos, videos, voice notes, stickers, maps and files.
 - Sign in with an account or a pasted share link. A share link also opens from another app or as a tgarchive:// link, and you confirm it on the connect screen.
 - The app asks for local network access when your server name points to a home network address.
-- The login is kept encrypted on the device only. If it cannot be read or deleted, Connect and Sign In say so. Signing out releases the login's slot on the server.
+- The login is kept encrypted on the device only. If the device storage fails when the app reads or deletes it, Connect and Sign In say so. Signing out clears the login on the device and, when the server can be reached, ends the session there too.
 - If the app could not confirm your access when it opened, it checks again each time you come back to it, even after you closed the warning.
 
 ### Chats and threads
@@ -32,7 +32,7 @@ The first release of TG Archive for Android: read the Telegram archive on your o
 - Voice notes, audio files and round videos play in place, one at a time, and stop when you leave the chat or sign out.
 - Files open in another app or go out through the system share screen. Save As puts a photo, video or file in a folder you pick, from the viewer or by pressing and holding a file in a chat.
 - Share appears only when the login may download.
-- A file that scrolls out of view while it downloads stops downloading. Media you already opened stays cached across launches, and the app checks your access again before it reuses a cached file.
+- A file that scrolls out of view while it first downloads stops downloading. Media you already opened stays cached across launches, and the app checks your access again before it reuses a cached file.
 - The app's own temporary copies are deleted on sign-out, on Clear Cache and on the next launch. Copies you saved or shared stay where you put them.
 
 ### Search
