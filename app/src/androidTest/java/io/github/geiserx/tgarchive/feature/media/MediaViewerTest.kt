@@ -1,0 +1,276 @@
+package io.github.geiserx.tgarchive.feature.media
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.AssetManager
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.lifecycle.Lifecycle
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.api.ArchiveRepository
+import io.github.geiserx.tgarchive.api.MediaRequest
+import io.github.geiserx.tgarchive.api.MediaSource
+import io.github.geiserx.tgarchive.api.model.MessageMedia
+import io.github.geiserx.tgarchive.media.MediaTarget
+import io.github.geiserx.tgarchive.session.Role
+import io.github.geiserx.tgarchive.session.Session
+import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
+import java.lang.reflect.Proxy
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The viewer's chrome, gating, paging and dismissal. Every source resolves to
+ * Missing, so no test touches the network or decodes an image: the photo pages
+ * show their status, which is enough to see which page is on screen.
+ */
+@RunWith(AndroidJUnit4::class)
+class MediaViewerTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun session(noDownload: Boolean = false) = Session(
+        generation = 1,
+        repository = Proxy.newProxyInstance(
+            ArchiveRepository::class.java.classLoader,
+            arrayOf(ArchiveRepository::class.java),
+        ) { _, method, _ ->
+            if (method.name == "source") MediaSource.Missing else error("the viewer must not call ${method.name}")
+        } as ArchiveRepository,
+        host = "archive.example",
+        username = "reader",
+        role = Role.VIEWER,
+        noDownload = noDownload,
+        isDemo = false,
+    )
+
+    /** A demo-like session whose originals are the test APK's assets under media/, named by key. */
+    private fun assetSession() = Session(
+        generation = 1,
+        repository = Proxy.newProxyInstance(
+            ArchiveRepository::class.java.classLoader,
+            arrayOf(ArchiveRepository::class.java),
+        ) { proxy, method, args ->
+            when (method.name) {
+                "source" -> when (val request = args!![0]) {
+                    is MediaRequest.Original -> MediaSource.Asset("media/${request.key}")
+                    else -> MediaSource.Missing
+                }
+                "equals" -> proxy === args!![0]
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "assets"
+                else -> error("the viewer must not call ${method.name}")
+            }
+        } as ArchiveRepository,
+        host = null,
+        username = null,
+        role = Role.ANONYMOUS,
+        noDownload = false,
+        isDemo = true,
+    )
+
+    // The activity, reading the test APK's assets; Media3 reaches them through getApplicationContext().
+    private fun assetsContext(): Context = object : ContextWrapper(compose.activity) {
+        override fun getAssets(): AssetManager = InstrumentationRegistry.getInstrumentation().context.assets
+        override fun getApplicationContext(): Context = this
+    }
+
+    private fun photo(id: Long, downloaded: Boolean = true, noDownload: Boolean? = null) =
+        MediaTarget("chat", id, MessageMedia(id = "${id}_photo", type = "photo", downloaded = downloaded, noDownload = noDownload))
+
+    private fun video(id: Long, type: String = "video", downloaded: Boolean = true, noDownload: Boolean? = null) =
+        MediaTarget("chat", id, MessageMedia(id = "${id}_$type", type = type, downloaded = downloaded, noDownload = noDownload))
+
+    private fun string(id: Int) = compose.activity.getString(id)
+
+    @Composable
+    private fun Viewer(
+        session: Session,
+        items: List<MediaTarget>,
+        selected: MediaTarget = items.first(),
+        onSelect: (MediaTarget) -> Unit = {},
+        onShare: ((MediaTarget) -> Unit)? = {},
+        onDismiss: () -> Unit = {},
+    ) {
+        TGArchiveTheme(dynamicColor = false) {
+            MediaViewer(session, items, selected, onSelect, onShare, onDismiss)
+        }
+    }
+
+    private fun pressBack() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    @Test fun doneAndBackClose() {
+        var dismissed = 0
+        compose.setContent { Viewer(session(), listOf(photo(1)), onDismiss = { dismissed++ }) }
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed().performClick()
+        assertEquals(1, dismissed)
+        pressBack()
+        assertEquals(2, dismissed)
+    }
+
+    @Test fun shareGoesToTheItemOnScreen() {
+        var shared: MediaTarget? = null
+        val item = photo(1)
+        compose.setContent { Viewer(session(), listOf(item), onShare = { shared = it }) }
+        compose.onNodeWithTag(MediaViewerTags.SHARE).assertIsDisplayed().performClick()
+        assertEquals(item, shared)
+    }
+
+    @Test fun noShareWhenThisLoginCannotDownload() {
+        compose.setContent { Viewer(session(noDownload = true), listOf(photo(1))) }
+        compose.onNodeWithTag(MediaViewerTags.SHARE).assertDoesNotExist()
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).assertTextEquals(string(R.string.media_downloads_off))
+    }
+
+    @Test fun noShareForARowThatForbidsDownloadOrWasNeverArchived() {
+        compose.setContent { Viewer(session(), listOf(photo(1, noDownload = true))) }
+        compose.onNodeWithTag(MediaViewerTags.SHARE).assertDoesNotExist()
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).assertTextEquals(string(R.string.media_downloads_off))
+    }
+
+    @Test fun noShareWithoutAShareAction() {
+        compose.setContent { Viewer(session(), listOf(photo(1)), onShare = null) }
+        compose.onNodeWithTag(MediaViewerTags.SHARE).assertDoesNotExist()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+    }
+
+    @Test fun aTapHidesAndShowsTheBars() {
+        compose.setContent { Viewer(session(), listOf(photo(1, downloaded = false))) }
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).assertTextEquals(string(R.string.media_missing))
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).performClick()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertDoesNotExist()
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).performClick()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+    }
+
+    // Two pages with different texts: the pager also composes the page next
+    // to the settled one, so one text names exactly one status.
+    private fun cannotPlayShowsTheBarsAndTakesATap(video: MediaTarget) {
+        val session = session()
+        compose.setContent { Viewer(session, listOf(photo(1, downloaded = false), video)) }
+        val photoStatus = hasTestTag(MediaViewerTags.STATUS) and hasText(string(R.string.media_missing))
+        val videoStatus = hasTestTag(MediaViewerTags.STATUS) and hasText(string(R.string.media_downloads_off))
+        // Hide the bars on the photo, then swipe to a video that cannot play.
+        compose.onNode(photoStatus, useUnmergedTree = true).performClick()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertDoesNotExist()
+        compose.onNodeWithTag(MediaViewerTags.PAGER).performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+        // Its status hides and shows the bars like a photo's.
+        compose.onNode(videoStatus, useUnmergedTree = true).performClick()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertDoesNotExist()
+        compose.onNode(videoStatus, useUnmergedTree = true).performClick()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+    }
+
+    @Test fun aVideoThatCannotPlayShowsTheBarsAgainAndTakesATap() =
+        cannotPlayShowsTheBarsAndTakesATap(video(2, noDownload = true))
+
+    @Test fun aRoundVideoThatCannotPlayShowsTheBarsAgainAndTakesATap() =
+        cannotPlayShowsTheBarsAndTakesATap(video(2, type = "video_note", noDownload = true))
+
+    private fun roundVideoAction(): String? = runCatching {
+        compose.onNodeWithTag(MediaViewerTags.VIDEO).fetchSemanticsNode().config[SemanticsActions.OnClick].label
+    }.getOrNull()
+
+    @Test fun goingToTheBackgroundPausesAPlayingClip() {
+        val context = assetsContext()
+        // 30 s long, so it cannot pause by reaching its end during the test.
+        val clip = video(1, type = "video_note").let {
+            it.copy(media = it.media.copy(id = "long-clip.mp4"))
+        }
+        val session = assetSession()
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides context) { Viewer(session, listOf(clip)) }
+        }
+        val pause = string(R.string.chat_pause)
+        val play = string(R.string.chat_play)
+        compose.waitUntil(10_000) { roundVideoAction() == pause }
+
+        // Home: the activity stops. Back: it stays paused.
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(5_000) { roundVideoAction() == play }
+        SystemClock.sleep(800)
+        compose.waitForIdle()
+        assertEquals(play, roundVideoAction())
+    }
+
+    @Test fun aSwipeMovesToTheNextItem() {
+        val selections = mutableListOf<Long>()
+        val items = listOf(photo(1), photo(2), photo(3))
+        compose.setContent { Viewer(session(), items, onSelect = { selections += it.messageId }) }
+        compose.onNodeWithTag(MediaViewerTags.PAGER).performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(2L, selections.last())
+    }
+
+    @Test fun theScreenKeepsTheSwipedItemThroughRecreation() {
+        val targets = ViewerTargets()
+        val items = listOf(photo(1), photo(2))
+        targets.open(items[0], items)
+        val route = Route.Viewer("chat", 1, "1_photo")
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                MediaViewerScreen(session(), route, targets, playback = null, onShare = null, onBack = {})
+            }
+        }
+        compose.onNodeWithTag(MediaViewerTags.PAGER).performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(2L, targets.items("chat", 1, "1_photo")!!.selected.messageId)
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals(2L, targets.items("chat", 1, "1_photo")!!.selected.messageId)
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+    }
+
+    @Test fun anUnknownRouteCloses() {
+        var closed = 0
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                MediaViewerScreen(session(), Route.Viewer("chat", 4, "4_photo"), ViewerTargets(), null, null) { closed++ }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(1, closed)
+        compose.onNodeWithTag(MediaViewerTags.VIEWER).assertDoesNotExist()
+    }
+
+    @Test fun doneForgetsTheItems() {
+        val targets = ViewerTargets()
+        targets.open(photo(1))
+        var closed = 0
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                MediaViewerScreen(session(), Route.Viewer("chat", 1, "1_photo"), targets, null, null) { closed++ }
+            }
+        }
+        compose.onNodeWithTag(MediaViewerTags.DONE).performClick()
+        assertEquals(1, closed)
+        assertNull(targets.items("chat", 1, "1_photo"))
+    }
+}
