@@ -1,0 +1,92 @@
+package io.github.geiserx.tgarchive.feature.connect
+
+import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.session.SessionActions
+import java.net.InetAddress
+import java.net.UnknownHostException
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ConnectViewModelTest {
+    private val main = StandardTestDispatcher()
+    private val actions = RecordingActions()
+    private val nonLocal = InetAddress.getByAddress(ByteArray(4))
+
+    @Before fun setup() = Dispatchers.setMain(main)
+    @After fun cleanup() = Dispatchers.resetMain()
+
+    @Test fun anyLocalAnswerPromptsBeforeConnectingAndKeepsThePastedLink() = runTest(main) {
+        val input = "https://archive.example/path#token=A+b%2F"
+        val model = ConnectViewModel { host ->
+            assertEquals("archive.example", host)
+            listOf(nonLocal, InetAddress.getLoopbackAddress())
+        }
+        model.paste(input)
+        model.submit(actions) { model.denied() }
+        advanceUntilIdle()
+        assertEquals(ApiError.LocalNetworkDenied, model.error)
+        assertTrue(actions.inputs.isEmpty())
+        assertFalse(model.busy)
+
+        model.submit(actions)
+        advanceUntilIdle()
+        assertEquals(listOf(input), actions.inputs)
+    }
+
+    @Test fun localNamesPromptBeforeLookup() = runTest(main) {
+        for (suffix in listOf("local", "lan", "home.arpa")) {
+            val model = ConnectViewModel { error("unexpected lookup") }
+            model.edit("archive.$suffix")
+            model.submit(actions) { model.denied() }
+            advanceUntilIdle()
+            assertEquals(ApiError.LocalNetworkDenied, model.error)
+        }
+        assertTrue(actions.inputs.isEmpty())
+    }
+
+    @Test fun nonLocalAnswersConnectWithoutPrompting() = runTest(main) {
+        val model = ConnectViewModel { listOf(nonLocal) }
+        model.edit("archive.example")
+        model.submit(actions) { error("unexpected prompt") }
+        advanceUntilIdle()
+        assertEquals(listOf("archive.example"), actions.inputs)
+    }
+
+    @Test fun pendingLookupBlocksDuplicatesAndFailureAllowsRetry() = runTest(main) {
+        val pending = CompletableDeferred<List<InetAddress>>()
+        var lookups = 0
+        val model = ConnectViewModel {
+            if (++lookups == 1) pending.await() else listOf(nonLocal)
+        }
+        model.edit("archive.example")
+        model.submit(actions) { error("unexpected prompt") }
+        runCurrent()
+        assertTrue(model.busy)
+        model.submit(actions) { error("duplicate submission") }
+        pending.completeExceptionally(UnknownHostException())
+        advanceUntilIdle()
+        assertEquals(ApiError.Offline, model.error)
+        assertTrue(actions.inputs.isEmpty())
+        model.submit(actions) { error("unexpected prompt") }
+        advanceUntilIdle()
+        assertEquals(2, lookups)
+        assertEquals(listOf("archive.example"), actions.inputs)
+    }
+
+    private class RecordingActions : SessionActions {
+        val inputs = mutableListOf<String>()
+        override suspend fun connect(input: String) { inputs += input }
+        override suspend fun signIn(username: String, password: String) = error("unused")
+        override suspend fun signInWithToken(token: String) = error("unused")
+        override suspend fun startDemo() = error("unused")
+        override suspend fun restore() = error("unused")
+        override suspend fun signOut() = error("unused")
+        override suspend fun sessionEnded(generation: Long) = error("unused")
+        override suspend fun clearCache() = error("unused")
+    }
+}
