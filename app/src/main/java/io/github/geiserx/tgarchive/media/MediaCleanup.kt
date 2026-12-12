@@ -7,7 +7,8 @@ import kotlinx.coroutines.withContext
 /**
  * The media part of the session wipe, for `SessionStore`'s `cleanup` hook
  * (docs/DESIGN.md "Entry and exit", step 8). It stops inline playback, cancels
- * every staging download, deletes every staged file and drops decoded images.
+ * every transfer (staging and Save As copies), forgets every pending Save As,
+ * deletes every staged file and drops decoded images.
  * Sign-out ([ending]) and Clear Cache run the same steps; the login survives
  * Clear Cache because the session store keeps it.
  *

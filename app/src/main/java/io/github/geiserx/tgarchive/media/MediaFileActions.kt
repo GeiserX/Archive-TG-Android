@@ -1,10 +1,12 @@
 package io.github.geiserx.tgarchive.media
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
@@ -23,11 +25,11 @@ import androidx.core.content.FileProvider
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.session.Session
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * The FileProvider side of staged files: a non-exported provider scoped to
@@ -73,10 +75,13 @@ object MediaIntents {
         return Intent.createChooser(send, null)
     }
 
-    /** Copies a staged file to the place the user picked in Save As. */
-    suspend fun copy(context: Context, file: StagedFile, destination: Uri) = withContext(Dispatchers.IO) {
-        val output = context.contentResolver.openOutputStream(destination) ?: throw MediaFileException(FileFailure.FAILED)
-        output.use { out -> file.file.inputStream().use { it.copyTo(out) } }
+    /** Deletes a document the Save As picker created, when nothing may be written to it. */
+    fun discard(context: Context, destination: Uri) {
+        try {
+            DocumentsContract.deleteDocument(context.contentResolver, destination)
+        } catch (_: Exception) {
+            // Best effort: the provider may not allow deletion, or the document is already gone.
+        }
     }
 }
 
@@ -88,7 +93,9 @@ class SaveAsDocument : ActivityResultContract<StagedFile, Uri?>() {
             .setType(input.mimeType)
             .putExtra(Intent.EXTRA_TITLE, input.displayName)
 
-    override fun parseResult(resultCode: Int, intent: Intent?): Uri? = intent?.data
+    /** Only a confirmed pick names a place to write. */
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        if (resultCode == Activity.RESULT_OK) intent?.data else null
 }
 
 /**
@@ -96,6 +103,11 @@ class SaveAsDocument : ActivityResultContract<StagedFile, Uri?>() {
  * cells and the viewer's Share button. Staging shows as [busy]; a failure
  * shows as [message] until [dismissMessage]. Picking no app or cancelling the
  * picker is not an error.
+ *
+ * Save As stages the file (so a refusal shows before the picker), then
+ * opens the system picker. When the picker returns, the copy runs only if
+ * the same session still may download the item: [MediaFiles.export] fetches
+ * the original again and is cancelled with every other transfer on sign-out.
  */
 @Stable
 class MediaFileActions internal constructor(
@@ -103,7 +115,7 @@ class MediaFileActions internal constructor(
     private val scope: CoroutineScope,
     private val files: MediaFiles,
     private val session: () -> Session?,
-    private val launchSave: (StagedFile) -> Unit,
+    private val launchSave: (token: String, file: StagedFile) -> Unit,
 ) {
     /** The item being staged, or null. */
     var busy by mutableStateOf<MediaTarget?>(null)
@@ -123,19 +135,52 @@ class MediaFileActions internal constructor(
         context.startActivity(MediaIntents.share(context, file).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    fun saveAs(target: MediaTarget) = stageThen(target) { file -> launchSave(file) }
+    fun saveAs(target: MediaTarget) = stageThen(target) { file ->
+        val active = session() ?: throw MediaFileException(FileFailure.SESSION_ENDED)
+        val token = files.holdSave(active.generation, target)
+        try {
+            launchSave(token, file)
+        } catch (e: RuntimeException) {
+            files.takeSave(token)
+            throw e
+        }
+    }
 
     fun dismissMessage() {
         message = null
     }
 
-    internal fun saved(file: StagedFile, destination: Uri?) {
+    /**
+     * The picker returned [destination] (null when cancelled) for the Save
+     * As [token] names. A save that is gone (process death, sign-out, Clear
+     * Cache) writes nothing, and the document the picker created is deleted.
+     */
+    internal fun saved(token: String?, destination: Uri?) {
+        val save = files.takeSave(token)
         if (destination == null) return
+        if (save == null) {
+            scope.launch(Dispatchers.IO) { MediaIntents.discard(context, destination) }
+            return
+        }
+        message = null
+        busy = save.target
         scope.launch {
             try {
-                MediaIntents.copy(context, file, destination)
+                files.export(
+                    save = save,
+                    current = session,
+                    output = { context.contentResolver.openOutputStream(destination) },
+                    discard = { MediaIntents.discard(context, destination) },
+                )
+            } catch (e: MediaFileException) {
+                message = e.failure
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
+                // The provider refused the document (SecurityException and the like).
                 message = FileFailure.FAILED
+            } finally {
+                if (busy == save.target) busy = null
             }
         }
     }
@@ -169,17 +214,19 @@ fun rememberMediaFileActions(session: Session?, files: MediaFiles): MediaFileAct
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(session)
-    // The picker can outlive a rotation, so the staged file it saves is kept as text.
+    // The picker can outlive a rotation. Only an opaque token is saved; the
+    // item and its session stay in [files]' memory, so after process death
+    // or sign-out the token finds nothing.
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     val holder = remember { arrayOfNulls<MediaFileActions>(1) }
     val launcher = rememberLauncherForActivityResult(SaveAsDocument()) { destination ->
-        val parts = pending?.split('\u0000')
+        val token = pending
         pending = null
-        if (parts != null && parts.size == 3) holder[0]?.saved(StagedFile(File(parts[0]), parts[1], parts[2]), destination)
+        holder[0]?.saved(token, destination)
     }
     val actions = remember(context, scope, files) {
-        MediaFileActions(context, scope, files, { current }) { file ->
-            pending = listOf(file.file.path, file.mimeType, file.displayName).joinToString("\u0000")
+        MediaFileActions(context, scope, files, { current }) { token, file ->
+            pending = token
             launcher.launch(file)
         }
     }
@@ -194,6 +241,7 @@ fun FileFailure.text(): String = stringResource(
         FileFailure.DOWNLOADS_OFF -> R.string.media_downloads_off
         FileFailure.MISSING -> R.string.chat_file_missing
         FileFailure.SESSION_ENDED -> R.string.api_error_unauthorized
-        FileFailure.NO_APP, FileFailure.FAILED -> R.string.media_failed
+        FileFailure.NO_APP -> R.string.media_no_app
+        FileFailure.FAILED -> R.string.media_failed
     },
 )

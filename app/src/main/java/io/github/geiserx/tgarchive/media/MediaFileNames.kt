@@ -9,12 +9,19 @@ import java.util.Locale
  * Nothing a server sends can name a path outside the staging directory.
  */
 object MediaFileNames {
-    private const val MAX_LENGTH = 200
+    /**
+     * The longest name in UTF-8 bytes. File systems count bytes (255 on
+     * ext4 and f2fs), so 200 leaves room; the temporary file of a transfer
+     * has a generated name of its own, so no suffix is added to this one.
+     */
+    const val MAX_BYTES = 200
+    private const val MAX_EXTENSION_BYTES = 16
     const val GENERIC_MIME = "application/octet-stream"
 
     /**
      * The last path segment of [text] with separators, control characters and
-     * leading dots removed, capped at 200 characters; null when nothing is left.
+     * leading dots removed, capped at [MAX_BYTES] UTF-8 bytes with its
+     * extension kept; null when nothing is left.
      */
     fun safeName(text: String?): String? {
         if (text == null) return null
@@ -31,10 +38,50 @@ object MediaFileNames {
             }
         }.trim().trimStart('.').trim()
         if (cleaned.isEmpty()) return null
-        return cleaned.take(MAX_LENGTH).let { capped ->
-            // Never cut a surrogate pair in half.
-            if (capped.isNotEmpty() && Character.isHighSurrogate(capped.last())) capped.dropLast(1) else capped
-        }.ifEmpty { null }
+        return capBytes(cleaned).ifEmpty { null }
+    }
+
+    /** [name] within [MAX_BYTES], cut between code points, keeping a short extension. */
+    private fun capBytes(name: String): String {
+        if (utf8Length(name) <= MAX_BYTES) return name
+        val dot = name.lastIndexOf('.')
+        val extension = if (dot > 0) name.substring(dot) else ""
+        val keep = extension.isNotEmpty() && utf8Length(extension) <= MAX_EXTENSION_BYTES
+        val base = if (keep) name.substring(0, dot) else name
+        val budget = MAX_BYTES - if (keep) utf8Length(extension) else 0
+        return prefixWithin(base, budget).trimEnd() + if (keep) extension else ""
+    }
+
+    private fun prefixWithin(text: String, budget: Int): String {
+        var bytes = 0
+        var index = 0
+        while (index < text.length) {
+            val point = text.codePointAt(index)
+            val size = utf8Length(point)
+            if (bytes + size > budget) break
+            bytes += size
+            index += Character.charCount(point)
+        }
+        return text.substring(0, index)
+    }
+
+    private fun utf8Length(text: String): Int {
+        var bytes = 0
+        var index = 0
+        while (index < text.length) {
+            val point = text.codePointAt(index)
+            bytes += utf8Length(point)
+            index += Character.charCount(point)
+        }
+        return bytes
+    }
+
+    // A lone surrogate counts as 3, as its replacement would.
+    private fun utf8Length(point: Int): Int = when {
+        point < 0x80 -> 1
+        point < 0x800 -> 2
+        point < 0x10000 -> 3
+        else -> 4
     }
 
     /** The staged file's name: the archived name, else the key, else a generic name. */

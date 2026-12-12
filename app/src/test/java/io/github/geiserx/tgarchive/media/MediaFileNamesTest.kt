@@ -34,6 +34,19 @@ class MediaFileNamesTest {
         assertEquals(199, name.length)
     }
 
+    @Test fun longMultibyteNamesFitTheByteBudgetAndKeepTheirExtension() {
+        val accented = MediaFileNames.safeName("é".repeat(300) + ".pdf")!!
+        assertTrue(accented.toByteArray(Charsets.UTF_8).size <= MediaFileNames.MAX_BYTES)
+        assertTrue(accented.endsWith(".pdf"))
+        assertEquals(98, accented.removeSuffix(".pdf").length)
+        val emoji = MediaFileNames.safeName("😀".repeat(100))!!
+        assertTrue(emoji.toByteArray(Charsets.UTF_8).size <= MediaFileNames.MAX_BYTES)
+        assertEquals(String(emoji.toByteArray(Charsets.UTF_8), Charsets.UTF_8), emoji)
+        // A long "extension" is part of the name, not kept whole.
+        val dotted = MediaFileNames.safeName("a." + "b".repeat(300))!!
+        assertEquals(MediaFileNames.MAX_BYTES, dotted.length)
+    }
+
     @Test fun stagedNamesFallBackToTheKeyThenAGenericName() {
         assertEquals("plan.png", MediaFileNames.stagedName(media(fileName = "1543569123_plan.png")))
         assertEquals("7_voice", MediaFileNames.stagedName(media(fileName = "../")))
