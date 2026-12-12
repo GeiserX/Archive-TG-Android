@@ -16,13 +16,19 @@ jobs:
     permissions:
       # The GitHub Release and its files.
       contents: write
+      # Read main's CI result for the tagged commit.
+      actions: read
       # Keyless signing of the build provenance for the APK and the AAB.
       id-token: write
       attestations: write
     env:
-      # The release certificate's SHA-256. Public; pinned so a build signed by
-      # any other key never reaches the Releases page.
-      EXPECTED_CERT_SHA256: 7b70127eb77d9ab509ac69389c7945d37097e309fc0cbdd667f8f3507aa26405
+      # Two keys, two pins. Both fingerprints are public.
+      # The app signing key signs the APK on GitHub Releases, so every APK
+      # updates the one before it.
+      APP_CERT_SHA256: 7b70127eb77d9ab509ac69389c7945d37097e309fc0cbdd667f8f3507aa26405
+      # The Play upload key signs the AAB. Google Play checks it on upload and
+      # then re-signs the app with its own key.
+      UPLOAD_CERT_SHA256: 83641f9b1f158813c0511c0973f67c5ff7de351aff6a58610aaf5a05fa20506f
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,6 +39,19 @@ jobs:
       # Stop before building.
       - name: Check gradle.properties matches the tag
         run: ./scripts/check-release-version.sh "$GITHUB_REF_NAME"
+
+      # Android installs an update only over a lower versionCode, so a tag
+      # below the newest release would ship a build nobody can install.
+      - name: Check the version is above every earlier release
+        run: |
+          git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY.git" 'refs/tags/v*' \
+            | sed 's#.*refs/tags/##' | ./scripts/check-version-monotonic.sh "$GITHUB_REF_NAME"
+
+      # Only a commit that main's own CI run tested and passed gets signed.
+      - name: Check CI passed on main for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/check-main-ci.sh "$GITHUB_SHA"
 
       # The release notes are the tag's CHANGELOG.md entry. Written before the
       # build, so a tag without an entry fails before anything is published.
@@ -49,33 +68,53 @@ jobs:
           cache-disabled: true
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
-      - name: Decode the release keystore
+      - name: Decode the two keystores
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
         run: |
           [ -n "$KEYSTORE_BASE64" ] || { echo "::error::the KEYSTORE_BASE64 secret is not set"; exit 1; }
+          [ -n "$UPLOAD_KEYSTORE_BASE64" ] || { echo "::error::the UPLOAD_KEYSTORE_BASE64 secret is not set"; exit 1; }
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
 
       # gradle.properties already holds the tag's version (checked above), so
-      # no -P override: the build is exactly what F-Droid rebuilds.
-      - name: Build the signed AAB and APK
+      # no -P override: the build is exactly what F-Droid rebuilds. One Gradle
+      # run per key: app/build.gradle.kts reads the key from TGA_* variables.
+      - name: Build the AAB, signed with the upload key
+        env:
+          TGA_KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
+          TGA_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          TGA_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          TGA_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew bundleRelease
+
+      - name: Build the APK, signed with the app signing key
         env:
           TGA_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           TGA_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           TGA_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           TGA_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew bundleRelease assembleRelease
+        run: ./gradlew assembleRelease
 
-      - name: Remove the keystore
+      - name: Remove the keystores
         if: always()
-        run: rm -f "$RUNNER_TEMP/release.jks"
+        run: rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/upload.jks"
 
-      - name: Check the APK is signed by our key
+      # Each file against its own pin, then against the other file's pin: a
+      # swapped key, or a check that accepts anything, fails here.
+      - name: Check each file is signed by its key
         run: |
           apk=app/build/outputs/apk/release/app-release.apk
-          ./scripts/check-apk-signer.sh "$apk" "$EXPECTED_CERT_SHA256"
-          if ./scripts/check-apk-signer.sh "$apk" "$(printf '0%.0s' {1..64})" 2>/dev/null; then
-            echo "::error::the signer check accepted a wrong fingerprint, so it proves nothing"
+          aab=app/build/outputs/bundle/release/app-release.aab
+          ./scripts/check-apk-signer.sh "$apk" "$APP_CERT_SHA256"
+          ./scripts/check-aab-signer.sh "$aab" "$UPLOAD_CERT_SHA256"
+          if ./scripts/check-apk-signer.sh "$apk" "$UPLOAD_CERT_SHA256" 2>/dev/null; then
+            echo "::error::the APK check accepted the upload key's fingerprint, so it proves nothing"
+            exit 1
+          fi
+          if ./scripts/check-aab-signer.sh "$aab" "$APP_CERT_SHA256" 2>/dev/null; then
+            echo "::error::the AAB check accepted the app signing key's fingerprint, so it proves nothing"
             exit 1
           fi
 
@@ -101,17 +140,20 @@ jobs:
 
       # The check a user runs, run here first. The wrong repository must fail,
       # or the first check proves nothing.
-      - name: Verify the attestation as a user would
+      - name: Verify the attestations as a user would
         env:
           GH_TOKEN: ${{ github.token }}
           APK: ${{ steps.files.outputs.apk }}
+          AAB: ${{ steps.files.outputs.aab }}
         run: |
-          gh attestation verify "$APK" -R "$GITHUB_REPOSITORY" > /dev/null
-          echo "$APK carries a provenance attestation from $GITHUB_REPOSITORY"
-          if gh attestation verify "$APK" -R GeiserX/TG-Archive-iOS > /dev/null 2>&1; then
-            echo "::error::the attestation verified for a repository that did not build $APK, so the check above proves nothing"
-            exit 1
-          fi
+          for f in "$APK" "$AAB"; do
+            gh attestation verify "$f" -R "$GITHUB_REPOSITORY" > /dev/null
+            echo "$f carries a provenance attestation from $GITHUB_REPOSITORY"
+            if gh attestation verify "$f" -R GeiserX/TG-Archive-iOS > /dev/null 2>&1; then
+              echo "::error::the attestation verified for a repository that did not build $f, so the check above proves nothing"
+              exit 1
+            fi
+          done
 
       - name: Create the GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5

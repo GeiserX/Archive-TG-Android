@@ -54,7 +54,7 @@ object RelativeDate {
         val days = ChronoUnit.DAYS.between(local.toLocalDate(), now.atZone(zone).toLocalDate())
         fun format(skeleton: Skeleton) = render(skeleton, local)
         return when {
-            days < 0 -> format(Skeleton.NUMERIC_DATE)
+            days < 0 || date.isAfter(now) -> format(Skeleton.NUMERIC_DATE)
             days == 0L -> format(if (is24Hour) Skeleton.TIME_24 else Skeleton.TIME_12)
             days == 1L -> yesterday
             days < 7 -> format(Skeleton.WEEKDAY)

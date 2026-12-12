@@ -78,6 +78,10 @@ class TopicListModel(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: ArchiveException) {
+                            // The chat row only supplies the title. Topics that
+                            // load prove the forum is readable, so a failed or
+                            // missing row (404 included) costs the title only;
+                            // a topics 404 is what marks the forum unavailable.
                             null
                         }
                         if (chat != null) _state.update { it.copy(chat = chat) }

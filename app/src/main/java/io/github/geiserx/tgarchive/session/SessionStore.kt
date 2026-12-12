@@ -100,13 +100,13 @@ class SessionStore internal constructor(
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             current.value = Phase.Connect
-            vault.clear()
+            clearUnusable()
             return@withLock
         }
         selected = server
         if (cookie != null && cookie.expiresAt <= now()) {
             current.value = Phase.SignIn(server, reason = EndReason.EXPIRED)
-            vault.clear()
+            clearUnusable()
             return@withLock
         }
         val generation = ++nextGeneration
@@ -117,6 +117,19 @@ class SessionStore internal constructor(
         publish(session)
         scope.launch { verifyRestored(session, record, api) }
         Unit
+    }
+
+    /**
+     * Deletes a saved login that can no longer open (expired or unreadable).
+     * A storage failure here must not crash the launch: the phase restore()
+     * chose stays, and the warning tells the reader.
+     */
+    private suspend fun clearUnusable() {
+        try {
+            vault.clear()
+        } catch (error: ArchiveException) {
+            warning.value = error.error
+        }
     }
 
     /** Retry from the connection banner without creating a new server session. */

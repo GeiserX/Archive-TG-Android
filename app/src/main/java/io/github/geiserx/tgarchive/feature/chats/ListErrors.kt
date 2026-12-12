@@ -28,7 +28,8 @@ internal fun ApiError.listMessage(): String {
             ApiError.InvalidLink -> R.string.session_error_invalid_link
             ApiError.DifferentServer -> R.string.signin_change_server
             ApiError.SessionEnded -> R.string.api_error_unauthorized
-            ApiError.AccessDenied, ApiError.DownloadsDisabled -> R.string.api_error_forbidden
+            ApiError.AccessDenied -> R.string.api_error_access_denied
+            ApiError.DownloadsDisabled -> R.string.api_error_forbidden
             ApiError.NotFound -> R.string.api_error_not_found
             ApiError.RateLimited -> R.string.api_error_rate_limited
             ApiError.DatabaseUnavailable -> R.string.api_error_server_unavailable

@@ -46,6 +46,8 @@ class RelativeDateTest {
 
     @Test fun aDateAheadOfTheClockShowsTheFullDate() {
         assertEquals("10/9/2026", string("2026-10-09T09:00:00Z"))
+        // Later today by the clock (server and device disagree) is ahead too.
+        assertEquals("10/7/2026", string("2026-10-07T15:05:00Z"))
     }
 
     @Test fun theDayBoundaryIsTheDevicesNotUtc() {
