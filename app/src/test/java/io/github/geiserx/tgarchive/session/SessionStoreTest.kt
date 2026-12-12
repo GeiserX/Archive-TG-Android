@@ -200,19 +200,24 @@ class SessionStoreTest {
         assertEquals(0, server.requestCount)
     }
 
-    @Test fun bothMethodsShareOneCooldownWithoutRetry() = runTest {
-        val store = store(backgroundScope)
+    @Test fun bothMethodsShareOneCooldownWithoutRetry() = runBlocking {
+        // Real HTTP and client disposal suspend on IO. Only advance the cooldown clock explicitly.
+        val clock = TestCoroutineScheduler()
+        val store = store(this + UnconfinedTestDispatcher(clock))
         reply(signedOut)
         store.connect(base)
         reply("", 429)
         fails(ApiError.RateLimited) { store.signIn("reader", "p") }
-        fails(ApiError.RateLimited) { store.signInWithToken("demo") }
-        advanceTimeBy(59_999)
+        reply("", 401) // Only the manual attempt after the cooldown should reach the server.
+        clock.advanceTimeBy(59_999)
         assertTrue(store.rateLimited.value)
-        advanceTimeBy(1)
-        runCurrent()
+        fails(ApiError.RateLimited) { store.signInWithToken("demo") }
+        clock.advanceTimeBy(1)
+        clock.runCurrent()
         assertFalse(store.rateLimited.value)
         assertEquals(2, server.requestCount)
+        fails(ApiError.InvalidLink) { store.signInWithToken("demo") }
+        assertEquals(3, server.requestCount)
     }
 
     @Test fun logoutHidesPrivateStateImmediatelyAndHasAFiveSecondBudget() = runTest {
