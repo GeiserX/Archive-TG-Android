@@ -248,8 +248,8 @@ fun TopicRow(topic: Topic, selected: Boolean, onClick: () -> Unit, modifier: Mod
 private fun messageCount(count: Long): String {
     val locale = LocalLocale.current.platformLocale
     val quantity = count.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
-    val word = pluralStringResource(R.plurals.topics_message_count, quantity)
-    return "${NumberFormat.getIntegerInstance(locale).format(count)} $word"
+    return pluralStringResource(R.plurals.topics_message_count, quantity,
+        NumberFormat.getIntegerInstance(locale).format(count))
 }
 
 @Composable
