@@ -6,9 +6,8 @@ import io.github.geiserx.tgarchive.session.Session
 
 /**
  * The screens the shell places. Each lane writes its screen as a top-level
- * composable with the matching parameters; the shell wires it in with one line
- * per screen (lane G, final wiring PR). Until then [PlaceholderScreens]
- * stands in, and tests pass fakes.
+ * composable with the matching parameters; [AppScreens] wires each one in
+ * with the app's shared objects, and tests pass fakes.
  *
  * Rules every screen follows:
  * - It gets the active [Session] and reads data only through
