@@ -1,0 +1,96 @@
+package io.github.geiserx.tgarchive.ui.navigation
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.ImageLoader
+import io.github.geiserx.tgarchive.api.message
+import io.github.geiserx.tgarchive.feature.connect.ConnectScreen
+import io.github.geiserx.tgarchive.feature.signin.SignInScreen
+import io.github.geiserx.tgarchive.session.Phase
+import io.github.geiserx.tgarchive.session.Session
+import io.github.geiserx.tgarchive.session.SessionStore
+import kotlinx.coroutines.launch
+
+/** Test tags of the root phases. */
+object RootTags {
+    const val RESTORING = "root.restoring"
+    const val CONNECT = "root.connect"
+    const val SIGN_IN = "root.signin"
+    const val READY = "root.ready"
+}
+
+/**
+ * Picks the screen for the session phase: a spinner while the saved session
+ * restores, Connect, Sign In, or the signed-in shell. The phases live outside
+ * the shell's navigation, so Back inside the archive can never return to a
+ * sign-in form, and a new session replaces the whole shell: nothing a screen
+ * remembered carries over (iOS RootView).
+ *
+ * @param pendingLink a share link that arrived from another app. It waits in
+ *   memory until Connect shows it for the user to confirm; it never replaces a
+ *   signed-in session.
+ * @param imageLoaderFor builds the image loader of a session (lane D), or null.
+ */
+@Composable
+fun AppRoot(
+    store: SessionStore,
+    screens: ShellScreens,
+    modifier: Modifier = Modifier,
+    pendingLink: String? = null,
+    onLinkConsumed: () -> Unit = {},
+    imageLoaderFor: (Session) -> ImageLoader? = { null },
+) {
+    val phase by store.phase.collectAsStateWithLifecycle()
+    val problem by store.connectionProblem.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(store) { store.restore() }
+
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        when (val current = phase) {
+            Phase.Restoring -> Box(Modifier.fillMaxSize().testTag(RootTags.RESTORING)) {
+                CircularProgressIndicator(Modifier.align(Alignment.Center))
+            }
+            Phase.Connect -> Box(Modifier.fillMaxSize().testTag(RootTags.CONNECT)) {
+                ConnectScreen(store, incomingLink = pendingLink, onLinkConsumed = onLinkConsumed)
+            }
+            is Phase.SignIn -> Box(Modifier.fillMaxSize().testTag(RootTags.SIGN_IN)) {
+                SignInScreen(store, current)
+            }
+            is Phase.Ready -> {
+                // Keyed by login, not generation: a login restored after process
+                // death finds its saved place again (rememberLoginKey).
+                val loginKey = rememberLoginKey(current.session)
+                key(loginKey) {
+                    val session = current.session
+                    Box(Modifier.fillMaxSize().testTag(RootTags.READY)) {
+                        ArchiveShell(
+                            session = session,
+                            loginKey = loginKey,
+                            screens = screens,
+                            imageLoader = imageLoaderFor(session),
+                            connectionProblem = problem?.message(),
+                            onDismissConnectionProblem = store::dismissConnectionProblem,
+                            onRetryConnectionProblem = {
+                                store.dismissConnectionProblem()
+                                scope.launch { store.retryVerification() }
+                            },
+                            onExitDemo = { scope.launch { store.signOut() } },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
