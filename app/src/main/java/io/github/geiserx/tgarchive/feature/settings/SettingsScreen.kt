@@ -264,11 +264,10 @@ private fun LazyListScope.connection(session: Session) {
         ListItem(
             content = { Text(stringResource(R.string.settings_server)) },
             supportingContent = {
-                Text(
-                    if (session.isDemo) stringResource(R.string.demo_server) else session.host.orEmpty(),
-                    modifier = Modifier.testTag(SettingsTags.SERVER),
-                )
+                Text(if (session.isDemo) stringResource(R.string.demo_server) else session.host.orEmpty())
             },
+            // ListItem merges its texts into one node for TalkBack, so the tag sits on the row.
+            modifier = Modifier.testTag(SettingsTags.SERVER),
         )
         if (!session.isDemo) {
             val name = SettingsViewModel.accountName(session)
@@ -281,8 +280,9 @@ private fun LazyListScope.connection(session: Session) {
             ListItem(
                 content = { Text(stringResource(R.string.settings_signed_in_as)) },
                 supportingContent = {
-                    Text(listOfNotNull(name, role).joinToString("\n"), Modifier.testTag(SettingsTags.SIGNED_IN_AS))
+                    Text(listOfNotNull(name, role).joinToString("\n"))
                 },
+                modifier = Modifier.testTag(SettingsTags.SIGNED_IN_AS),
             )
         }
         if (session.noDownload) {
