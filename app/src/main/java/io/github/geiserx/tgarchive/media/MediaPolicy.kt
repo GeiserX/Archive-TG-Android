@@ -16,27 +16,33 @@ import okhttp3.OkHttpClient
  * The server still decides: a 403 for an old row that allowed downloads wins.
  */
 object MediaPolicy {
-    /** The original file of [media] may be fetched, played, opened or shared. */
+    /**
+     * The original file of [media] may be fetched, played, opened or shared.
+     * A row without an ID or a type cannot address a file (docs/API.md).
+     */
     fun canDownload(session: Session, media: MessageMedia): Boolean =
-        !session.noDownload && media.noDownload != true && media.downloaded && !media.id.isNullOrBlank()
+        !session.noDownload && media.noDownload != true && media.downloaded &&
+            !media.id.isNullOrBlank() && !media.type.isNullOrBlank()
+
+    /** [target] may make a media request at all: the one check both the original and the thumbnail pass first. */
+    fun canLoad(session: Session, target: MediaTarget): Boolean =
+        target.key != null && target.ref.isNotBlank() && canDownload(session, target.media)
 
     /** Where the original file of [target] comes from, or [MediaSource.Missing] when it may not load. */
     fun original(session: Session, target: MediaTarget): MediaSource {
         val key = target.key
-        if (key == null || target.ref.isBlank() || !canDownload(session, target.media)) return MediaSource.Missing
+        if (key == null || !canLoad(session, target)) return MediaSource.Missing
         return session.repository.source(MediaRequest.Original(target.ref, key))
     }
 
     /**
-     * The 400 px thumbnail of [target]. A thumbnail is a preview, not the file,
-     * so only the session's and the row's download flags gate it (a video whose
-     * original was never downloaded can still have a still).
+     * The 400 px thumbnail of [target]. It passes the same check as the
+     * original: the server sets downloaded false on rows it restricts, and a
+     * row without a type cannot address a file.
      */
     fun thumbnail(session: Session, target: MediaTarget): MediaSource {
         val key = target.key
-        if (key == null || target.ref.isBlank() || session.noDownload || target.media.noDownload == true) {
-            return MediaSource.Missing
-        }
+        if (key == null || !canLoad(session, target)) return MediaSource.Missing
         return session.repository.source(MediaRequest.Thumb(target.ref, key))
     }
 
