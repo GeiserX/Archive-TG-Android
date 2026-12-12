@@ -38,10 +38,11 @@ class Media3PlaybackTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    // The test APK's own assets (app/src/androidTest/assets/media). The test
-    // context has no application context, which Media3's renderers need.
-    private val assetsContext = object : ContextWrapper(instrumentation.context) {
-        override fun getApplicationContext(): Context = instrumentation.targetContext.applicationContext
+    // The test APK's own assets (app/src/androidTest/assets/media). Media3 reads
+    // assets and builds renderers through getApplicationContext(), which the
+    // test context lacks, so this wrapper answers as its own application context.
+    private val assetsContext: Context = object : ContextWrapper(instrumentation.context) {
+        override fun getApplicationContext(): Context = this
     }
     private val playback = SharedPlayback(scope, { ExoPlayerEngine(assetsContext, null) }, tickMs = 50)
 
