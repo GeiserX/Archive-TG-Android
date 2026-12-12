@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
 import okhttp3.Headers.Companion.headersOf
 import org.junit.After
 import org.junit.Assert.*
@@ -175,7 +176,9 @@ class SessionStoreTest {
         withTimeout(3000) { restored.connectionProblem.first { it != null } }
         assertEquals(ApiError.DatabaseUnavailable, restored.connectionProblem.value)
         assertNotNull(vault.saved)
-        restored.dismissConnectionProblem()
+        reply(signedIn)
+        restored.retryVerification()
+        assertFalse(restored.ready().noDownload)
         assertNull(restored.connectionProblem.value)
         reply("", 503)
         restored.signOut()
@@ -209,6 +212,78 @@ class SessionStoreTest {
         advanceTimeBy(1)
         runCurrent()
         assertFalse(store.rateLimited.value)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun logoutHidesPrivateStateImmediatelyAndHasAFiveSecondBudget() = runTest {
+        val store = store(backgroundScope)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        repeat(3) { next() }
+        server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.Stall).build())
+        val leaving = launch { store.signOut() }
+        runCurrent()
+        assertEquals("/archive/api/logout", next().target)
+        assertNull(vault.saved)
+        assertNull(store.form().reason)
+        advanceTimeBy(4_999)
+        assertFalse(leaving.isCompleted)
+        advanceTimeBy(1)
+        runCurrent()
+        leaving.join()
+        assertEquals(EndReason.LOCAL_ONLY, store.form().reason)
+        assertEquals(4, server.requestCount)
+    }
+
+    @Test fun aReplacementWaitsForTheOldGenerationsCleanup() = runBlocking {
+        val cleanupStarted = CompletableDeferred<Unit>()
+        val allowCleanup = CompletableDeferred<Unit>()
+        val store = SessionStore(vault, this, { error("Unexpected demo") }, { _, _ ->
+            cleanupStarted.complete(Unit)
+            allowCleanup.await()
+        }, null)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        val old = store.ready()
+        val ending = launch { store.sessionEnded(old.generation) }
+        cleanupStarted.await()
+        reply("{}", cookie = true)
+        reply(signedIn)
+        val replacement = launch(start = CoroutineStart.UNDISPATCHED) { store.signIn("reader", "p") }
+        assertEquals(3, server.requestCount)
+        assertFalse(replacement.isCompleted)
+        allowCleanup.complete(Unit)
+        joinAll(ending, replacement)
+        assertEquals(5, server.requestCount)
+        assertNotEquals(old.generation, store.ready().generation)
+    }
+
+    @Test fun restoreRevocationClearsOnceWithoutPostingLogout() = runBlocking {
+        vault.saved = record()
+        val store = store(this)
+        reply(signedOut)
+        store.restore()
+        withTimeout(3000) { store.phase.first { it is Phase.SignIn } }
+        assertEquals(EndReason.ENDED, store.form().reason)
+        assertNull(vault.saved)
+        assertEquals(1, server.requestCount)
+        assertEquals("GET", next().method)
+        assertEquals(1, wipes.size)
+    }
+
+    @Test fun secureCookieCannotBeCommittedOnPlainHttp() = runBlocking {
+        val store = store(this)
+        reply(signedOut)
+        store.connect(base)
+        server.enqueue(MockResponse(200, headersOf("Set-Cookie", "viewer_auth=fixture; Secure; Path=/"), "{}"))
+        fails(ApiError.HttpsRequired) { store.signIn("reader", "p") }
+        assertNull(vault.saved)
         assertEquals(2, server.requestCount)
     }
 
