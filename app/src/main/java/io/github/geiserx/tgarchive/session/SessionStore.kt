@@ -160,7 +160,14 @@ class SessionStore internal constructor(
         val (session, record) = changes.withLock {
             val session = ready() ?: return
             if (session.isDemo) return
-            session to (vault.load() ?: return)
+            val record = try {
+                vault.load()
+            } catch (error: ArchiveException) {
+                // As in restore(): unreadable storage is a warning, and the check stays pending.
+                warning.value = error.error
+                return
+            }
+            session to (record ?: return)
         }
         verifyRestored(session, record, session.repository as HttpArchiveApi)
     }
