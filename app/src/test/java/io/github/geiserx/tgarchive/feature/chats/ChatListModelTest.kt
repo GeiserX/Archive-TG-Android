@@ -74,11 +74,72 @@ class ChatListModelTest {
         assertEquals(ChatsCall(50, 0, null, true, null), repo.calls.single())
         assertEquals(0, repo.sideCalls)
 
+        // A search on the main list asks for neither either.
         val main = model(repo)
-        main.open(ChatQuery(folderId = 4))
+        main.open(ChatQuery(search = "bo"))
         advanceUntilIdle()
-        assertEquals(ChatsCall(50, 0, null, false, 4), repo.calls.last())
+        assertEquals(ChatsCall(50, 0, "bo", false, null), repo.calls.last())
         assertEquals(0, repo.sideCalls)
+    }
+
+    @Test fun aRestoredFolderFilterLoadsTheFoldersButNotTheCount() = runTest {
+        // Process death keeps the saved folder id; a fresh model knows no folders.
+        val repo = FakeListRepository(
+            chats = { page("work") },
+            archivedCount = { 9 },
+            folders = { listOf(Folder(4, "Work", null)) },
+        )
+        val model = model(repo)
+        model.open(ChatQuery(folderId = 4))
+        advanceUntilIdle()
+        assertEquals(ChatsCall(50, 0, null, false, 4), repo.calls.single())
+        assertEquals(listOf(Folder(4, "Work", null)), model.state.value.folders)
+        assertEquals(0L, model.state.value.archivedCount)
+        assertEquals(1, repo.sideCalls)
+        // Once known, another folder does not ask again.
+        model.open(ChatQuery(folderId = 5))
+        advanceUntilIdle()
+        assertEquals(1, repo.sideCalls)
+    }
+
+    @Test fun aSlowSideRequestNeverHoldsBackTheChats() = runTest {
+        val side = CompletableDeferred<Unit>()
+        val repo = FakeListRepository(
+            chats = { page("a") },
+            archivedCount = { 2 },
+            folders = { listOf(Folder(1, "Work", null)) },
+        )
+        repo.sideGate = side
+        val model = model(repo)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertEquals(listOf("a"), refs(model))
+        assertFalse(model.state.value.loading)
+        assertEquals(0L, model.state.value.archivedCount)
+        side.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2L, model.state.value.archivedCount)
+        assertEquals(listOf(Folder(1, "Work", null)), model.state.value.folders)
+    }
+
+    @Test fun aSideAnswerForAReplacedLoadIsDropped() = runTest {
+        val side = CompletableDeferred<Unit>()
+        var count = 1L
+        val repo = FakeListRepository(chats = { page("a") }, archivedCount = { count })
+        repo.sideGate = side
+        val model = model(repo)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        // A refresh replaces the side load still waiting.
+        repo.sideGate = null
+        count = 5
+        model.refresh()
+        advanceUntilIdle()
+        assertEquals(5L, model.state.value.archivedCount)
+        count = 1
+        side.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(5L, model.state.value.archivedCount)
     }
 
     @Test fun typingWaitsForAPauseAndOnlyTheLastQueryLoads() = runTest {
@@ -131,11 +192,80 @@ class ChatListModelTest {
         advanceUntilIdle()
         assertEquals(2, repo.calls.last().offset)
         assertEquals(listOf("a", "b", "c"), refs(model))
+        assertEquals(5, model.state.value.nextOffset)
         assertFalse(model.state.value.hasMore)
         // No more pages: nothing else goes out.
         model.loadMore()
         advanceUntilIdle()
         assertEquals(2, repo.calls.size)
+    }
+
+    @Test fun aPageOfRepeatsStillMovesTheOffsetOn() = runTest {
+        val repo = FakeListRepository(chats = { call ->
+            when (call.offset) {
+                0 -> page("a", "b", hasMore = true)
+                2 -> page("a", "b", hasMore = true)
+                else -> page("c")
+            }
+        })
+        val model = model(repo)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        model.loadMore()
+        advanceUntilIdle()
+        // No new rows, but the offset counts what the server sent.
+        assertEquals(listOf("a", "b"), refs(model))
+        assertEquals(4, model.state.value.nextOffset)
+        assertTrue(model.state.value.hasMore)
+        model.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf(0, 2, 4), repo.calls.map { it.offset })
+        assertEquals(listOf("a", "b", "c"), refs(model))
+    }
+
+    @Test fun anEmptyPageEndsTheListEvenWhenTheServerSaysMore() = runTest {
+        val repo = FakeListRepository(chats = { call ->
+            if (call.offset == 0) page("a", hasMore = true) else ChatsPage(emptyList(), hasMore = true)
+        })
+        val model = model(repo)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        model.loadMore()
+        advanceUntilIdle()
+        assertFalse(model.state.value.hasMore)
+        model.loadMore()
+        advanceUntilIdle()
+        assertEquals(2, repo.calls.size)
+    }
+
+    @Test fun retryAfterAFailedRefreshWithRowsLoadsTheFirstPage() = runTest {
+        var fail = false
+        var first = listOf("a", "b")
+        val repo = FakeListRepository(
+            chats = { call ->
+                if (fail) throw ArchiveException(ApiError.Offline)
+                if (call.offset == 0) ChatsPage(first.map { chat(it) }, hasMore = true) else page("z")
+            },
+            archivedCount = { 1 },
+        )
+        val model = model(repo)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        fail = true
+        model.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf("a", "b"), refs(model))
+        assertEquals(ApiError.Offline, model.state.value.error)
+        fail = false
+        first = listOf("new", "a")
+        val sideBefore = repo.sideCalls
+        model.retry()
+        advanceUntilIdle()
+        // The refresh is retried: offset zero, with the side requests, not the next page.
+        assertEquals(0, repo.calls.last().offset)
+        assertEquals(listOf("new", "a"), refs(model))
+        assertEquals(sideBefore + 2, repo.sideCalls)
+        assertNull(model.state.value.error)
     }
 
     @Test fun aFailedRefreshKeepsTheRowsAndAFailedNewQueryShowsNone() = runTest {

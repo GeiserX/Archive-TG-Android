@@ -23,7 +23,8 @@ data class ChatsCall(val limit: Int, val offset: Int, val search: String?, val a
  *
  * A repository whose list answers the test decides. Every `chats` call is
  * recorded; [gate], when set, holds each answer until the test completes it,
- * so a test can race two loads.
+ * so a test can race two loads. [sideGate] does the same for the archived
+ * count and the folders.
  */
 class FakeListRepository(
     var chats: (ChatsCall) -> ChatsPage = { ChatsPage(emptyList()) },
@@ -36,6 +37,7 @@ class FakeListRepository(
     @Volatile var sideCalls = 0
     @Volatile var topicCalls = 0
     var gate: CompletableDeferred<Unit>? = null
+    var sideGate: CompletableDeferred<Unit>? = null
 
     override suspend fun chats(limit: Int, offset: Int, search: String?, archived: Boolean?, folderId: Long?): ChatsPage {
         val call = ChatsCall(limit, offset, search, archived, folderId)
@@ -46,11 +48,13 @@ class FakeListRepository(
 
     override suspend fun archivedCount(): Long {
         sideCalls++
+        sideGate?.await()
         return archivedCount.invoke()
     }
 
     override suspend fun folders(): List<Folder> {
         sideCalls++
+        sideGate?.await()
         return folders.invoke()
     }
 
