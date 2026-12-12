@@ -1,0 +1,79 @@
+# Proof of the app running
+
+What we checked by hand on emulators before the 0.1.x store listing, and where the store screenshots come from.
+Every frame and recording shows invented data: the built-in demo, or the demo server that serves the same kind of invented archive.
+Recordings are not in the repository; they are kept with the maintainer.
+
+## Devices
+
+All runs used the Android 16 (API 36) arm64 `google_apis` image, in dark mode, with the status bar in demo mode (9:41, full battery, no notifications).
+
+| Profile | Screen | Layout seen |
+|---|---|---|
+| Pixel 8, portrait | 1080 x 2400, 420 dpi (411 dp wide) | One pane, bottom bar |
+| Pixel 8, portrait, store frames | 1080 x 1920 display override | One pane, bottom bar |
+| Pixel 8, landscape, both sides | 2400 x 1080 (914 dp wide) | Two panes, bottom bar (#59) |
+| Pixel Tablet, landscape | 2560 x 1600, 320 dpi (1280 dp wide) | Two panes, rail |
+| Pixel Tablet, portrait | 1600 x 2560 (800 dp wide) | One pane, rail |
+| Pixel 9 Pro Fold, folded | 1080 x 2424 outer screen | One pane, bottom bar |
+| Pixel 9 Pro Fold, unfolded and half open | 2076 x 2152 inner screen | Two panes, rail |
+
+Phone captures used the signed release APK from the CI run of `main` at e858ffd. Tablet and foldable captures used the debug APK of #56, which carries the fix for #55; it shows the same screens.
+
+## What was shown
+
+| Area | Seen working |
+|---|---|
+| Connect, sign in, sign out | Connect screen, sign-in form with account and share-link modes, sign-in to the demo server, sign-out confirmation. Before #56, Continue with an https address closed the app (#55). |
+| Built-in demo | Try the Demo, the demo banner, Exit Demo back to Connect. |
+| Chat list | Folder filter, archived chats, forum and deleted-account rows, previews for every media kind. On a phone the search field takes focus by itself (#57). |
+| Photos and albums | Photos with captions and reactions, albums as consecutive photos, panorama, tall and tiny photos, full-screen viewer with double-tap zoom. |
+| Video, round video, GIF | Video cells with duration, round video message, GIF label; video plays to the end in the viewer, the GIF loops (two frames a second apart differ). |
+| Voice notes | Waveform, duration, transcript with Show more; playback advances (0:08 to 0:13). |
+| Documents | pdf, xlsx and png file cells, not-downloaded states, open in the system viewer, Save As to Downloads (the saved file has the listed size). |
+| Stickers | Static stickers, animated stickers shown as their still fallback. |
+| Polls | Open and closed polls with percentages and vote counts. |
+| Locations and contacts | Static map, live location, venue, contact card. |
+| Links and text | Bold and italic entities, forwarded and replied messages, edited and pinned marks, messages deleted in Telegram, "Taken back" reactions. Link previews show as text and links, as designed. |
+| Service messages | Centred service capsules ("Chat event" for actions with no stored sentence). |
+| Reactions | Emoji reactions with counts. |
+| Forum topics | Topic list with icons, pin and lock marks, message counts; topic threads. |
+| Global search | Word-start highlighting, a voice-transcript hit, opening a hit jumps to the message and marks it. |
+| Settings and About | Connection, archive stats, Clear Cache, language (English, Español), links, About with version and licences. |
+| Rotation and folding | The open chat stays open across both landscape sides, back to portrait, unfold and half-open. |
+
+Not shown: music and other audio files, because neither the built-in demo nor the demo server has one.
+
+## Store screenshots
+
+All store screenshots come from the built-in demo, in dark mode.
+
+| File | Shows |
+|---|---|
+| `phoneScreenshots/1.png` | A photo with reactions and a sticker in Weekend Hikers |
+| `phoneScreenshots/2.png` | Closed poll and a sticker |
+| `phoneScreenshots/3.png` | Forwarded post and a voice note with its transcript |
+| `phoneScreenshots/4.png` | Global search for "trail" across chats and a voice transcript |
+| `phoneScreenshots/5.png` | Animated-sticker fallback and a round video message |
+| `phoneScreenshots/6.png` | Forum topics of Maker Space |
+| `phoneScreenshots/7.png` | Documents, a file not downloaded yet and a video |
+| `phoneScreenshots/8.png` | Settings with archive stats |
+| `tenInchScreenshots/1.png` | Tablet landscape: chat list beside Weekend Hikers |
+| `tenInchScreenshots/2.png` | Tablet landscape: voice notes and a round video |
+| `tenInchScreenshots/3.png` | Tablet landscape: a search hit opened beside the results |
+| `tenInchScreenshots/4.png` | Tablet landscape: a forum topic beside the topic list |
+| `tenInchScreenshots/5.png` | Tablet portrait: chat list |
+| `tenInchScreenshots/6.png` | Tablet portrait: Book Club with a poll |
+
+`en-US` and `es-ES` each have the eight phone screenshots, with the app in that language. The tablet set is English only.
+Phone screenshots are 1080 x 1920 (9:16), because Play refuses a screenshot whose long side is more than twice its short side.
+
+## Recordings
+
+| Recording | Shows |
+|---|---|
+| Phone, search and media (170 s) | Global search, a hit opening Book Club, GIF viewer, Save As picker, video playback |
+| Phone, document, photo and voice (169 s) | Document Save As, photo viewer and zoom, voice playback, Settings, About |
+| Phone, landscape (100 s) | Two panes in landscape, both landscape sides, back to portrait |
+| Tablet, server (57 s) | Threads in both orientations, GIF viewer, voice playback, rotation |
+| Foldable (29 s) | Folded thread, unfold to two panes, half open, fold again |
