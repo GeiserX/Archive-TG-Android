@@ -1,1 +1,0 @@
-- Open a shared archive link from another app or a tgarchive:// link, and confirm it on the connect screen.

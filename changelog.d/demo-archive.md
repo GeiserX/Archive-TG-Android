@@ -1,1 +1,0 @@
-- The bundled demo archive answers every screen offline, with real photos, videos, voice notes, stickers, maps and files.

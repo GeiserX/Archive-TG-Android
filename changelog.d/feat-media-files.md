@@ -1,1 +1,0 @@
-- Files open in another app, share and save through the system screens, and the app's own staged copies are deleted on sign-out, on Clear Cache and on the next launch. Copies you saved or shared to another app stay where you put them.

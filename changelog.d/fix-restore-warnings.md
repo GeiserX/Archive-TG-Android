@@ -1,3 +1,0 @@
-- When the saved login cannot be read or deleted, Connect and Sign In now say so instead of staying silent.
-- If the app could not confirm your access when it opened, it checks again each time you come back to it, even after you closed the warning.
-- Photos and files you already opened stay in the cache across launches, so they no longer download again every time the app opens.
