@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,7 +48,8 @@ internal data class LoginKey(
         ): LoginKey {
             val who = session.who()
             val kept = saved?.takeIf {
-                it.who == who && (it.process != process || it.generation == session.generation)
+                // Verification can fill in the username without starting a new login.
+                if (it.process == process) it.generation == session.generation else it.who == who
             }?.key
             return LoginKey(process, session.generation, who, kept ?: newKey())
         }
@@ -89,7 +89,7 @@ internal data class LoginKey(
 @Composable
 fun rememberLoginKey(session: Session, process: String = LoginKey.thisProcess): String {
     var saved by rememberSaveable(stateSaver = LoginKey.saver) { mutableStateOf<LoginKey?>(null) }
-    val record = remember(session.generation, process) { LoginKey.next(saved, session, process) }
+    val record = LoginKey.next(saved, session, process)
     SideEffect { if (saved != record) saved = record }
     return record.key
 }

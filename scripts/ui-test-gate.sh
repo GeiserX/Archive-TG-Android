@@ -36,6 +36,9 @@ STALLS = [
     r"INSTALL_FAILED_INSUFFICIENT_STORAGE",
     r"error: closed",
     r"cannot connect to daemon",
+    # Maven Central or Google's Maven refused a download (rate limit or outage)
+    # while Gradle resolved the test dependencies: no test ran because of it.
+    r"(Received status code|Server returned HTTP response code:) (429|50[0234])",
 ]
 STALL_RE = re.compile("|".join(STALLS), re.IGNORECASE)
 
@@ -166,6 +169,9 @@ def self_test():
         ("test failure", make("testfail", code=1, xml=xml_bad), "fail"),
         ("test failure beside a stall", make("both", code=1, log="device offline", xml=xml_bad), "fail"),
         ("build error", make("builderr", code=1, log="e: Unresolved reference: foo"), "fail"),
+        ("repository 429", make("r429", code=1, log="Could not GET 'https://repo.maven.apache.org/x.pom'. Received status code 429 from server: Too Many Requests"), "infra"),
+        ("repository 404", make("r404", code=1, log="Could not GET 'https://repo.maven.apache.org/x.pom'. Received status code 404 from server"), "fail"),
+        ("test failure beside a 429", make("fail429", code=1, log="Received status code 429 from server", xml=xml_bad), "fail"),
         ("zero tests", make("zero", code=0), "fail"),
         ("skipped test", make("skip", code=0, xml=xml_skip), "fail"),
         ("valid report beside a truncated one", make("trunc", code=0, xml=xml_ok, extra=xml_ok[:40]), "fail"),
