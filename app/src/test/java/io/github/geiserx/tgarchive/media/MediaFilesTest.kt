@@ -1,0 +1,319 @@
+package io.github.geiserx.tgarchive.media
+
+import io.github.geiserx.tgarchive.api.ArchiveRepository
+import io.github.geiserx.tgarchive.api.HttpArchiveApi
+import io.github.geiserx.tgarchive.api.MediaRequest
+import io.github.geiserx.tgarchive.api.MediaSource
+import io.github.geiserx.tgarchive.session.Role
+import io.github.geiserx.tgarchive.session.ServerAddress
+import io.github.geiserx.tgarchive.session.Session
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.io.File
+import java.io.FileNotFoundException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.Headers.Companion.headersOf
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class MediaFilesTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val server = MockWebServer().apply { start() }
+    private val api by lazy { HttpArchiveApi(ServerAddress.parse(server.url("/archive").toString()), folder.newFolder()) }
+    private val root by lazy { File(folder.root, "media-files") }
+    private val assets = mutableMapOf<String, ByteArray>()
+    private val files by lazy {
+        MediaFiles(root, { path -> ByteArrayInputStream(assets[path] ?: throw FileNotFoundException(path)) },
+            { if (it == "pdf") "application/pdf" else null }, Dispatchers.IO)
+    }
+
+    @After fun close() = server.close()
+
+    private fun remote(generation: Long = 5, noDownload: Boolean = false) =
+        Session(generation, api, "archive.test", "reader", Role.VIEWER, noDownload, isDemo = false)
+
+    private val document = MediaTarget("chat/1", 3,
+        media(id = "3_document", type = "document", fileName = "1700000000_../report.pdf", mimeType = null))
+
+    private suspend fun failure(block: suspend () -> Unit): FileFailure? = try {
+        block()
+        null
+    } catch (e: MediaFileException) {
+        e.failure
+    }
+
+    @Test fun stagesTheOriginalUnderGeneratedDirectories() = runBlocking {
+        server.enqueue(MockResponse(200, headersOf("ETag", "\"v1\""), "PDF bytes"))
+        val session = remote()
+        val staged = files.stage(session, document) { session }
+        assertEquals("/archive/media/chat%2F1/3_document", server.takeRequest(3, TimeUnit.SECONDS)!!.url.encodedPath)
+        assertEquals("report.pdf", staged.file.name)
+        assertEquals("application/pdf", staged.mimeType)
+        assertEquals("report.pdf", staged.displayName)
+        assertEquals("PDF bytes", staged.file.readText())
+        assertTrue(staged.file.canonicalPath.startsWith(File(root, "g5").canonicalPath))
+        assertEquals(listOf("report.pdf"), staged.file.parentFile!!.list()!!.toList())
+    }
+
+    @Test fun aSecondStageRevalidatesAndReplacesTheCopy() = runBlocking {
+        server.enqueue(MockResponse(200, headersOf("ETag", "\"v1\""), "first"))
+        server.enqueue(MockResponse(304, headersOf("ETag", "\"v1\""), ""))
+        val session = remote()
+        files.stage(session, document) { session }
+        server.takeRequest(3, TimeUnit.SECONDS)
+        val again = files.stage(session, document) { session }
+        assertEquals("\"v1\"", server.takeRequest(3, TimeUnit.SECONDS)!!.headers["If-None-Match"])
+        assertEquals("first", again.file.readText())
+    }
+
+    @Test fun serverAnswersBecomeReasonsAndLeaveNoFile() = runBlocking {
+        val session = remote()
+        for ((code, expected) in listOf(403 to FileFailure.DOWNLOADS_OFF, 404 to FileFailure.MISSING,
+            401 to FileFailure.SESSION_ENDED, 503 to FileFailure.FAILED)) {
+            server.enqueue(MockResponse(code, headersOf(), "no"))
+            assertEquals(expected, failure { files.stage(session, document) { session } })
+        }
+        assertTrue(root.walk().none { it.isFile })
+    }
+
+    @Test fun restrictedItemsAreRefusedWithoutARequest() = runBlocking {
+        val blocked = remote(noDownload = true)
+        assertEquals(FileFailure.DOWNLOADS_OFF, failure { files.stage(blocked, document) { blocked } })
+        val session = remote()
+        val forbidden = document.copy(media = document.media.copy(noDownload = true))
+        assertEquals(FileFailure.DOWNLOADS_OFF, failure { files.stage(session, forbidden) { session } })
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun anEndedOrChangedSessionGetsNothing() = runBlocking {
+        val session = remote()
+        assertEquals(FileFailure.SESSION_ENDED, failure { files.stage(session, document) { null } })
+        assertEquals(FileFailure.SESSION_ENDED, failure { files.stage(session, document) { remote(generation = 6) } })
+        assertEquals(0, server.requestCount)
+        // Downloads turned off while the file was on its way: the copy is dropped.
+        server.enqueue(MockResponse(200, headersOf(), "late"))
+        var checks = 0
+        val result = failure { files.stage(session, document) { if (++checks == 1) session else remote(noDownload = true) } }
+        assertEquals(FileFailure.DOWNLOADS_OFF, result)
+        assertTrue(root.walk().none { it.isFile })
+    }
+
+    @Test fun cancellingRemovesThePartialFile() = runBlocking {
+        val body = Buffer().write(ByteArray(256 * 1024))
+        server.enqueue(MockResponse.Builder().code(200).body(body).throttleBody(16 * 1024, 1, TimeUnit.SECONDS).build())
+        val session = remote()
+        val started = CompletableDeferred<Unit>()
+        val job = async(Dispatchers.IO) {
+            started.complete(Unit)
+            files.stage(session, document) { session }
+        }
+        started.await()
+        server.takeRequest(3, TimeUnit.SECONDS)
+        withTimeout(5_000) { files.cancelAll() }
+        assertTrue(job.isCancelled)
+        assertTrue(root.walk().none { it.isFile })
+    }
+
+    @Test fun demoFilesCopyFromTheAssets() = runBlocking {
+        assets["DemoArchive/media/3_document"] = byteArrayOf(1, 2, 3)
+        val demo = Session(1, AssetRepository, null, null, Role.ANONYMOUS, false, isDemo = true)
+        val staged = files.stage(demo, document) { demo }
+        assertArrayEquals(byteArrayOf(1, 2, 3), staged.file.readBytes())
+        val missing = document.copy(media = document.media.copy(id = "9_document"))
+        assertEquals(FileFailure.MISSING, failure { files.stage(demo, missing) { demo } })
+    }
+
+    @Test fun wipeDeletesEveryStagedFile() = runBlocking {
+        server.enqueue(MockResponse(200, headersOf(), "bytes"))
+        val session = remote()
+        files.stage(session, document) { session }
+        files.wipe()
+        assertFalse(root.exists())
+    }
+
+    @Test fun cleanupStopsPlaybackAndWipes() = runBlocking {
+        server.enqueue(MockResponse(200, headersOf(), "bytes"))
+        val session = remote()
+        files.stage(session, document) { session }
+        var cleared = 0
+        MediaCleanup(playback = null, files = files, clearImages = { cleared++ }, main = Dispatchers.Unconfined)(5, true)
+        assertFalse(root.exists())
+        assertEquals(1, cleared)
+        assertNull(root.listFiles())
+    }
+
+    // Save As: the picker can return after the session changed.
+
+    private class Destination : OutputStream() {
+        val bytes = ByteArrayOutputStream()
+        var opened = 0
+        var discarded = 0
+        var failWrites = false
+        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (failWrites) throw IOException("ENOSPC")
+            bytes.write(b, off, len)
+        }
+    }
+
+    private suspend fun export(save: PendingSave, to: Destination, current: () -> Session?) =
+        files.export(save, current, output = { to.opened++; to }, discard = { to.discarded++ })
+
+    @Test fun aSaveAsCopiesAfterRevalidatingWithTheSameSession() = runBlocking {
+        server.enqueue(MockResponse(200, headersOf("ETag", "\"v1\""), "PDF bytes"))
+        server.enqueue(MockResponse(304, headersOf("ETag", "\"v1\""), ""))
+        val session = remote()
+        files.stage(session, document) { session }
+        val save = files.takeSave(files.holdSave(session.generation, document))!!
+        val to = Destination()
+        export(save, to) { session }
+        server.takeRequest(3, TimeUnit.SECONDS)
+        assertEquals("\"v1\"", server.takeRequest(3, TimeUnit.SECONDS)!!.headers["If-None-Match"])
+        assertEquals("PDF bytes", to.bytes.toString())
+        assertEquals(0, to.discarded)
+    }
+
+    @Test fun aSaveAsIsTakenOnceAndForgottenBySignOut() = runBlocking {
+        val token = files.holdSave(5, document)
+        assertNull(files.takeSave("other"))
+        assertNull(files.takeSave(null))
+        val kept = files.holdSave(5, document)
+        assertEquals(document, files.takeSave(token)!!.target)
+        assertNull(files.takeSave(token))
+        files.cancelAll()
+        assertNull("sign-out and Clear Cache forget a pending Save As", files.takeSave(kept))
+    }
+
+    @Test fun aSaveAsWritesNothingWhenThePickerReturnsToAnotherSessionOrNoDownloads() = runBlocking {
+        val save = files.takeSave(files.holdSave(5, document))!!
+        for (now in listOf(null, remote(generation = 6))) {
+            val to = Destination()
+            assertEquals(FileFailure.SESSION_ENDED, failure { export(save, to) { now } })
+            assertEquals(0, to.opened)
+            assertEquals(1, to.discarded)
+        }
+        val blocked = remote(noDownload = true)
+        val to = Destination()
+        assertEquals(FileFailure.DOWNLOADS_OFF, failure { export(save, to) { blocked } })
+        assertEquals(0, to.opened)
+        assertEquals(1, to.discarded)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun aSaveAsTheServerNowRefusesWritesNothing() = runBlocking {
+        server.enqueue(MockResponse(403, headersOf(), "no"))
+        val session = remote()
+        val save = files.takeSave(files.holdSave(session.generation, document))!!
+        val to = Destination()
+        assertEquals(FileFailure.DOWNLOADS_OFF, failure { export(save, to) { session } })
+        assertEquals(0, to.opened)
+        assertEquals(1, to.discarded)
+    }
+
+    @Test fun signOutCancelsASaveAsCopyInFlightAndDiscardsTheDocument() = runBlocking {
+        val body = Buffer().write(ByteArray(256 * 1024))
+        server.enqueue(MockResponse.Builder().code(200).body(body).throttleBody(16 * 1024, 1, TimeUnit.SECONDS).build())
+        val session = remote()
+        val save = files.takeSave(files.holdSave(session.generation, document))!!
+        val to = Destination()
+        val job = launch(Dispatchers.IO) { export(save, to) { session } }
+        server.takeRequest(3, TimeUnit.SECONDS)
+        withTimeout(5_000) { files.cancelAll() }
+        assertTrue(job.isCancelled)
+        assertEquals(1, to.discarded)
+        assertEquals(0, to.opened)
+        assertTrue(root.walk().none { it.isFile })
+    }
+
+    @Test fun aFullDestinationIsAFailureNotACrash() = runBlocking {
+        server.enqueue(MockResponse(200, headersOf(), "bytes"))
+        val session = remote()
+        val save = files.takeSave(files.holdSave(session.generation, document))!!
+        val to = Destination().apply { failWrites = true }
+        assertEquals(FileFailure.FAILED, failure { export(save, to) { session } })
+        assertEquals(1, to.discarded)
+    }
+
+    @Test fun aStagingDirectoryThatCannotBeWrittenIsAFailureNotACrash() = runBlocking {
+        // The server answers; only the disk can fail.
+        server.enqueue(MockResponse(200, headersOf(), "bytes"))
+        val session = remote()
+        val directory = File(root, "g5").resolve(MediaFileNames.directory(document.ref))
+            .resolve(MediaFileNames.directory(document.key!!))
+        assertTrue(directory.mkdirs())
+        assertTrue(directory.setWritable(false))
+        try {
+            assertEquals(FileFailure.FAILED, failure { files.stage(session, document) { session } })
+        } finally {
+            directory.setWritable(true)
+        }
+    }
+
+    @Test fun aLongMultibyteNameStages() = runBlocking {
+        server.enqueue(MockResponse(200, headersOf(), "bytes"))
+        val session = remote()
+        val long = document.copy(media = document.media.copy(fileName = "é".repeat(300) + ".pdf"))
+        val staged = files.stage(session, long) { session }
+        assertTrue(staged.file.name.endsWith(".pdf"))
+        assertEquals("bytes", staged.file.readText())
+    }
+
+    @Test fun cancellingAStalledResponseEndsTheCallAtOnce() = runBlocking {
+        val session = remote()
+        // Headers that never come in time, then a body that stops after its first bytes.
+        server.enqueue(MockResponse.Builder().code(200).body("late").headersDelay(20, TimeUnit.SECONDS).build())
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(ByteArray(64 * 1024)))
+            .throttleBody(1024, 20, TimeUnit.SECONDS).build())
+        for (stall in listOf("headers", "body")) {
+            val job = async(Dispatchers.IO) { files.stage(session, document) { session } }
+            server.takeRequest(3, TimeUnit.SECONDS)
+            Thread.sleep(300)
+            val started = System.nanoTime()
+            withTimeout(2_000) { files.cancelAll() }
+            val tookMs = (System.nanoTime() - started) / 1_000_000
+            assertTrue("$stall: cancelled", job.isCancelled)
+            assertTrue("$stall: cleanup took $tookMs ms", tookMs < 2_000)
+        }
+        assertTrue(root.walk().none { it.isFile })
+    }
+
+    @Test fun twoTransfersOfOneItemKeepTheirOwnFiles() = runBlocking {
+        val slow = ByteArray(64 * 1024) { 1 }
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(slow)).throttleBody(16 * 1024, 300, TimeUnit.MILLISECONDS).build())
+        server.enqueue(MockResponse(200, headersOf(), "fast"))
+        val session = remote()
+        val first = async(Dispatchers.IO) { files.stage(session, document) { session } }
+        server.takeRequest(3, TimeUnit.SECONDS)
+        val second = files.stage(session, document) { session }
+        assertEquals("report.pdf", second.file.name)
+        // The second finished first; the first still completes with its own bytes.
+        val done = withTimeout(10_000) { first.await() }
+        assertArrayEquals(slow, done.file.readBytes())
+        assertEquals(listOf("report.pdf"), done.file.parentFile!!.list()!!.toList())
+    }
+
+    private object AssetRepository : ArchiveRepository by MediaRepository() {
+        override fun source(request: MediaRequest): MediaSource = when (request) {
+            is MediaRequest.Original -> MediaSource.Asset("/DemoArchive/media/${request.key}")
+            else -> MediaSource.Missing
+        }
+    }
+}
