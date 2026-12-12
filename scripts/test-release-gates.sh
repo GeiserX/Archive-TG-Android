@@ -56,5 +56,68 @@ else
   echo "FAIL a titled relative link was not rewritten: $out"; bad=1
 fi
 
+# check-version-monotonic.sh reads the existing tags on stdin.
+mono() { printf '%b' "$2" | "$here/check-version-monotonic.sh" "$1"; }
+expect pass "first release" mono v0.1.0 ''
+expect pass "above the newest" mono v0.2.0 'v0.1.0\nv0.1.5\n'
+expect pass "re-run of the same tag" mono v0.2.0 'v0.1.0\nv0.2.0\n'
+expect pass "non-release tags ignored" mono v0.1.0 'vproof-1\nv9.9\n'
+expect fail "below the newest" mono v0.1.9 'v0.1.0\nv0.2.0\n'
+expect fail "below a newer patch, junk tags around" mono v0.1.0 'v0.0.100x\nv0.1.0-rc\nv0.1.00\nv0.1.1\n'
+expect fail "malformed tag" mono v0.1 ''
+
+# fold-changelog.sh works on a scratch tree (FOLD_ROOT).
+fold() { # fold <version> <changelog> <fragment-name:content>...
+  rm -rf "$tmp/fold" && mkdir -p "$tmp/fold/changelog.d"
+  printf '%b' "$2" > "$tmp/fold/CHANGELOG.md"
+  echo readme > "$tmp/fold/changelog.d/README.md"
+  local v=$1; shift 2
+  for f in "$@"; do printf '%b' "${f#*:}" > "$tmp/fold/changelog.d/${f%%:*}.md"; done
+  FOLD_ROOT="$tmp/fold" "$here/fold-changelog.sh" "$v" 2026-12-20
+}
+base='# Changelog\n\n## Unreleased\n'
+expect pass "fold two fragments" fold 0.1.0 "$base" 'b:- Second.\n' 'a:- First.\n\n- Also first.\n'
+expect fail "fold with no fragments" fold 0.1.0 "$base"
+expect fail "fold a version already there" fold 0.1.0 '# Changelog\n\n## Unreleased\n\n## [0.1.0] - 2026-12-01\n\n- Old.\n' 'a:- New.\n'
+expect fail "fold a fragment with a heading" fold 0.1.0 "$base" 'a:## Oops\n- New.\n'
+expect fail "fold without an Unreleased heading" fold 0.1.0 '# Changelog\n' 'a:- New.\n'
+fold 0.1.0 "$base" 'b:- Second \\d.\n' 'a:- First.\n' > /dev/null 2>&1 || true
+want='# Changelog\n\n## Unreleased\n\n## [0.1.0] - 2026-12-20\n\n- First.\n- Second \\d.\n'
+if [ "$(cat "$tmp/fold/CHANGELOG.md")" = "$(printf '%b' "$want")" ] && [ "$(ls "$tmp/fold/changelog.d")" = README.md ]; then
+  echo "ok   fold writes the entry in file order, keeps backslashes and deletes the fragments"
+else
+  echo "FAIL fold wrote:"; cat "$tmp/fold/CHANGELOG.md"; ls "$tmp/fold/changelog.d"; bad=1
+fi
+# The folded entry is what release-notes.sh publishes.
+rm -rf "$tmp/repo" && mkdir -p "$tmp/repo/scripts" && cp "$here/release-notes.sh" "$tmp/repo/scripts/"
+cp "$tmp/fold/CHANGELOG.md" "$tmp/repo/CHANGELOG.md"
+if [ "$("$tmp/repo/scripts/release-notes.sh" v0.1.0 2>/dev/null)" = "$(printf -- '- First.\n- Second \\d.')" ]; then
+  echo "ok   release-notes.sh reads the folded entry"
+else
+  echo "FAIL release-notes.sh did not read the folded entry"; bad=1
+fi
+
+# check-aab-signer.sh on bundles signed here with throwaway keys. Needs a JDK;
+# without one the cases fail rather than pass unseen.
+jbin=${JAVA_HOME:+$JAVA_HOME/bin/}
+mkdir -p "$tmp/aab/x" && echo one > "$tmp/aab/x/a.txt" && echo two > "$tmp/aab/x/b.txt"
+(cd "$tmp/aab/x" && zip -q ../unsigned.aab a.txt b.txt) || { echo "FAIL zip is missing"; bad=1; }
+key() { "${jbin}keytool" -genkeypair -storetype PKCS12 -keystore "$tmp/aab/$1.p12" -alias k -keyalg RSA -keysize 2048 \
+  -validity 365 -dname "CN=$1" -storepass gate-test -keypass gate-test > /dev/null 2>&1; }
+sign() { cp "$tmp/aab/unsigned.aab" "$tmp/aab/$2"; "${jbin}jarsigner" -keystore "$tmp/aab/$1.p12" -storepass gate-test "$tmp/aab/$2" k > /dev/null 2>&1; }
+fp() { "${jbin}keytool" -list -v -keystore "$tmp/aab/$1.p12" -storepass gate-test 2>/dev/null | sed -n 's/^[[:space:]]*SHA256: //p' | head -1; }
+key good && key other && sign good good.aab && sign other other.aab || { echo "FAIL no JDK to make test bundles (set JAVA_HOME)"; bad=1; }
+good_fp=$(fp good)
+cp "$tmp/aab/good.aab" "$tmp/aab/extra.aab" && (cd "$tmp/aab/x" && echo three > c.txt && zip -q ../extra.aab c.txt)
+cp "$tmp/aab/good.aab" "$tmp/aab/changed.aab" && (cd "$tmp/aab/x" && echo ONE > a.txt && zip -q ../changed.aab a.txt)
+aab() { "$here/check-aab-signer.sh" "$tmp/aab/$1" "$2"; }
+expect pass "AAB signed by the pinned key" aab good.aab "$good_fp"
+expect pass "AAB pin without colons, lower case" aab good.aab "$(tr -d ':' <<<"$good_fp" | tr 'A-F' 'a-f')"
+expect fail "AAB signed by another key" aab other.aab "$good_fp"
+expect fail "AAB unsigned" aab unsigned.aab "$good_fp"
+expect fail "AAB with an unsigned entry added" aab extra.aab "$good_fp"
+expect fail "AAB with a changed entry" aab changed.aab "$good_fp"
+expect fail "AAB with an empty pin" aab good.aab ''
+
 [ "$bad" -eq 0 ] && echo "release gate self-test passed" || echo "release gate self-test FAILED"
 exit "$bad"
