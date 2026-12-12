@@ -1,0 +1,24 @@
+TG Archive es el lector de la copia de tus chats que guarda Telegram-Archive, el servidor de código abierto que ejecutas tú mismo. Escribe la dirección de tu servidor, inicia sesión con una cuenta de lector o pega un enlace compartido, y lee tus chats guardados de forma nativa en tu móvil o tableta Android.
+
+<b>Qué puedes hacer</b>
+• Recorrer la lista de chats con vistas previas, carpetas, chats archivados y temas de foros.
+• Leer cada conversación tal y como la guardó el archivo: formato de texto, respuestas, reenvíos, reacciones, encuestas, ubicaciones, contactos, stickers, mensajes fijados y las marcas de los mensajes que se editaron o eliminaron después de guardarse.
+• Abrir fotos a pantalla completa con zoom, reproducir vídeos, vídeos redondos, notas de voz y audio, y leer las transcripciones de las notas de voz.
+• Abrir documentos con la app que elijas y compartir archivos, cuando tu inicio de sesión permite descargas.
+• Buscar en todos los mensajes que puedes ver y saltar al resultado dentro de su chat.
+• Móviles, plegables y tabletas, en vertical y en horizontal, con tema oscuro.
+
+<b>Privado por diseño</b>
+• La app solo habla con el servidor que escribes. No envía nada al desarrollador ni a nadie más.
+• Sin cuentas propias, sin anuncios, sin analíticas, sin seguimiento y sin Google Play Services.
+• Tu sesión se guarda cifrada en este dispositivo con el Android Keystore. Al cerrar sesión, termina en tu servidor y se borra la caché.
+• Solo lectura: la app nunca modifica tu archivo.
+
+<b>Qué necesitas</b>
+Un servidor Telegram-Archive que ejecutes tú mismo, accesible por https (o por http en tu red local), con una cuenta de lector o un enlace compartido. Guía de instalación: https://github.com/GeiserX/Telegram-Archive
+Para echar un vistazo antes, toca Probar la demo en la primera pantalla: abre un archivo inventado incluido en la app, sin servidor.
+
+<b>Código abierto</b>
+TG Archive es software libre bajo la GPL. El código fuente está en https://github.com/GeiserX/TG-Archive-Android
+
+TG Archive forma parte del proyecto de código abierto Telegram-Archive y es independiente de Telegram; el servidor que ejecutas usa la API de Telegram.

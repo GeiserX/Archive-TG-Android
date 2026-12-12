@@ -1,0 +1,30 @@
+# Privacy Policy: TG Archive for Android
+
+TG Archive is a read-only reader for a Telegram-Archive server that you run yourself. The app sends data only to the server you enter in it, and nothing to the developer. It has no developer server, no accounts of its own, no ads, no analytics, no crash reporting and no tracking, and we never sell or share data. It does not use Google Play Services.
+
+## What the app sends, and where
+
+- **To your server, and nowhere else.** The app talks only to the address you type or paste. When you sign in, it sends your username and password, or the share link's token. After that it sends the requests that read your chats, messages, media and search results. Everything it shows comes from that server. Plain http is allowed only for an address on your local network; anything else uses https.
+- **Never to the developer.** The app contains no analytics, crash reporting, advertising or tracking code. It makes no request to any address other than your server's. We never see your server's address, your login or your archive.
+- **Never to Telegram.** The app does not contact Telegram. Your server made the backup; the app only reads it.
+- **Only when you ask, to another app.** When you tap a location, the app hands its coordinates to your map app. When you open or share a file, Android passes it to the app you pick. What that app does with it is up to that app.
+
+## What stays on your device
+
+- **The session.** After you sign in, the server's session cookie is kept on this device, encrypted with a key in the Android Keystore. Your password and share token are never stored.
+- **The last server address and username,** so the connect and sign-in screens can fill them in. They are encrypted the same way.
+- **A cache of media,** up to 300 MB. Photos, thumbnails and files you open are kept in the app's cache so they load faster. The app checks with your server each time before showing a cached copy.
+
+None of this is included in Android backups or in a transfer to a new device.
+
+Signing out ends the session on your server and removes the session, the cache and opened files from the device. Settings also has Clear Cache. Uninstalling the app removes everything it stored.
+
+## Your server
+
+Your server's owner decides who can sign in, what each login can see, and how long sessions last. What your server records depends on how its owner set it up, not on this app.
+
+## Contact
+
+Questions and requests: https://github.com/GeiserX/TG-Archive-Android/issues
+
+Last updated: December 2026.
