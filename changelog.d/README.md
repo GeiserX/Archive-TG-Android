@@ -10,7 +10,8 @@ pull request.
   No `#` lines: a `## ` line would end the release entry.
 - A change nobody runs or reads (CI, scripts, tests, agent files) needs no file.
 
-At release, the release pull request moves every fragment under `## Unreleased`
-in `CHANGELOG.md`, deletes the fragments, and renames `## Unreleased` to
-`## [X.Y.Z] - YYYY-MM-DD`. `scripts/release-notes.sh` then reads that entry for
-the GitHub Release.
+At release, the release pull request runs
+`scripts/fold-changelog.sh X.Y.Z YYYY-MM-DD`. It moves every fragment into
+`CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD` entry, below an empty
+`## Unreleased`, and deletes the fragments. `scripts/release-notes.sh` then
+reads that entry for the GitHub Release.

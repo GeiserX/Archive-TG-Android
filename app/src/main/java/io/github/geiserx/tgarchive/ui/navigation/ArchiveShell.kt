@@ -58,6 +58,7 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
  * @param imageLoader the session's Coil loader, provided to every screen as
  *   [LocalSessionImageLoader].
  * @param connectionProblem a sentence to show above the tabs, or null.
+ * @param onRetryConnectionProblem checks the restored login with the server again.
  */
 @Composable
 fun ArchiveShell(
@@ -68,6 +69,7 @@ fun ArchiveShell(
     imageLoader: ImageLoader? = null,
     connectionProblem: String? = null,
     onDismissConnectionProblem: () -> Unit = {},
+    onRetryConnectionProblem: (() -> Unit)? = null,
     onExitDemo: () -> Unit = {},
 ) {
     val identity = loginKey
@@ -99,6 +101,7 @@ fun ArchiveShell(
                         if (connectionProblem != null) {
                             ErrorBanner(
                                 message = connectionProblem,
+                                onRetry = onRetryConnectionProblem,
                                 onDismiss = onDismissConnectionProblem,
                                 modifier = Modifier.testTag(ShellTags.CONNECTION_BANNER),
                             )

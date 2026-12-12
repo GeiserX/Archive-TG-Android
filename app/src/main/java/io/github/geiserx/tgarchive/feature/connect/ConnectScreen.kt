@@ -47,11 +47,12 @@ fun ConnectScreen(
     onLinkConsumed: () -> Unit = {},
 ) {
     val model: ConnectViewModel = viewModel()
+    // A link that arrives while a request runs waits until the form is idle.
+    LaunchedEffect(incomingLink, model.busy) {
+        if (incomingLink != null && model.paste(incomingLink)) onLinkConsumed()
+    }
     LaunchedEffect(incomingLink) {
-        if (incomingLink != null) {
-            model.paste(incomingLink)
-            onLinkConsumed()
-        } else if (model.address.isEmpty()) model.edit(store.lastServer.orEmpty())
+        if (incomingLink == null && model.address.isEmpty()) model.edit(store.lastServer.orEmpty())
     }
     val cancel: (() -> Unit)? = if (store.canCancel) {
         { model.perform { store.cancelChange() } }

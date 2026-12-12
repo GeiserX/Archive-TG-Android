@@ -200,6 +200,21 @@ class SessionStoreTest {
         assertEquals(0, server.requestCount)
     }
 
+    @Test fun undeletableRecordsWarnInsteadOfFailingTheLaunch() = runBlocking {
+        vault.failClear = true
+        vault.saved = record(expiry = 1)
+        val expired = store(this)
+        expired.restore()
+        assertEquals(EndReason.EXPIRED, expired.form().reason)
+        assertEquals(ApiError.Storage, expired.connectionProblem.value)
+        vault.saved = record(address = "bad url")
+        val corrupt = store(this)
+        corrupt.restore()
+        assertEquals(Phase.Connect, corrupt.phase.value)
+        assertEquals(ApiError.Storage, corrupt.connectionProblem.value)
+        vault.failClear = false
+    }
+
     @Test fun bothMethodsShareOneCooldownWithoutRetry() = runBlocking {
         // Real HTTP and client disposal suspend on IO. Only advance the cooldown clock explicitly.
         val clock = TestCoroutineScheduler()
