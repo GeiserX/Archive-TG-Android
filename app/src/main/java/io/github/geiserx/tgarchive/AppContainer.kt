@@ -15,13 +15,17 @@ import kotlinx.coroutines.SupervisorJob
  * objects. Each object is a `val` (or `by lazy`) here, created once per
  * process and passed to whatever needs it. No DI framework.
  */
-class AppContainer(val context: Context) {
+class AppContainer(
+    val context: Context,
+    /** A store to use instead of the real one (tests only). */
+    private val storeOverride: SessionStore? = null,
+) {
     /** Work that outlives a screen: session restore, sign-out, cleanup. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** The one session store. It owns the root phase and every session's client. */
     val sessionStore: SessionStore by lazy {
-        SessionStore(
+        storeOverride ?: SessionStore(
             context = context,
             scope = appScope,
             // Lane F supplies the bundled demo repository; until it lands the
