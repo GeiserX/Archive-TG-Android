@@ -17,6 +17,12 @@ if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
   exit 2
 fi
 name="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
+# Minor and patch get two digits each in versionCode. A larger value would spill
+# into the next field: v0.1.101 would get 201, above the newer v0.2.0's 200.
+if [ "${#BASH_REMATCH[2]}" -gt 2 ] || [ "${#BASH_REMATCH[3]}" -gt 2 ]; then
+  echo "::error::$tag: minor and patch must be 0 to 99, or versionCode stops growing with the version" >&2
+  exit 1
+fi
 # Leading zeros are refused above: release.yml's shell arithmetic would read
 # them as octal and publish a different versionCode than F-Droid builds.
 code=$(( 10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]} ))
@@ -33,7 +39,8 @@ if grep -q '\\$' <<<"$clean"; then
 fi
 prop() {
   local n
-  n="$(grep -c -E "^[[:space:]]*$1[[:space:]]*[=:]" <<<"$clean" || true)"
+  # Java properties also accept "KEY value", so a blank ends the key too.
+  n="$(grep -c -E "^[[:space:]]*$1([[:space:]]|[=:]|$)" <<<"$clean" || true)"
   if [ "$n" != 1 ] || ! grep -q -E "^$1=" <<<"$clean"; then
     echo "::error::gradle.properties must declare $1 exactly once, as $1=value at the start of a line (found $n declarations)" >&2
     return 1
