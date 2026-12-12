@@ -42,7 +42,7 @@ internal class ThreadViewModel(
     private var request: Job? = null
     private val gate = Mutex()
 
-    fun open() {
+    fun open(restoredTop: Long? = null) {
         if (current.value.placement == null && current.value.failed == null) start(Load.Open(route.anchor))
     }
 

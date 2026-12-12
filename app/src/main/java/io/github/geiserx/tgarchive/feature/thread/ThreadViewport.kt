@@ -26,6 +26,7 @@ internal class ThreadViewport(
 ) : NestedScrollConnection {
     var manual by mutableStateOf(manual)
         private set
+    val manualTop: Long? get() = if (manual) top else null
     var ready by mutableStateOf(false)
     var measured by mutableStateOf(IntSize.Zero)
     var takeover by mutableIntStateOf(0)
