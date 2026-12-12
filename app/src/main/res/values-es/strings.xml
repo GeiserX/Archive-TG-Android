@@ -30,6 +30,7 @@
     <string name="banner_retry">Reintentar</string>
     <string name="banner_dismiss">Cerrar</string>
     <string name="common_cancel">Cancelar</string>
+    <string name="common_back">Atrás</string>
     <!-- Connect screen. -->
     <string name="connect_intro">TG Archive lee las copias de Telegram-Archive, un servidor de código abierto que instalas tú. Escribe su dirección para leer aquí tu archivo.</string>
     <string name="connect_docs">¿Qué es Telegram-Archive?</string>
@@ -77,6 +78,9 @@
     <string name="search_matched_transcript">Encontrado en la transcripción de un mensaje de voz</string>
     <string name="search_no_text">Mensaje sin texto</string>
     <string name="search_limit">Hay más resultados de los que caben en esta lista. Añade palabras para acotar la búsqueda.</string>
+    <string name="search_no_results">Sin resultados para «%1$s»</string>
+    <string name="search_no_results_hint">Comprueba la ortografía o prueba con otra búsqueda.</string>
+    <string name="search_clear">Borrar búsqueda</string>
     <!-- Settings. -->
     <string name="settings_title">Ajustes</string>
     <string name="settings_section_connection">Conexión</string>
@@ -96,6 +100,11 @@
     <string name="settings_clear_cache">Borrar caché</string>
     <string name="settings_clear_cache_done">Caché borrada</string>
     <string name="settings_clear_cache_footer">Elimina las fotos y los archivos guardados en este dispositivo. Se vuelven a descargar al abrirlos.</string>
+    <string name="settings_section_storage">Almacenamiento</string>
+    <string name="settings_language">Idioma</string>
+    <string name="settings_language_system">Predeterminado del sistema</string>
+    <string name="settings_section_links">Enlaces</string>
+    <string name="settings_ios_app">TG Archive para iPhone y iPad</string>
     <string name="settings_about">Acerca de</string>
     <string name="settings_sign_out">Cerrar sesión</string>
     <string name="settings_sign_out_confirm_title">¿Cerrar sesión en este servidor?</string>
@@ -111,9 +120,12 @@
     <string name="about_source">Código fuente</string>
     <string name="about_license">Licencia (GPL-3.0-or-later)</string>
     <string name="about_license_footer">TG Archive es software libre bajo la Licencia Pública General de GNU, versión 3 o posterior. El código fuente de cada versión es público.</string>
+    <string name="about_open_source">Bibliotecas de código abierto</string>
+    <string name="about_open_source_footer">TG Archive usa estas bibliotecas. Toca una para leer su licencia.</string>
     <!-- Chat list (tab Chats). -->
     <string name="chats_title">Chats</string>
     <string name="chats_search_prompt">Buscar chats</string>
+    <string name="chats_search_clear">Borrar búsqueda</string>
     <string name="chats_archived">Archivados (%1$d)</string>
     <string name="chats_archived_title">Archivados</string>
     <string name="chats_archived_empty">No hay chats archivados</string>
@@ -122,6 +134,8 @@
     <string name="chats_folder_all">Todos los chats</string>
     <string name="chats_forum">Foro</string>
     <string name="chats_preview_empty">Sin mensajes</string>
+    <string name="list_no_results">Sin resultados para «%1$s»</string>
+    <string name="list_no_results_hint">Revisa la ortografía o prueba con otra búsqueda.</string>
     <!-- The preview line of a chat row: sender, then the kind's glyph and the text. -->
     <string name="chats_preview_sender">%1$s: %2$s%3$s</string>
     <string name="chat_deleted_account">Cuenta eliminada</string>
@@ -181,9 +195,9 @@
     <string name="topics_closed">Cerrado</string>
     <string name="topics_pinned">Fijado</string>
     <plurals name="topics_message_count">
-        <item quantity="one">mensaje</item>
-        <item quantity="many">mensajes</item>
-        <item quantity="other">mensajes</item>
+        <item quantity="one">%1$d mensaje</item>
+        <item quantity="many">%1$d mensajes</item>
+        <item quantity="other">%1$d mensajes</item>
     </plurals>
     <!-- Image tiles when an image does not load. -->
     <string name="media_downloads_off">Las descargas están desactivadas para este acceso</string>
@@ -230,6 +244,10 @@
     <string name="chat_voice_unsupported">Esta nota de voz no se puede reproducir en este dispositivo</string>
     <string name="chat_voice_unsupported_transcript">Esta nota de voz no se puede reproducir en este dispositivo. Debajo está su transcripción.</string>
     <string name="chat_audio_unsupported">Este archivo no se puede reproducir en este dispositivo</string>
+    <!-- Al abrir y guardar archivos multimedia. -->
+    <string name="media_no_app">Ninguna app de este dispositivo puede abrir este archivo.</string>
+    <string name="media_save_as">Guardar como…</string>
+    <string name="media_saved_copy_note">Una copia que guardes se queda en tu dispositivo aunque cierres la sesión.</string>
     <!-- iPad: the detail column before a chat is open -->
     <string name="split_chats_empty_title">Elige un chat</string>
     <string name="split_chats_empty_message">Elige un chat de la lista para leerlo aquí.</string>
