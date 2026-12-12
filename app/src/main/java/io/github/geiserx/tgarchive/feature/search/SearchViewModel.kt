@@ -99,7 +99,7 @@ class SearchViewModel(
         val offset = current.nextOffset
         // Undispatched, so the load is registered before this returns and a
         // second call in the same frame cannot start the same page again.
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { run { loadPage(query, offset, it) } }
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { runLoad { loadPage(query, offset, it) } }
     }
 
     /** After an error: the next page when rows show, else the first page again. */
@@ -108,7 +108,7 @@ class SearchViewModel(
         val query = current.appliedQuery ?: return
         mutableState.update { it.copy(error = null) }
         if (current.results.isEmpty()) {
-            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { run { loadFirstPage(query, it) } }
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { runLoad { loadFirstPage(query, it) } }
         } else {
             loadMore()
         }
@@ -123,7 +123,7 @@ class SearchViewModel(
         val current = mutableState.value
         if (query == current.appliedQuery && !(current.results.isEmpty() && current.error != null)) return
         if (debounceMs > 0) delay(debounceMs)
-        run { loadFirstPage(query, it) }
+        runLoad { loadFirstPage(query, it) }
     }
 
     private fun clear() {
@@ -138,7 +138,7 @@ class SearchViewModel(
      * cancelled with the calling coroutine (a keystroke cancels the typing job,
      * which cancels its load).
      */
-    private suspend fun run(work: suspend (Long) -> Unit) {
+    private suspend fun runLoad(work: suspend (Long) -> Unit) {
         load?.cancel()
         val current = ++generation
         mutableState.update { it.copy(isLoading = true) }
