@@ -1,0 +1,29 @@
+{
+  "query": "the",
+  "limit": "20",
+  "offset": "0",
+  "has_more": 1,
+  "indexed": 1,
+  "results": [
+    {
+      "id": "1272",
+      "date": "2026-10-07T13:45:00+00:00",
+      "text": "Parking at the north lot is free before nine, after that it's the paid lot by the café.",
+      "sender_name": "Reader",
+      "sender_account_id": null,
+      "is_deleted": 1,
+      "topic_title": null,
+      "matched_in": "message",
+      "chat": {
+        "ref": "C9uWzfb7MCkzaP28_9kOKA",
+        "title": "Weekend Hikers",
+        "first_name": null,
+        "last_name": null,
+        "username": null,
+        "type": "group",
+        "is_forum": 0,
+        "avatar_url": "/media/avatar/C9uWzfb7MCkzaP28_9kOKA"
+      }
+    }
+  ]
+}
