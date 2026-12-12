@@ -1,5 +1,7 @@
 package io.github.geiserx.tgarchive.media
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -36,8 +38,12 @@ class Media3PlaybackTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    // The test APK's own assets (app/src/androidTest/assets/media).
-    private val playback = SharedPlayback(scope, { ExoPlayerEngine(instrumentation.context, null) }, tickMs = 50)
+    // The test APK's own assets (app/src/androidTest/assets/media). The test
+    // context has no application context, which Media3's renderers need.
+    private val assetsContext = object : ContextWrapper(instrumentation.context) {
+        override fun getApplicationContext(): Context = instrumentation.targetContext.applicationContext
+    }
+    private val playback = SharedPlayback(scope, { ExoPlayerEngine(assetsContext, null) }, tickMs = 50)
 
     private fun target(file: String, type: String) =
         MediaTarget("demo-chat", 1, MessageMedia(id = file, type = type, downloaded = true))

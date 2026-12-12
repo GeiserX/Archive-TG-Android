@@ -3,6 +3,7 @@ package io.github.geiserx.tgarchive.media
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -126,8 +127,8 @@ object MediaDataSources {
         DefaultDataSource.Factory(context, client?.let { OkHttpDataSource.Factory(it) } ?: OfflineDataSource.Factory)
 
     fun uri(source: MediaSource): Uri? = when (source) {
-        is MediaSource.Remote -> Uri.parse(source.url.toString())
-        is MediaSource.Asset -> Uri.parse("asset:///" + source.path.trimStart('/'))
+        is MediaSource.Remote -> source.url.toString().toUri()
+        is MediaSource.Asset -> ("asset:///" + source.path.trimStart('/')).toUri()
         MediaSource.Missing -> null
     }
 
