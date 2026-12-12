@@ -119,6 +119,9 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
           body_path: ${{ runner.temp }}/notes.md
+          # Two tags can build at once. "legacy" picks Latest by date and version,
+          # so an older tag that finishes last never takes it.
+          make_latest: legacy
           files: |
             ${{ steps.files.outputs.apk }}
             ${{ steps.files.outputs.aab }}
