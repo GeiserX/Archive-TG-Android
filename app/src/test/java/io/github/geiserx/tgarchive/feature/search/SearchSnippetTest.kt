@@ -2,6 +2,10 @@ package io.github.geiserx.tgarchive.feature.search
 
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.ui.shared.Words
+import io.github.geiserx.tgarchive.ui.shared.displayTitle
+import io.github.geiserx.tgarchive.ui.shared.showsDeletedAccountMarker
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -118,12 +122,43 @@ class SearchSnippetTest {
         assertEquals(0, Graphemes.count(""))
     }
 
+    @Test fun aJoinerJoinsOnlyEmoji() {
+        assertEquals(1, Graphemes.count("👨\u200D👩\u200D👧")) // family
+        assertEquals(1, Graphemes.count("🏳️\u200D🌈")) // rainbow flag: emoji, variation selector, joiner, emoji
+        assertEquals(2, Graphemes.count("a\u200Db")) // a joiner keeps to the letter before it
+        assertEquals(2, Graphemes.count("👍\u200Db"))
+        // Past the server's cap, a long run of letter-joiner pairs is still a nonblank query.
+        val query = "a\u200D".repeat(250) + "b"
+        assertEquals("a\u200D".repeat(250), SearchViewModel.normalized(query))
+    }
+
+    @Test fun aPrependSignStaysWithTheCharacterAfterIt() {
+        assertEquals(1, Graphemes.count("\u0600\u0661")) // Arabic number sign and its digit
+        // At the cap, the sign goes with its digit or not at all.
+        val query = "a".repeat(499) + "\u0600\u0661"
+        assertEquals("a".repeat(499), SearchViewModel.normalized(query))
+    }
+
+    @Test fun anIndicConjunctStaysWhole() {
+        assertEquals(1, Graphemes.count("\u0915\u094D\u0937")) // क्ष: ka, virama, ssa
+        assertEquals(2, Graphemes.count("\u0915\u0937")) // no virama, two letters
+        assertEquals(1, Graphemes.count("\u0D15\u0D4D\u0D15")) // Malayalam kka
+        val query = "a".repeat(498) + "\u0915\u094D\u0937"
+        assertEquals("a".repeat(498), SearchViewModel.normalized(query))
+    }
+
+    @Test fun aControlCharacterEndsACluster() {
+        assertEquals(2, Graphemes.count("\u0600\t"))
+        assertEquals(2, Graphemes.count("\t\u0301"))
+    }
+
     @Test fun displayTitleFallsBackLikeTheChatList() {
         val chat = FakeSearchRepository.hit("p", 1).chat
-        assertEquals("Chat p", chat.keptName)
-        assertEquals("Mirela Pinecrest", chat.copy(title = null, firstName = "Mirela", lastName = "Pinecrest").keptName)
-        assertEquals("@mirela", chat.copy(title = " ", username = "mirela").keptName)
-        assertEquals(null, chat.copy(title = null).keptName)
+        assertEquals(Words.Verbatim("Chat p"), chat.displayTitle)
+        assertEquals(Words.Verbatim("Mirela Pinecrest"),
+            chat.copy(title = null, firstName = "Mirela", lastName = "Pinecrest").displayTitle)
+        assertEquals(Words.Verbatim("@mirela"), chat.copy(title = " ", username = "mirela").displayTitle)
+        assertEquals(Words.Res(R.string.chat_deleted_account), chat.copy(title = null).displayTitle)
         assertFalse(chat.showsDeletedAccountMarker)
         assertTrue(chat.copy(accountDeletedAt = Instant.EPOCH).showsDeletedAccountMarker)
         // With no name left the title already says "Deleted account": no marker beside it.
