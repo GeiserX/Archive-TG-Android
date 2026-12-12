@@ -195,7 +195,9 @@ class ChatListTest {
         })
         show(repo)
         waitForTag(ChatListTags.row("c0"))
-        compose.onNodeWithTag(ChatListTags.LIST).performScrollToNode(hasTestTag(ChatListTags.LOADING_MORE))
+        // Scroll to the last row, not the footer: the fake answers at once, so
+        // the footer can be gone before the scroll finds it.
+        compose.onNodeWithTag(ChatListTags.LIST).performScrollToNode(hasTestTag(ChatListTags.row("c49")))
         compose.waitUntil(5_000) { repo.calls.any { it.offset == 50 } }
         compose.onNodeWithTag(ChatListTags.LIST).performScrollToNode(hasText("last"))
         compose.onNodeWithTag(ChatListTags.LOADING_MORE).assertDoesNotExist()
