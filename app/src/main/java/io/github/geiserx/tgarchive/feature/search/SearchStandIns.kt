@@ -21,14 +21,7 @@ import androidx.compose.ui.unit.sp
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.model.SearchChat
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.time.format.TextStyle
-import java.time.temporal.ChronoUnit
-import java.util.Locale
+import io.github.geiserx.tgarchive.ui.shared.AvatarInitials
 
 /*
  * Local stand-ins for shared pieces other lanes own and have not published yet
@@ -59,38 +52,6 @@ internal fun SearchChat.displayTitle(): String = keptName ?: stringResource(R.st
 internal val SearchChat.showsDeletedAccountMarker: Boolean
     get() = accountDeletedAt != null && keptName != null
 
-/**
- * The row date as the chat list writes it: the time today, "Yesterday", the
- * weekday within a week, else the day and month (and year when it differs).
- */
-internal fun relativeDate(
-    date: Instant,
-    yesterday: String,
-    now: Instant = Instant.now(),
-    zone: ZoneId = ZoneId.systemDefault(),
-    locale: Locale = Locale.getDefault(),
-): String {
-    val day = date.atZone(zone).toLocalDate()
-    val today = now.atZone(zone).toLocalDate()
-    val days = ChronoUnit.DAYS.between(day, today)
-    return when {
-        days == 0L -> DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(date.atZone(zone))
-        days < 0L -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale).format(day)
-        days == 1L -> yesterday
-        days < 7L -> day.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
-        day.year == today.year -> DateTimeFormatter.ofPattern(shortPattern(locale, withYear = false), locale).format(day)
-        else -> DateTimeFormatter.ofPattern(shortPattern(locale, withYear = true), locale).format(day)
-    }
-}
-
-private fun shortPattern(locale: Locale, withYear: Boolean): String {
-    val dayFirst = LocalDate.of(2001, 2, 3).let {
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale).format(it).trimStart().startsWith("3")
-    }
-    val dayMonth = if (dayFirst) "d MMM" else "MMM d"
-    return if (withYear) "$dayMonth${if (dayFirst) "" else ","} yyyy" else dayMonth
-}
-
 /** Initials on a colour picked from the chat ref, until lane B's avatar with the real picture lands. */
 @Composable
 internal fun SearchAvatar(ref: String, title: String, modifier: Modifier = Modifier) {
@@ -99,8 +60,7 @@ internal fun SearchAvatar(ref: String, title: String, modifier: Modifier = Modif
         Color(0xFF6EC9CB), Color(0xFF65AADD), Color(0xFFEE7AAE),
     )
     val seed = ref.fold(0) { acc, c -> (acc * 31 + c.code) and 0x7FFFFFFF }
-    val initials = title.split(' ').filter { it.isNotBlank() }.take(2)
-        .joinToString("") { word -> word.trimStart('@').take(1).uppercase() }
+    val initials = AvatarInitials.of(title)
     Box(
         modifier = modifier
             .size(52.dp)

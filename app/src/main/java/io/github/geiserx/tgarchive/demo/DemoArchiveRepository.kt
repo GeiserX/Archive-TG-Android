@@ -19,6 +19,8 @@ import io.github.geiserx.tgarchive.api.model.SearchPage
 import io.github.geiserx.tgarchive.api.model.SearchResult
 import io.github.geiserx.tgarchive.api.model.Topic
 import io.github.geiserx.tgarchive.api.model.tryDecode
+import io.github.geiserx.tgarchive.feature.search.SearchSnippet
+import io.github.geiserx.tgarchive.feature.thread.cells.transcriptText
 import java.io.IOException
 import java.text.Normalizer
 import java.util.Locale
@@ -89,6 +91,14 @@ class DemoArchiveRepository internal constructor(
 
     private val allChats: List<Chat> get() = active + archived
 
+    /** The bundle's stats, with the totals counted from the rows a reader can page through. */
+    private val countedStats: ArchiveStats by lazy {
+        stats.copy(
+            chats = allChats.size.toLong(),
+            messages = allChats.sumOf { messages[it.ref].orEmpty().size }.toLong(),
+        )
+    }
+
     override suspend fun chats(limit: Int, offset: Int, search: String?, archived: Boolean?, folderId: Long?): ChatsPage {
         // docs/API.md: an omitted (null) archived filter returns both sets, like the server.
         var list = when (archived) {
@@ -102,7 +112,12 @@ class DemoArchiveRepository internal constructor(
         }
         if (!search.isNullOrEmpty()) {
             val needle = fold(search)
-            list = list.filter { fold(displayName(it)).contains(needle) }
+            val handle = fold(search.removePrefix("@"))
+            // docs/API.md: titles, names and usernames, with or without @.
+            list = list.filter { chat ->
+                fold(displayName(chat)).contains(needle) ||
+                    chat.username?.let { fold(it).contains(handle) } == true
+            }
         }
         val pageLimit = limit.coerceIn(1, 200)
         val start = offset.coerceAtLeast(0)
@@ -149,22 +164,32 @@ class DemoArchiveRepository internal constructor(
         return MessagePage(page, 0)
     }
 
-    /** A case-, accent- and width-insensitive substring match over both chat lists, newest first. */
+    /**
+     * The server's search over both chat lists, newest first: every query word
+     * must start a word of the text (case, accents and width folded, as the
+     * result row highlights them). A voice note whose text does not match is
+     * found by its finished transcript, as `matched_in = transcript`.
+     */
     override suspend fun search(query: String, limit: Int, offset: Int): SearchPage {
         val pageLimit = limit.coerceIn(1, 100)
         val start = offset.coerceAtLeast(0)
-        val hits = mutableListOf<Pair<Message, Chat>>()
-        if (query.isNotEmpty()) {
-            val needle = fold(query)
+        val hits = mutableListOf<Triple<Message, Chat, String>>()
+        val terms = SearchSnippet.terms(query)
+        if (terms.isNotEmpty()) {
+            fun matches(text: String?) =
+                text != null && terms.all { SearchSnippet.matches(text, listOf(it)).isNotEmpty() }
             for (chat in allChats) {
                 for (message in messages[chat.ref].orEmpty()) {
-                    val text = message.text ?: continue
-                    if (fold(text).contains(needle)) hits += message to chat
+                    when {
+                        matches(message.text) -> hits += Triple(message, chat, "message")
+                        matches(message.media?.transcriptText(noDownload = false)) ->
+                            hits += Triple(message, chat, "transcript")
+                    }
                 }
             }
         }
         hits.sortWith { a, b -> NEWEST_FIRST.compare(a.first, b.first) }
-        val page = hits.drop(start).take(pageLimit).map { (message, chat) ->
+        val page = hits.drop(start).take(pageLimit).map { (message, chat, matchedIn) ->
             SearchResult(
                 id = message.id,
                 date = message.date,
@@ -173,7 +198,7 @@ class DemoArchiveRepository internal constructor(
                 senderAccountId = message.senderAccountId,
                 isDeleted = message.isDeleted,
                 topicTitle = topicTitle(chat, message),
-                matchedIn = "message",
+                matchedIn = matchedIn,
                 chat = SearchChat(
                     ref = chat.ref,
                     title = chat.title,
@@ -197,7 +222,7 @@ class DemoArchiveRepository internal constructor(
         )
     }
 
-    override suspend fun stats(): ArchiveStats = stats
+    override suspend fun stats(): ArchiveStats = countedStats
 
     /**
      * `Original` is the file itself; `Thumb` is a video's still, or the

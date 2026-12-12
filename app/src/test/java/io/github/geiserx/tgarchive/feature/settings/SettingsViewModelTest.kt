@@ -203,6 +203,20 @@ class SettingsViewModelTest {
         assertFalse(model.state.value.leaving)
     }
 
+    @Test fun aStorageFailureOnSignOutIsShownNotThrown() {
+        val actions = object : RecordingActions() {
+            override suspend fun signOut() {
+                super.signOut()
+                throw ArchiveException(ApiError.Storage)
+            }
+        }
+        val model = SettingsViewModel(session(), actions) { 0L }
+        model.leave()
+        assertEquals(1, actions.signOuts)
+        assertEquals(ApiError.Storage, model.state.value.error)
+        assertFalse(model.state.value.leaving)
+    }
+
     @Test fun exitActionAndLabelsFollowTheSession() {
         assertEquals(ExitAction.EXIT_DEMO, SettingsViewModel.exitAction(session(isDemo = true, role = Role.ANONYMOUS)))
         assertEquals(ExitAction.DISCONNECT, SettingsViewModel.exitAction(session(role = Role.ANONYMOUS)))

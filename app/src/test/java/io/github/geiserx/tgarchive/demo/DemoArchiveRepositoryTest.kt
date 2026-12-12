@@ -70,8 +70,10 @@ class DemoArchiveRepositoryTest {
         assertEquals(5, demo.topics(makerSpace).size)
         val stats = demo.stats()
         assertEquals(true, stats.showStats)
-        assertEquals(17L, stats.chats)
-        assertEquals(413L, stats.messages)
+        // The totals count the bundled rows a reader can page through (docs/API.md: counts reflect access).
+        assertEquals(16L, stats.chats)
+        assertEquals(allChats().sumOf { chat -> readToTop(chat.ref).size }.toLong(), stats.messages)
+        assertEquals(402L, stats.messages)
         assertNotNull(stats.lastBackupTime)
     }
 
@@ -131,6 +133,9 @@ class DemoArchiveRepositoryTest {
         val found = demo.chats(search = "HIKERS")
         assertEquals(listOf(hikers), found.chats.map { it.ref })
         assertEquals(listOf(juniper), demo.chats(search = "juniper vale").chats.map { it.ref })
+        // Usernames match too, with or without @.
+        assertEquals(listOf(juniper), demo.chats(search = "@juniper_vale").chats.map { it.ref })
+        assertEquals(listOf(juniper), demo.chats(search = "juniper_v").chats.map { it.ref })
         assertEquals(listOf(mirela), demo.chats(search = "Mirela", archived = true).chats.map { it.ref })
         assertTrue(demo.chats(search = "Mirela").chats.isEmpty())
         assertEquals(listOf(mirela), demo.chats(search = "Mirela", archived = null).chats.map { it.ref })
@@ -156,7 +161,7 @@ class DemoArchiveRepositoryTest {
         val ferry = demo.search("FERRY")
         assertTrue(ferry.indexed)
         assertEquals(3, ferry.results.size)
-        assertTrue(ferry.results.all { it.text!!.contains("ferry", ignoreCase = true) })
+        assertTrue(ferry.results.all { it.matchedIn == "transcript" || it.text!!.contains("ferry", ignoreCase = true) })
         val order = ferry.results.zipWithNext().all { (a, b) -> a.date > b.date || (a.date == b.date && a.id > b.id) }
         assertTrue(order)
 
@@ -178,6 +183,16 @@ class DemoArchiveRepositoryTest {
         assertTrue((page.results.map { it.chat.ref to it.id } intersect next.results.map { it.chat.ref to it.id }.toSet()).isEmpty())
         assertTrue(demo.search("").results.isEmpty())
         assertTrue(demo.search("zzzz-not-in-demo").results.isEmpty())
+    }
+
+    @Test fun searchMatchesWordPrefixesAndTranscripts() = runBlocking {
+        // Word prefixes, like the server: "solder" finds "soldering", "older" finds neither it nor "folder".
+        assertTrue(demo.search("solder").results.isNotEmpty())
+        assertTrue(demo.search("older").results.isEmpty())
+        // A voice note with no text is found by its finished transcript.
+        val rolls = demo.search("cinnamon rolls").results.single()
+        assertEquals("transcript", rolls.matchedIn)
+        assertEquals(921L, rolls.id)
     }
 
     @Test fun everyDownloadableMediaRowHasItsBundledFile() = runBlocking {
