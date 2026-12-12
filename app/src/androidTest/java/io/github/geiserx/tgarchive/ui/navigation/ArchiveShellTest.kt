@@ -8,6 +8,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,14 +53,14 @@ class ArchiveShellTest {
     private val reader = session(isDemo = false)
     private val demo = session(isDemo = true)
 
-    private fun session(isDemo: Boolean) = Session(
-        generation = 1,
+    private fun session(isDemo: Boolean, generation: Long = 1, username: String = "reader") = Session(
+        generation = generation,
         repository = Proxy.newProxyInstance(
             ArchiveRepository::class.java.classLoader,
             arrayOf(ArchiveRepository::class.java),
         ) { _, method, _ -> error("the shell must not call the repository: ${method.name}") } as ArchiveRepository,
         host = "archive.example",
-        username = "reader",
+        username = username,
         role = Role.VIEWER,
         noDownload = false,
         isDemo = isDemo,
@@ -73,7 +74,13 @@ class ArchiveShellTest {
     ) {
         DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(size)) {
             TGArchiveTheme(dynamicColor = false) {
-                ArchiveShell(session = if (isDemo) demo else reader, screens = FakeScreens, onExitDemo = onExitDemo)
+                val session = if (isDemo) demo else reader
+                ArchiveShell(
+                    session = session,
+                    loginKey = rememberLoginKey(session),
+                    screens = FakeScreens,
+                    onExitDemo = onExitDemo,
+                )
             }
         }
     }
@@ -201,6 +208,77 @@ class ArchiveShellTest {
         compose.onNodeWithTag("chats.list").assertTextEquals("archived")
         compose.onNodeWithTag("count").assertTextEquals("count 1")
         compose.onNodeWithTag("thread").assertTextEquals("thread b")
+    }
+
+    @Test
+    fun aListThatLeftWhileHiddenStartsAfresh() {
+        compose.setContent { Shell(phone) }
+        tap("open.archived")
+        tap("count")
+        compose.onNodeWithTag("count").assertTextEquals("count 1")
+        tap("open.a")
+        // Archived sits hidden behind the thread; reselecting Chats drops it from the stack.
+        tap(ShellTags.TAB_CHATS)
+        pressBack()
+        compose.onNodeWithTag("chats.list").assertTextEquals("chats")
+        tap("open.archived")
+        compose.onNodeWithTag("count").assertTextEquals("count 0")
+    }
+
+    @Test
+    fun aSecondLoginFindsItsStateAgainAfterProcessDeath() {
+        // A demo, then a sign-in (generation 2). After process death the same
+        // login comes back as generation 1, in a new process.
+        var session by mutableStateOf(demo)
+        var process by mutableStateOf("first process")
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(phone)) {
+                TGArchiveTheme(dynamicColor = false) {
+                    val loginKey = rememberLoginKey(session, process)
+                    key(loginKey) { ArchiveShell(session = session, loginKey = loginKey, screens = FakeScreens) }
+                }
+            }
+        }
+        tap("open.b")
+        session = session(isDemo = false, generation = 2)
+        compose.waitForIdle()
+        // The new login starts afresh.
+        compose.onNodeWithTag("chats.list").assertIsDisplayed()
+        tap("open.archived")
+        tap("count")
+        tap(ShellTags.TAB_SETTINGS)
+
+        session = session(isDemo = false, generation = 1)
+        process = "second process"
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("settings").assertIsDisplayed()
+        tap(ShellTags.TAB_CHATS)
+        compose.onNodeWithTag("chats.list").assertTextEquals("archived")
+        compose.onNodeWithTag("count").assertTextEquals("count 1")
+    }
+
+    @Test
+    fun anotherUserAfterProcessDeathStartsAfresh() {
+        var session by mutableStateOf(session(isDemo = false, generation = 2))
+        var process by mutableStateOf("first process")
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(phone)) {
+                TGArchiveTheme(dynamicColor = false) {
+                    val loginKey = rememberLoginKey(session, process)
+                    key(loginKey) { ArchiveShell(session = session, loginKey = loginKey, screens = FakeScreens) }
+                }
+            }
+        }
+        tap(ShellTags.TAB_SETTINGS)
+        session = session(isDemo = false, generation = 1, username = "other")
+        process = "second process"
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithTag("chats.list").assertTextEquals("chats")
     }
 
     @Test
