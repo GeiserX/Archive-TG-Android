@@ -1,5 +1,8 @@
 package io.github.geiserx.tgarchive.feature.signin
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -16,13 +19,13 @@ internal fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
 class SignInViewModel : ViewModel() {
     private var form: Phase.SignIn? = null
     var username by mutableStateOf("")
-    var password by mutableStateOf(TextFieldValue())
+    val password = TextFieldState()
     var token by mutableStateOf(TextFieldValue())
     var lastPaste by mutableIntStateOf(0)
         private set
 
     fun paste(value: String) {
-        if (share) token = atEnd(value) else password = atEnd(value)
+        if (share) token = atEnd(value) else password.setTextAndPlaceCursorAtEnd(value)
         lastPaste++
     }
 
@@ -53,7 +56,7 @@ class SignInViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 if (share) actions.signInWithToken(token.text.trim())
-                else actions.signIn(username.trim(), password.text)
+                else actions.signIn(username.trim(), password.text.toString())
                 clear()
             } catch (failure: ArchiveException) {
                 error = failure.error
@@ -66,7 +69,7 @@ class SignInViewModel : ViewModel() {
     fun clear() {
         form = null
         reveal = false
-        password = TextFieldValue()
+        password.clearText()
         token = TextFieldValue()
     }
 
