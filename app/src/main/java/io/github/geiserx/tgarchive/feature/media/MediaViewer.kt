@@ -78,8 +78,8 @@ fun MediaViewerScreen(
     targets: ViewerTargets,
     playback: SharedPlayback?,
     onShare: ((MediaTarget) -> Unit)?,
-    onBack: () -> Unit,
     onSaveAs: ((MediaTarget) -> Unit)? = null,
+    onBack: () -> Unit,
 ) {
     val items = targets.items(route.ref, route.messageId, route.key)
     val back by rememberUpdatedState(onBack)
