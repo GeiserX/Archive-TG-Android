@@ -1,0 +1,1 @@
+- Files open in another app, share and save through the system screens, and every copy on the device is deleted on sign-out or Clear Cache.
