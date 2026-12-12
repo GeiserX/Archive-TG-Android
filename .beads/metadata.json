@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "tgan",
+  "project_id": "e8bdfd28-06c9-4b38-af8e-90d832d175ae"
+}
