@@ -90,7 +90,12 @@ class DemoArchiveRepository internal constructor(
     private val allChats: List<Chat> get() = active + archived
 
     override suspend fun chats(limit: Int, offset: Int, search: String?, archived: Boolean?, folderId: Long?): ChatsPage {
-        var list = if (archived == true) this.archived else active
+        // docs/API.md: an omitted (null) archived filter returns both sets, like the server.
+        var list = when (archived) {
+            true -> this.archived
+            false -> active
+            null -> allChats
+        }
         if (folderId != null) {
             val members = folderMembers[folderId].orEmpty()
             list = list.filter { it.ref in members }
