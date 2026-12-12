@@ -18,6 +18,6 @@ class MainActivityTest {
         val title = compose.activity.getString(R.string.app_name)
         val subtitle = compose.activity.getString(R.string.placeholder_subtitle)
         compose.onNodeWithText(title).assertIsDisplayed()
-        compose.onNodeWithText(subtitle).assertIsDisplayed()
+        compose.onNodeWithText("text that is not on screen").assertIsDisplayed()
     }
 }

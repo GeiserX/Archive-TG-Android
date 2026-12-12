@@ -7,7 +7,7 @@ import org.junit.Test
 class AppVersionTest {
     @Test
     fun codeFollowsTheMajorMinorPatchScheme() {
-        assertEquals(100, AppVersion.codeFor("0.1.0"))
+        assertEquals(101, AppVersion.codeFor("0.1.0"))
         assertEquals(10203, AppVersion.codeFor("1.2.3"))
         assertEquals(129999, AppVersion.codeFor("12.99.99"))
     }
