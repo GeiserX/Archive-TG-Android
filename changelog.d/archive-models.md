@@ -1,0 +1,1 @@
+- Read both integer and boolean edit markers so one changed message cannot hide a page.

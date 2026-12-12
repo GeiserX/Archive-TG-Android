@@ -9,6 +9,8 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
@@ -83,7 +85,9 @@ internal val DarkColors: ColorScheme = darkColorScheme(
 /**
  * The app theme. On Android 12 and later it follows the wallpaper (dynamic
  * colour) unless [dynamicColor] is false; earlier versions, and previews, use
- * the hand-made teal schemes above.
+ * the hand-made teal schemes above. Light and dark both follow the system.
+ * [ArchiveTheme.colors] adds the bubble, selection and banner colours, derived
+ * from whichever scheme is active.
  */
 @Composable
 fun TGArchiveTheme(
@@ -99,9 +103,13 @@ fun TGArchiveTheme(
         darkTheme -> DarkColors
         else -> LightColors
     }
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content,
-    )
+    val archiveColors = remember(colorScheme, darkTheme) { archiveColorsFor(colorScheme, darkTheme) }
+    CompositionLocalProvider(LocalArchiveColors provides archiveColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            shapes = ArchiveShapes,
+            content = content,
+        )
+    }
 }
