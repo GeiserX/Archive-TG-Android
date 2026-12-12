@@ -91,10 +91,19 @@ class SignInScreenTest {
             }
         }
         node("token").performScrollTo().performClick()
-        node("token").performTextReplacement("x".repeat(240))
+        fun pasteLink(value: String) {
+            compose.runOnIdle {
+                val context = InstrumentationRegistry.getInstrumentation().targetContext
+                checkNotNull(context.getSystemService(ClipboardManager::class.java))
+                    .setPrimaryClip(ClipData.newPlainText("test", value))
+            }
+            node("pasteToken").performScrollTo().performClick()
+            compose.runOnIdle { assertEquals(atEnd(value), model.token) }
+        }
+        pasteLink("x".repeat(240))
         repeat(12) { index ->
             compose.runOnIdle { tall.value = !tall.value }
-            if (index == 0) node("token").performTextReplacement("A+b%2F".repeat(80))
+            if (index == 0) pasteLink("A+b%2F".repeat(80))
             compose.waitForIdle()
             val field = node("token").assertIsFocused().assertIsDisplayed().fetchSemanticsNode()
             val submit = node("submit").assertIsDisplayed().fetchSemanticsNode()

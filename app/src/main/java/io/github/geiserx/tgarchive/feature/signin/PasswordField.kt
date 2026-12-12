@@ -13,8 +13,12 @@ import androidx.compose.ui.text.input.*
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.feature.connect.pastedText
 
+// The String-based field keeps paste and the reveal toggle simple; Compose 1.13 deprecates
+// VisualTransformation in favour of SecureTextField + TextFieldState. Moving the sign-in model to
+// TextFieldState is tracked as a follow-up; until then the deprecation is accepted here only.
+@Suppress("DEPRECATION")
 @Composable
-internal fun PasswordField(model: SignInViewModel, modifier: Modifier, submit: () -> Unit) {
+internal fun PasswordField(model: SignInViewModel, submit: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     OutlinedTextField(
         value = model.password,
@@ -30,7 +34,7 @@ internal fun PasswordField(model: SignInViewModel, modifier: Modifier, submit: (
     )
     FlowRow(Modifier.fillMaxWidth()) {
         TextButton(onClick = {
-            context.pastedText()?.let { model.password = atEnd(it) }
+            context.pastedText()?.let(model::paste)
         }, enabled = !model.busy, modifier = Modifier.testTag("signin.pastePassword")) {
             Text(stringResource(android.R.string.paste))
         }
