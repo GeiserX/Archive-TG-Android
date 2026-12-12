@@ -127,6 +127,9 @@ class MediaFileActions internal constructor(
 
     private var job: Job? = null
 
+    // The item the running Open, Share or Save As staging set as busy.
+    private var staging: MediaTarget? = null
+
     fun open(target: MediaTarget) = stageThen(target) { file ->
         context.startActivity(MediaIntents.view(context, file).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -158,6 +161,9 @@ class MediaFileActions internal constructor(
     fun cancel() {
         job?.cancel()
         job = null
+        // A job cancelled before its body ran never reaches its finally block.
+        staging?.let { if (busy == it) busy = null }
+        staging = null
     }
 
     /**
@@ -200,6 +206,7 @@ class MediaFileActions internal constructor(
         job?.cancel()
         message = null
         busy = target
+        staging = target
         job = scope.launch {
             try {
                 val file = files.stage(active, target, session)
@@ -213,6 +220,7 @@ class MediaFileActions internal constructor(
                 message = FileFailure.FAILED
             } finally {
                 if (busy == target) busy = null
+                if (staging == target) staging = null
             }
         }
     }

@@ -107,6 +107,22 @@ class MediaFileActionsTest {
         assertNull(files.takeSave(token))
     }
 
+    @Test fun cancelBeforeStagingStartsClearsBusy() {
+        // Dispatchers.Main queues the job, so cancel() lands before its body runs.
+        val queued = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        try {
+            instrumentation.runOnMainSync {
+                val actions = MediaFileActions(context, queued, files(), { session }) { _, _ -> }
+                actions.open(target)
+                assertEquals(target, actions.busy)
+                actions.cancel()
+                assertNull(actions.busy)
+            }
+        } finally {
+            queued.cancel()
+        }
+    }
+
     @Test fun cancelStopsStagingBeforeAnythingOpens() {
         val reading = CountDownLatch(1)
         val release = CountDownLatch(1)
