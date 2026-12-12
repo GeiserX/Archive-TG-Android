@@ -83,7 +83,7 @@ class SharedPlayback(
         if (session != null && old != null && session.generation == old.generation) {
             this.session = session
             val target = current.value.target
-            if (target != null && MediaPolicy.original(session, target) == MediaSource.Missing) stop()
+            if (target != null && !MediaPolicy.canLoad(session, target)) stop()
             return
         }
         stop()
@@ -98,9 +98,14 @@ class SharedPlayback(
     override fun toggle(target: MediaTarget) {
         val now = current.value
         if (now.isFor(target)) {
+            // [target] is the row the cell has now. A page refresh can keep the
+            // same ref, message and key but turn downloads off for it, so the
+            // loaded player may not go on: let go of it and show the item failed.
+            val session = session
+            if (session == null || !MediaPolicy.canLoad(session, target)) return refuse(target)
             when (now.status) {
                 PlaybackStatus.PLAYING, PlaybackStatus.LOADING -> return pause()
-                PlaybackStatus.PAUSED -> return resume()
+                PlaybackStatus.PAUSED -> return resume(target)
                 PlaybackStatus.IDLE, PlaybackStatus.UNSUPPORTED, PlaybackStatus.FAILED -> Unit
             }
         }
@@ -128,11 +133,20 @@ class SharedPlayback(
         current.value = PlaybackState.Idle
     }
 
-    private fun resume() {
+    /** Release the player and show [target] as failed: it may not load any more. */
+    private fun refuse(target: MediaTarget) {
+        stop()
+        current.value = PlaybackState(target, PlaybackStatus.FAILED, 0, target.knownDurationMs)
+    }
+
+    private fun resume(target: MediaTarget) {
         val engine = engine ?: return
         wantPlay = true
         engine.play()
-        current.value = current.value.copy(status = if (ready) PlaybackStatus.PLAYING else PlaybackStatus.LOADING)
+        current.value = current.value.copy(
+            target = target,
+            status = if (ready) PlaybackStatus.PLAYING else PlaybackStatus.LOADING,
+        )
         if (ready) startTicking()
     }
 

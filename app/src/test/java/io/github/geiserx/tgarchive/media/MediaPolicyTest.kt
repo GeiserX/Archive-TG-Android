@@ -3,6 +3,7 @@ package io.github.geiserx.tgarchive.media
 import androidx.media3.common.PlaybackException
 import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
+import io.github.geiserx.tgarchive.api.model.MessageMedia
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,6 +18,7 @@ class MediaPolicyTest {
         assertFalse(MediaPolicy.canDownload(session(), media(downloaded = false)))
         assertFalse(MediaPolicy.canDownload(session(), media(id = null)))
         assertFalse(MediaPolicy.canDownload(session(), media(id = " ")))
+        assertFalse(MediaPolicy.canDownload(session(), MessageMedia(id = "7_voice", type = null, downloaded = true)))
     }
 
     @Test fun theOriginalUsesTheWholeMediaIdAsKey() {
@@ -32,12 +34,24 @@ class MediaPolicyTest {
         assertTrue(repository.requests.isEmpty())
     }
 
-    @Test fun aThumbnailNeedsNoArchivedOriginal() {
+    @Test fun aThumbnailPassesTheSameCheckAsTheOriginal() {
         val repository = MediaRepository()
-        val video = MediaTarget("chat-1", 5, media(id = "5_video", type = "video", downloaded = false))
-        MediaPolicy.thumbnail(session(repository = repository), video)
+        val session = session(repository = repository)
+        val notDownloaded = MediaTarget("chat-1", 5, media(id = "5_video", type = "video", downloaded = false))
+        val noType = MediaTarget("chat-1", 5, MessageMedia(id = "5_video", type = null, downloaded = true))
+        val blankType = MediaTarget("chat-1", 5, MessageMedia(id = "5_video", type = " ", downloaded = true))
+        for (row in listOf(notDownloaded, noType, blankType)) {
+            assertEquals(MediaSource.Missing, MediaPolicy.thumbnail(session, row))
+            assertEquals(MediaSource.Missing, MediaPolicy.original(session, row))
+            assertFalse(MediaPolicy.canLoad(session, row))
+        }
+        assertEquals(MediaSource.Missing, MediaPolicy.thumbnail(session(noDownload = true), target()))
+        assertEquals(MediaSource.Missing, MediaPolicy.thumbnail(session, target().let { it.copy(media = it.media.copy(noDownload = true)) }))
+        assertTrue("no row that fails the check may make a request", repository.requests.isEmpty())
+
+        val video = MediaTarget("chat-1", 5, media(id = "5_video", type = "video"))
+        MediaPolicy.thumbnail(session, video)
         assertEquals(listOf(MediaRequest.Thumb("chat-1", "5_video")), repository.requests)
-        assertEquals(MediaSource.Missing, MediaPolicy.thumbnail(session(noDownload = true), video))
     }
 
     @Test fun aRepositoryWithoutHttpHasNoClient() {

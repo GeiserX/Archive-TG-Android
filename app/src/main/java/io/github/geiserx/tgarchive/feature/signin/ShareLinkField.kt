@@ -17,7 +17,7 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.feature.connect.pastedText
 
 @Composable
-internal fun ShareLinkField(model: SignInViewModel, modifier: Modifier, height: Dp, submit: () -> Unit) {
+internal fun ShareLinkField(model: SignInViewModel, height: Dp, submit: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     OutlinedTextField(
         value = model.token,
@@ -32,7 +32,7 @@ internal fun ShareLinkField(model: SignInViewModel, modifier: Modifier, height: 
             keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { submit() }),
     )
-    TextButton(onClick = { context.pastedText()?.let { model.token = atEnd(it) } },
+    TextButton(onClick = { context.pastedText()?.let(model::paste) },
         enabled = !model.busy, modifier = Modifier.testTag("signin.pasteToken")) {
         Text(stringResource(android.R.string.paste))
     }
