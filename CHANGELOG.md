@@ -6,6 +6,10 @@ them here.
 
 ## Unreleased
 
+## [0.1.1] - 2026-12-12
+
+- The app no longer closes when you tap Continue with an https server address.
+
 ## [0.1.0] - 2026-12-12
 
 The first release of TG Archive for Android: read the Telegram archive on your own TG Archive server from an Android phone, tablet or foldable.
