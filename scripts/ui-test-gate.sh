@@ -41,18 +41,37 @@ STALL_RE = re.compile("|".join(STALLS), re.IGNORECASE)
 
 
 def counts(d):
-    tests = failed = skipped = 0
-    for path in glob.glob(os.path.join(d, "results", "**", "*.xml"), recursive=True):
+    """Unique test cases by (classname, name), the worst result of each, and unreadable reports.
+
+    A case in two reports counts once, so a copied report cannot lift a run over the floor.
+    """
+    rank = {"passed": 0, "skipped": 1, "failed": 2}
+    cases, malformed, suite_failed = {}, [], 0
+    for path in sorted(glob.glob(os.path.join(d, "results", "**", "*.xml"), recursive=True)):
         try:
             root = ET.parse(path).getroot()
         except ET.ParseError:
+            malformed.append(os.path.relpath(path, d))
             continue
-        suites = [root] if root.tag == "testsuite" else root.iter("testsuite")
+        suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
         for s in suites:
-            tests += int(s.get("tests", 0))
-            failed += int(s.get("failures", 0)) + int(s.get("errors", 0))
-            skipped += int(s.get("skipped", 0))
-    return tests, failed, skipped
+            suite_failed += int(s.get("failures", 0)) + int(s.get("errors", 0))
+        for tc in root.iter("testcase"):
+            key = (tc.get("classname", ""), tc.get("name", ""))
+            if tc.find("failure") is not None or tc.find("error") is not None:
+                state = "failed"
+            elif tc.find("skipped") is not None:
+                state = "skipped"
+            else:
+                state = "passed"
+            if rank[state] > rank.get(cases.get(key), -1):
+                cases[key] = state
+    failed = sum(1 for v in cases.values() if v == "failed")
+    # A suite can report an error (a crashed runner) with no failing test case.
+    if not failed and suite_failed:
+        failed = suite_failed
+    skipped = sum(1 for v in cases.values() if v == "skipped")
+    return len(cases), failed, skipped, malformed
 
 
 def verdict(d, floor):
@@ -63,9 +82,11 @@ def verdict(d, floor):
         code = int(open(os.path.join(d, "exit-code")).read().strip())
     except (OSError, ValueError):
         code = None
-    tests, failed, skipped = counts(d)
+    tests, failed, skipped, malformed = counts(d)
     if failed:
         return "fail", f"{failed} test(s) failed out of {tests}"
+    if malformed:
+        return "fail", f"unreadable test report(s): {', '.join(malformed)}"
     if code == 0:
         if tests < floor:
             return "fail", f"only {tests} test(s) ran, the floor is {floor}"
@@ -113,11 +134,17 @@ def gate(floor, dirs):
 
 def self_test():
     tmp = tempfile.mkdtemp()
-    xml_ok = '<testsuite name="s" tests="2" failures="0" errors="0" skipped="0"/>'
-    xml_bad = '<testsuite name="s" tests="2" failures="1" errors="0" skipped="0"/>'
-    xml_skip = '<testsuite name="s" tests="2" failures="0" errors="0" skipped="1"/>'
+    def suite(*cases):
+        body = "".join(f'<testcase classname="c" name="{n}">{inner}</testcase>' for n, inner in cases)
+        return f'<testsuite name="s" tests="{len(cases)}">{body}</testsuite>'
 
-    def make(name, started=True, code=None, log="", xml=None):
+    xml_ok = suite(("a", ""), ("b", ""))
+    xml_bad = suite(("a", ""), ("b", "<failure/>"))
+    xml_skip = suite(("a", ""), ("b", "<skipped/>"))
+    xml_one = suite(("a", ""))
+    xml_crash = '<testsuite name="s" tests="0" failures="0" errors="1"/>'
+
+    def make(name, started=True, code=None, log="", xml=None, extra=None):
         d = os.path.join(tmp, name)
         os.makedirs(os.path.join(d, "results", "debug"))
         if started:
@@ -127,6 +154,8 @@ def self_test():
         open(os.path.join(d, "gradle.log"), "w").write(log)
         if xml:
             open(os.path.join(d, "results", "debug", "TEST-x.xml"), "w").write(xml)
+        if extra:
+            open(os.path.join(d, "results", "debug", "TEST-y.xml"), "w").write(extra)
         return d
 
     cases = [
@@ -139,6 +168,8 @@ def self_test():
         ("build error", make("builderr", code=1, log="e: Unresolved reference: foo"), "fail"),
         ("zero tests", make("zero", code=0), "fail"),
         ("skipped test", make("skip", code=0, xml=xml_skip), "fail"),
+        ("valid report beside a truncated one", make("trunc", code=0, xml=xml_ok, extra=xml_ok[:40]), "fail"),
+        ("crashed suite with no test case", make("crash", code=0, xml=xml_ok, extra=xml_crash), "fail"),
     ]
     bad = 0
     for name, d, want in cases:
@@ -146,6 +177,11 @@ def self_test():
         ok = got == want
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name}: want {want}, got {got} ({why})")
+    # The same one-case report twice is one test, so a floor of 2 fails.
+    got, why = verdict(make("dup", code=0, xml=xml_one, extra=xml_one), 2)
+    ok = got == "fail"
+    bad += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} duplicate report under floor 2: want fail, got {got} ({why})")
     # gate: stall then pass passes; stall then fail fails; stall with no retry fails; fail never retries.
     gates = [
         ([cases[1][1], cases[0][1]], 0),
