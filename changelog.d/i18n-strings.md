@@ -1,0 +1,1 @@
+- Add English and Spanish translations for every screen, including plural counts and format arguments, plus per-app language entries.
