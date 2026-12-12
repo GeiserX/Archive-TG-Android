@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,7 +44,8 @@ class DemoSmokeTest {
     @Test
     fun theDemoWalksFromChatsThroughMediaAndSearchToExit() {
         waitFor(hasTestTag(RootTags.CONNECT))
-        compose.onNodeWithTag("connect.demo").performClick()
+        // Connect scrolls; on a small screen the demo button starts below the fold.
+        compose.onNodeWithTag("connect.demo").performScrollTo().performClick()
         waitFor(hasTestTag(RootTags.READY))
         compose.onNodeWithTag(ShellTags.DEMO_BANNER).assertIsDisplayed()
 
