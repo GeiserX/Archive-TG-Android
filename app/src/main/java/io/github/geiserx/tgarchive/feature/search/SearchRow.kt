@@ -33,7 +33,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.model.SearchResult
+import io.github.geiserx.tgarchive.ui.shared.Avatar
+import io.github.geiserx.tgarchive.ui.shared.displayTitle
 import io.github.geiserx.tgarchive.ui.shared.relativeDate
+import io.github.geiserx.tgarchive.ui.shared.showsDeletedAccountMarker
+import io.github.geiserx.tgarchive.ui.shared.text
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 
 /** Test tags for the Search screen. A row is `search.row.<chat ref>.<message id>`, as on iOS. */
@@ -73,7 +77,7 @@ fun SearchRow(
     modifier: Modifier = Modifier,
 ) {
     val large = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
-    val title = hit.chat.displayTitle()
+    val title = hit.chat.displayTitle.text()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -85,7 +89,7 @@ fun SearchRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        SearchAvatar(ref = hit.chat.ref, title = title)
+        Avatar(ref = hit.chat.ref, title = title, messageId = null, enabled = hit.chat.avatarUrl != null)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (large) {
                 RowTitle(title, hit, maxLines = 2)

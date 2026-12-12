@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
@@ -116,7 +117,7 @@ fun SearchScreen(
             onSubmit = { keyboard?.hide() },
         )
         state.error?.let { error ->
-            ErrorBanner(errorMessage(error), onRetry = viewModel::retry)
+            ErrorBanner(error.message(), onRetry = viewModel::retry)
         }
         if (!state.indexed) {
             ErrorBanner(stringResource(R.string.search_not_indexed), Modifier.testTag(SearchTags.NOT_INDEXED))
