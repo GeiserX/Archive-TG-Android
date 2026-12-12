@@ -89,7 +89,7 @@ private fun ThreadHeader(title: String?, chat: Chat?, onBack: (() -> Unit)?) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            val up = stringResource(R.string.banner_dismiss)
+            val up = stringResource(R.string.common_back)
             IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = up }) {
                 Text("‹", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineLarge)
             }

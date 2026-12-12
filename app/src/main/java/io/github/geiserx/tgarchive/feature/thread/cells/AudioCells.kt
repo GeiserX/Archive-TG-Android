@@ -45,9 +45,9 @@ internal fun timeText(file: MessageMedia, state: PlaybackState?): String? =
 
 internal fun MessageMedia.transcriptText(noDownload: Boolean): String? {
     if (noDownload || this.noDownload == true) return null
+    // The array is newest first (API.md): take its first finished item, then the singular one.
     return (transcripts.orEmpty() + listOfNotNull(transcript))
-        .filter { it.status == "done" && !it.text.isNullOrBlank() }
-        .maxByOrNull { it.completedAt ?: it.requestedAt ?: java.time.Instant.MIN }
+        .firstOrNull { it.status == "done" && !it.text.isNullOrBlank() }
         ?.text.nonBlank()
 }
 
