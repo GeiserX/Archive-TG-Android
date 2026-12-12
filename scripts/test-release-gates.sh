@@ -32,6 +32,19 @@ expect fail "second declaration with a colon" version v0.1.0 'VERSION_NAME=0.1.0
 expect fail "line continuation" version v0.1.0 'VERSION_NAME=0.1.0\\\nVERSION_CODE=100\n'
 expect fail "leading zero in the tag" version v0.01.0 'VERSION_NAME=0.1.0\nVERSION_CODE=100\n'
 
+# check-apk-signer.sh against the output of both apksigner formats, through a fake tool.
+signer() { # signer <apksigner output> <expected sha256>
+  printf '#!/bin/sh\nprintf %%b %q\n' "$1" > "$tmp/apksigner" && chmod +x "$tmp/apksigner"
+  APKSIGNER="$tmp/apksigner" "$here/check-apk-signer.sh" app.apk "$2"
+}
+a=$(printf 'a%.0s' {1..64}); b=$(printf 'b%.0s' {1..64})
+expect pass "signer, build-tools 36 format" signer "Signer #1 certificate SHA-256 digest: $a\nSigner #1 certificate SHA-1 digest: 00\n" "$a"
+expect pass "signer, build-tools 37 format" signer "Number of signers: 1\nV2 Signer: certificate SHA-256 digest: $a\nV2 Signer: public key SHA-256 digest: $b\n" "$a"
+expect pass "signer, same certificate under V2 and V3" signer "V2 Signer: certificate SHA-256 digest: $a\nV3 Signer: certificate SHA-256 digest: $a\n" "$a"
+expect fail "signer, wrong certificate" signer "V2 Signer: certificate SHA-256 digest: $b\n" "$a"
+expect fail "signer, two certificates" signer "Signer #1 certificate SHA-256 digest: $a\nSigner #2 certificate SHA-256 digest: $b\n" "$a"
+expect fail "signer, no certificate line" signer "Verifies\n" "$a"
+
 # release-notes.sh reads CHANGELOG.md and UPGRADING.md from the repo root above
 # its own folder, so each case gets a copy of the script in a scratch tree.
 notes() { # notes <tag> <changelog> [upgrading]

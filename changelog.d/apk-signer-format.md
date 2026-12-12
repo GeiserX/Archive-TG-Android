@@ -1,0 +1,1 @@
+- Accept the signer line format of Android build-tools 37, so the main build and the release check the APK signature again.
