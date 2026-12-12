@@ -32,6 +32,18 @@ expect fail "second declaration with a colon" version v0.1.0 'VERSION_NAME=0.1.0
 expect fail "line continuation" version v0.1.0 'VERSION_NAME=0.1.0\\\nVERSION_CODE=100\n'
 expect fail "leading zero in the tag" version v0.01.0 'VERSION_NAME=0.1.0\nVERSION_CODE=100\n'
 
+# check-apk-signer.sh reads apksigner's output; APKSIGNER_OUTPUT stands in for it.
+# Build-tools 37 prints one "V2 Signer:" line per scheme, older ones "Signer #1".
+k1=$(printf 'a%.0s' {1..64}) k2=$(printf 'b%.0s' {1..64})
+apk() { printf '%b' "$2" > "$tmp/apksigner.txt"; APKSIGNER_OUTPUT="$tmp/apksigner.txt" "$here/check-apk-signer.sh" x.apk "$1"; }
+expect pass "APK, build-tools 37 output" apk "$k1" "Verified using v2 scheme (APK Signature Scheme v2): true\nNumber of signers: 1\nV2 Signer: certificate DN: CN=x\nV2 Signer: certificate SHA-256 digest: $k1\n"
+expect pass "APK, v2 and v3 lines for one key" apk "$k1" "V2 Signer: certificate SHA-256 digest: $k1\nV3 Signer: certificate SHA-256 digest: $k1\n"
+expect pass "APK, older output, pin in upper case with colons" apk "$(sed 's/../&:/g; s/:$//' <<<"$k1" | tr a-f A-F)" "Signer #1 certificate SHA-256 digest: $k1\n"
+expect pass "APK, source stamp ignored" apk "$k1" "V2 Signer: certificate SHA-256 digest: $k1\nSource Stamp Signer: certificate SHA-256 digest: $k2\n"
+expect fail "APK signed by another key" apk "$k1" "V2 Signer: certificate SHA-256 digest: $k2\n"
+expect fail "APK with two signers" apk "$k1" "V2 Signer #1: certificate SHA-256 digest: $k1\nV2 Signer #2: certificate SHA-256 digest: $k2\n"
+expect fail "APK with no signer line" apk "$k1" "Verified using v2 scheme (APK Signature Scheme v2): true\n"
+
 # release-notes.sh reads CHANGELOG.md and UPGRADING.md from the repo root above
 # its own folder, so each case gets a copy of the script in a scratch tree.
 notes() { # notes <tag> <changelog> [upgrading]
