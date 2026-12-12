@@ -1,0 +1,1 @@
+- Browse with tabs for Chats, Search and Settings, and read a chat beside the list on tablets and unfolded foldables; what is open survives rotation and resizing.

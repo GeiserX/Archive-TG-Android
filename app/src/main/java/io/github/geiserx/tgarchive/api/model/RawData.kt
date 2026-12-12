@@ -96,6 +96,7 @@ data class LiveLocation(
     @SerialName("accuracy_radius") val accuracyRadius: Long? = null,
     @Serializable(with = OptionalTimestamp::class)
     @SerialName("at") val at: Instant? = null,
+    @Serializable(with = Positions::class)
     @SerialName("earlier") val earlier: List<Position>? = null,
 )
 
@@ -120,6 +121,7 @@ data class Contact(
 @Serializable
 data class Poll(
     @SerialName("question") val question: String? = null,
+    @Serializable(with = PollAnswers::class)
     @SerialName("answers") val answers: List<PollAnswer>? = null,
     @Serializable(with = Flag::class)
     @SerialName("closed") val closed: Boolean? = null,
@@ -129,6 +131,7 @@ data class Poll(
     @SerialName("multiple_choice") val multipleChoice: Boolean? = null,
     @Serializable(with = Flag::class)
     @SerialName("quiz") val quiz: Boolean? = null,
+    @Serializable(with = OptionalPollResults::class)
     @SerialName("results") val results: PollResults? = null,
 )
 
@@ -142,6 +145,7 @@ data class PollAnswer(
 data class PollResults(
     @Serializable(with = IntegerId::class)
     @SerialName("total_voters") val totalVoters: Long? = null,
+    @Serializable(with = PollOptionResults::class)
     @SerialName("results") val results: List<PollOptionResult>? = null,
 )
 
