@@ -1,5 +1,9 @@
 package io.github.geiserx.tgarchive.ui.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -8,10 +12,10 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.geiserx.tgarchive.api.ArchiveRepository
 import io.github.geiserx.tgarchive.session.Hints
+import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionStore
 import io.github.geiserx.tgarchive.session.SessionVault
 import io.github.geiserx.tgarchive.session.StoredSession
-import io.github.geiserx.tgarchive.ui.PlaceholderScreens
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CoroutineScope
@@ -58,14 +62,14 @@ class AppRootTest {
 
     @Test
     fun restoreWithoutASavedSessionShowsConnect() {
-        compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, PlaceholderScreens) } }
+        compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
         waitFor(RootTags.CONNECT)
         compose.onNodeWithTag(RootTags.RESTORING).assertDoesNotExist()
     }
 
     @Test
     fun theDemoOpensTheShellWithItsBannerAndExitReturnsToConnect() {
-        compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, PlaceholderScreens) } }
+        compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
         waitFor(RootTags.CONNECT)
         runBlocking { store.startDemo() }
         waitFor(RootTags.READY)
@@ -89,4 +93,47 @@ private class MemoryVault : SessionVault {
     override suspend fun clear() { stored = null }
     override suspend fun hints() = hints
     override suspend fun remember(hints: Hints) { this.hints = hints }
+}
+
+/** Every signed-in screen as an empty box: these tests look only at the root phases. */
+private object BlankScreens : ShellScreens {
+    @Composable
+    override fun ChatList(
+        session: Session,
+        archived: Boolean,
+        selected: Route.Thread?,
+        onOpen: (Route) -> Unit,
+        onBack: (() -> Unit)?,
+    ) = Box(Modifier.fillMaxSize())
+
+    @Composable
+    override fun Topics(
+        session: Session,
+        ref: String,
+        selected: Route.Thread?,
+        onOpen: (Route) -> Unit,
+        onBack: () -> Unit,
+    ) = Box(Modifier.fillMaxSize())
+
+    @Composable
+    override fun Thread(
+        session: Session,
+        route: Route.Thread,
+        onOpen: (Route) -> Unit,
+        onBack: (() -> Unit)?,
+        onClose: () -> Unit,
+    ) = Box(Modifier.fillMaxSize())
+
+    @Composable
+    override fun Viewer(session: Session, route: Route.Viewer, onBack: () -> Unit) = Box(Modifier.fillMaxSize())
+
+    @Composable
+    override fun Search(session: Session, selected: Route.Thread?, onOpen: (Route) -> Unit) =
+        Box(Modifier.fillMaxSize())
+
+    @Composable
+    override fun Settings(session: Session, onOpen: (Route) -> Unit) = Box(Modifier.fillMaxSize())
+
+    @Composable
+    override fun About(session: Session, onBack: () -> Unit) = Box(Modifier.fillMaxSize())
 }

@@ -1,14 +1,20 @@
 package io.github.geiserx.tgarchive
 
 import android.content.Context
-import io.github.geiserx.tgarchive.api.ApiError
-import io.github.geiserx.tgarchive.api.ArchiveException
+import io.github.geiserx.tgarchive.demo.DemoArchiveRepository
+import io.github.geiserx.tgarchive.media.ExoPlayerEngine
+import io.github.geiserx.tgarchive.media.MediaCleanup
+import io.github.geiserx.tgarchive.media.MediaFiles
+import io.github.geiserx.tgarchive.media.MediaIntents
+import io.github.geiserx.tgarchive.media.SharedPlayback
+import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.SessionStore
-import io.github.geiserx.tgarchive.ui.PlaceholderScreens
-import io.github.geiserx.tgarchive.ui.navigation.ShellScreens
+import io.github.geiserx.tgarchive.ui.navigation.AppScreens
+import io.github.geiserx.tgarchive.ui.navigation.SessionImages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Manual dependency injection: the one place that builds the app's shared
@@ -23,20 +29,37 @@ class AppContainer(
     /** Work that outlives a screen: session restore, sign-out, cleanup. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** The one inline player (voice notes, audio, round videos), bound to the active session. */
+    val playback: SharedPlayback by lazy { ExoPlayerEngine.playback(context) }
+
+    /** Archive files staged for Open, Share and Save As. */
+    val mediaFiles: MediaFiles by lazy { MediaIntents.files(context) }
+
+    /** The image loader of the active session. */
+    val images: SessionImages by lazy { SessionImages(context) }
+
     /** The one session store. It owns the root phase and every session's client. */
     val sessionStore: SessionStore by lazy {
         storeOverride ?: SessionStore(
             context = context,
             scope = appScope,
-            // Lane F supplies the bundled demo repository; until it lands the
-            // demo reports that its files cannot be read.
-            demoFactory = { throw ArchiveException(ApiError.Storage) },
-            // Lane D supplies media cleanup (players, staged files, decoded
-            // images) for an ending generation; nothing is cached before it lands.
-            cleanup = { _, _ -> },
+            demoFactory = DemoArchiveRepository.factory(context),
+            // Sign-out and Clear Cache: stop playback, delete staged files, drop decoded images.
+            cleanup = MediaCleanup(playback, mediaFiles, clearImages = images::clear)::invoke,
         )
     }
 
-    /** The signed-in screens. Lane G swaps each placeholder for its lane's screen. */
-    val screens: ShellScreens = PlaceholderScreens
+    /** The signed-in screens. */
+    val screens: AppScreens by lazy { AppScreens(sessionStore, playback, mediaFiles) }
+
+    /**
+     * Keeps the player on the active session: a new session or a sign-out
+     * stops whatever the last one played. Runs on the main thread, where the
+     * player lives, for the life of the process.
+     */
+    fun start() {
+        appScope.launch(Dispatchers.Main.immediate) {
+            sessionStore.phase.collect { phase -> playback.bind((phase as? Phase.Ready)?.session) }
+        }
+    }
 }
