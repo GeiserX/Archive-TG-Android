@@ -152,14 +152,16 @@ class SearchSnippetTest {
         assertEquals(2, Graphemes.count("\t\u0301"))
         // Format characters such as the left-to-right mark are controls too.
         assertEquals(2, Graphemes.count("\u0600\u200E"))
+        // Past the cap, only the mark goes: the old rules dropped the sign with it.
         val query = "a".repeat(499) + "\u0600\u200E"
-        assertEquals("a".repeat(499) + "\u0600\u200E", SearchViewModel.normalized(query))
+        assertEquals("a".repeat(499) + "\u0600", SearchViewModel.normalized(query))
     }
 
     @Test fun aNonJoinerEndsAConjunct() {
         assertEquals(2, Graphemes.count("\u0915\u094D\u200C\u0937")) // half form, then a new letter
+        // Past the cap, only the last letter goes: the old rules dropped the whole conjunct.
         val query = "a".repeat(497) + "\u0915\u094D\u200C\u0937"
-        assertEquals(query, SearchViewModel.normalized(query))
+        assertEquals("a".repeat(497) + "\u0915\u094D\u200C", SearchViewModel.normalized(query))
     }
 
     @Test fun displayTitleFallsBackLikeTheChatList() {
