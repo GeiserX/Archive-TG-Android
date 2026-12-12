@@ -166,10 +166,11 @@ class MediaViewerTest {
         compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
     }
 
-    @Test fun aVideoThatCannotPlayShowsTheBarsAgainAndTakesATap() {
-        val items = listOf(photo(1, downloaded = false), video(2, noDownload = true), video(3, type = "video_note", noDownload = true))
+    // Two pages with different texts: the pager also composes the page next
+    // to the settled one, so one text names exactly one status.
+    private fun cannotPlayShowsTheBarsAndTakesATap(video: MediaTarget) {
         val session = session()
-        compose.setContent { Viewer(session, items) }
+        compose.setContent { Viewer(session, listOf(photo(1, downloaded = false), video)) }
         val photoStatus = hasTestTag(MediaViewerTags.STATUS) and hasText(string(R.string.media_missing))
         val videoStatus = hasTestTag(MediaViewerTags.STATUS) and hasText(string(R.string.media_downloads_off))
         // Hide the bars on the photo, then swipe to a video that cannot play.
@@ -181,15 +182,15 @@ class MediaViewerTest {
         // Its status hides and shows the bars like a photo's.
         compose.onNode(videoStatus, useUnmergedTree = true).performClick()
         compose.onNodeWithTag(MediaViewerTags.DONE).assertDoesNotExist()
-        // The round video that cannot play brings the bars back too.
-        compose.onNodeWithTag(MediaViewerTags.PAGER).performTouchInput { swipeLeft() }
-        compose.waitForIdle()
-        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
-        compose.onNode(videoStatus, useUnmergedTree = true).performClick()
-        compose.onNodeWithTag(MediaViewerTags.DONE).assertDoesNotExist()
         compose.onNode(videoStatus, useUnmergedTree = true).performClick()
         compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
     }
+
+    @Test fun aVideoThatCannotPlayShowsTheBarsAgainAndTakesATap() =
+        cannotPlayShowsTheBarsAndTakesATap(video(2, noDownload = true))
+
+    @Test fun aRoundVideoThatCannotPlayShowsTheBarsAgainAndTakesATap() =
+        cannotPlayShowsTheBarsAndTakesATap(video(2, type = "video_note", noDownload = true))
 
     private fun roundVideoAction(): String? = runCatching {
         compose.onNodeWithTag(MediaViewerTags.VIDEO).fetchSemanticsNode().config[SemanticsActions.OnClick].label
