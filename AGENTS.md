@@ -25,6 +25,8 @@ uses are in [docs/API.md](docs/API.md). Read them before changing anything.
 - Conventional commits. Actions are pinned to a commit SHA. Dependency versions live in
   `gradle/libs.versions.toml`.
 - A gate you add must be able to fail: show it red once, with a broken input or a negative control.
+- Outside contributors report bugs and ideas as GitHub issues. The Beads tracker below is for maintainers,
+  and its data lives in a private remote.
 
 ## Naming and disclosure
 
