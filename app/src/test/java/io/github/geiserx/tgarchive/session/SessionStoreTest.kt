@@ -238,6 +238,8 @@ class SessionStoreTest {
         assertFalse(leaving.isCompleted)
         advanceTimeBy(1)
         runCurrent()
+        // The 5 s budget itself ends the logout, before any unbounded wait.
+        assertEquals(EndReason.LOCAL_ONLY, store.form().reason)
         leaving.join()
         assertEquals(EndReason.LOCAL_ONLY, store.form().reason)
         assertEquals(4, server.requestCount)
@@ -295,12 +297,56 @@ class SessionStoreTest {
     private fun record(expiry: Long = Long.MAX_VALUE, address: String = base) =
         StoredSession(address, "reader", "VIEWER", true, "fixture", expiry, false, "/")
 
+    @Test fun restoreKeepsTheLoginWhenTheServerNeedsSetup() = runBlocking {
+        vault.saved = record()
+        val store = store(this)
+        reply("""{"auth_required":true,"authenticated":false,"setup_required":true}""")
+        store.restore()
+        withTimeout(3000) { store.connectionProblem.first { it != null } }
+        assertEquals(ApiError.SetupRequired, store.connectionProblem.value)
+        assertNotNull(vault.saved)
+        assertTrue(store.phase.value is Phase.Ready)
+    }
+
+    @Test fun repeatedChangeServerKeepsTheFormForCancel() = runBlocking {
+        val store = store(this)
+        store.restore()
+        reply(signedOut)
+        store.connect(base)
+        store.changeServer()
+        store.changeServer()
+        assertTrue(store.canCancel)
+        store.cancelChange()
+        assertTrue(store.phase.value is Phase.SignIn)
+    }
+
+    @Test fun aSignOutWhoseLocalClearFailedCanBeRetried() = runBlocking {
+        val store = store(this)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        vault.failClear = true
+        reply("""{"success":true}""")
+        fails(ApiError.Storage) { store.signOut() }
+        assertNotNull(vault.saved)
+        assertTrue(store.phase.value is Phase.SignIn)
+        vault.failClear = false
+        store.signOut()
+        assertNull(vault.saved)
+    }
+
     private class MemoryVault : SessionVault {
         var saved: StoredSession? = null
         var last = Hints()
+        var failClear = false
         override suspend fun load() = saved
         override suspend fun save(session: StoredSession) { saved = session }
-        override suspend fun clear() { saved = null }
+        override suspend fun clear() {
+            if (failClear) throw ArchiveException(ApiError.Storage)
+            saved = null
+        }
         override suspend fun hints() = last
         override suspend fun remember(hints: Hints) { last = hints }
     }

@@ -7,6 +7,7 @@ import io.github.geiserx.tgarchive.api.model.LoginResponse
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +45,13 @@ class SessionStore internal constructor(
 
     private val changes = Mutex()
     private val signingIn = AtomicBoolean()
+    // Only the newest verification of a generation may commit its permissions.
+    private val verification = AtomicLong()
+    // A sign-out whose local record could not be deleted; the next sign-out retries it.
+    private var pendingClear = false
+    // The 429 cooldown belongs to the server that sent it.
+    private var cooldown: Job? = null
+    private var cooldownBase: String? = null
     private var nextGeneration = 0L
     private var selected: ServerAddress? = null
     private var previous: Phase.SignIn? = null
@@ -67,10 +75,17 @@ class SessionStore internal constructor(
 
     override suspend fun restore() = changes.withLock {
         if (current.value != Phase.Restoring) return@withLock
-        hints = vault.hints()
+        hints = try { vault.hints() } catch (_: ArchiveException) { Hints() }
         // A process death can leave an unfinished generation's temporary files.
         withContext(Dispatchers.IO) { cacheDir?.deleteRecursively() }
-        val record = vault.load()
+        val record = try {
+            vault.load()
+        } catch (error: ArchiveException) {
+            // Storage is unavailable, not the record invalid: keep it for the next launch.
+            warning.value = error.error
+            current.value = Phase.Connect
+            return@withLock
+        }
         if (record == null) {
             current.value = Phase.Connect
             return@withLock
@@ -115,14 +130,16 @@ class SessionStore internal constructor(
     }
 
     private suspend fun verifyRestored(session: Session, record: StoredSession, api: HttpArchiveApi) {
+        val ticket = verification.incrementAndGet()
         try {
             val check = api.authCheck()
             changes.withLock {
-                if (ready()?.generation != session.generation) return@withLock
+                if (ready()?.generation != session.generation || ticket != verification.get()) return@withLock
+                // An unconfigured or proxy-guarded server says nothing about this login: keep it.
+                check.available()
                 if (check.authRequired && (!check.authenticated || api.jar.cookie == null)) {
                     leave(logout = false)
                 } else {
-                    check.available()
                     if (!check.authRequired) api.jar.disable()
                     val refreshed = session.copy(
                         role = check.roleOr(session.role),
@@ -135,7 +152,7 @@ class SessionStore internal constructor(
             }
         } catch (error: ArchiveException) {
             changes.withLock {
-                if (ready()?.generation == session.generation) {
+                if (ready()?.generation == session.generation && ticket == verification.get()) {
                     if (error.error == ApiError.SessionEnded) leave(logout = false)
                     else warning.value = error.error
                 }
@@ -144,7 +161,8 @@ class SessionStore internal constructor(
     }
 
     suspend fun changeServer() = changes.withLock {
-        previous = current.value as? Phase.SignIn ?: return@withLock
+        val form = current.value as? Phase.SignIn ?: return@withLock
+        previous = form
         current.value = Phase.Connect
     }
 
@@ -162,9 +180,10 @@ class SessionStore internal constructor(
         val updated = Hints(server.base, hints.username.takeIf { hints.base == server.base })
         vault.remember(updated)
         hints = updated
-        selected = server
-        previous = null
+        limited.value = cooldown?.isActive == true && cooldownBase == server.base
         if (check.authRequired) {
+            selected = server
+            previous = null
             current.value = Phase.SignIn(server, ShareLink.fragment(input))
         } else {
             val generation = ++nextGeneration
@@ -172,8 +191,13 @@ class SessionStore internal constructor(
             api.jar.disable()
             val session = Session(generation, api, server.host, null, Role.ANONYMOUS, check.noDownload ?: false, false)
             try {
-                save(session, api)
-                publish(session)
+                // Record and Ready commit together; until then Cancel still returns to the old form.
+                withContext(NonCancellable) {
+                    save(session, api, server)
+                    selected = server
+                    previous = null
+                    publish(session)
+                }
             } finally {
                 if (ready()?.generation != generation) dispose(api)
             }
@@ -196,8 +220,8 @@ class SessionStore internal constructor(
         if (!signingIn.compareAndSet(false, true)) return
         try {
             changes.withLock {
-                if (limited.value) throw ArchiveException(ApiError.RateLimited)
                 val server = (current.value as? Phase.SignIn)?.server ?: return@withLock
+                if (limited.value && cooldownBase == server.base) throw ArchiveException(ApiError.RateLimited)
                 val generation = ++nextGeneration
                 val api = client(server, generation)
                 val rejected = if (username == null) ApiError.InvalidLink else ApiError.WrongCredentials
@@ -232,8 +256,10 @@ class SessionStore internal constructor(
                     }
                 } catch (error: ArchiveException) {
                     if (error.error == ApiError.RateLimited) {
+                        cooldownBase = server.base
                         limited.value = true
-                        scope.launch {
+                        cooldown?.cancel()
+                        cooldown = scope.launch {
                             delay(60_000)
                             limited.value = false
                         }
@@ -266,17 +292,19 @@ class SessionStore internal constructor(
     private fun AuthCheck.roleOr(fallback: Role) =
         if (!authRequired) Role.ANONYMOUS else role?.let { parseRole(it) } ?: fallback
 
-    private suspend fun save(session: Session, api: HttpArchiveApi) {
+    private suspend fun save(session: Session, api: HttpArchiveApi, server: ServerAddress = checkNotNull(selected)) {
         val cookie = api.jar.cookie
         if (session.role != Role.ANONYMOUS && cookie == null) throw ArchiveException(ApiError.SessionEnded)
-        vault.save(StoredSession(checkNotNull(selected).base, session.username, session.role.name,
+        vault.save(StoredSession(server.base, session.username, session.role.name,
             session.noDownload, cookie?.value, cookie?.expiresAt, cookie?.secure == true, cookie?.path ?: "/"))
+        pendingClear = false
     }
 
     private fun publish(session: Session) {
         (session.repository as? HttpArchiveApi)?.let { api ->
             api.noDownload = session.noDownload
             api.active = true
+            var rotationFailed = false
             api.jar.onChange = {
                 scope.launch {
                     changes.withLock {
@@ -287,7 +315,11 @@ class SessionStore internal constructor(
                         } else {
                             try {
                                 save(latest, api)
+                                // Persistence recovered: drop only the warning a failed rotation set.
+                                if (rotationFailed && warning.value == ApiError.Storage) warning.value = null
+                                rotationFailed = false
                             } catch (error: ArchiveException) {
+                                rotationFailed = error.error == ApiError.Storage
                                 warning.value = error.error
                             }
                         }
@@ -302,13 +334,23 @@ class SessionStore internal constructor(
     private fun ready() = (current.value as? Phase.Ready)?.session
 
     override suspend fun startDemo() = changes.withLock {
+        // Build the demo first: if it fails, the current form and server stay as they were.
+        val demo = demoFactory()
         if (ready() != null) leave(logout = true)
         previous = null
         selected = null
-        publish(Session(++nextGeneration, demoFactory(), null, null, Role.ANONYMOUS, false, true))
+        publish(Session(++nextGeneration, demo, null, null, Role.ANONYMOUS, false, true))
     }
 
-    override suspend fun signOut() = changes.withLock { leave(logout = true) }
+    override suspend fun signOut() = changes.withLock {
+        if (ready() == null && pendingClear) {
+            // An earlier sign-out left the record on disk; finish deleting it.
+            vault.clear()
+            pendingClear = false
+        } else {
+            leave(logout = true)
+        }
+    }
 
     override suspend fun sessionEnded(generation: Long) = changes.withLock {
         if (ready()?.generation == generation) leave(logout = false)
@@ -324,7 +366,9 @@ class SessionStore internal constructor(
             else Phase.SignIn(server, reason = if (logout) null else EndReason.ENDED)
         withContext(NonCancellable) {
             try {
+                pendingClear = true
                 vault.clear()
+                pendingClear = false
             } finally {
                 val release = async { !logout || server == null || api == null || release(api) }
                 try {

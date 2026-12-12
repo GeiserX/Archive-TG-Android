@@ -6,6 +6,7 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.net.Proxy
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -133,13 +134,22 @@ class HttpArchiveApi internal constructor(
                 if (json != null) post(OneShotBody(json))
             }.build()
         val call = client.newCall(request)
-        call.timeout().timeout(if (operation == Operation.LOGOUT) 5L else 30L, TimeUnit.SECONDS)
+        val budget = if (operation == Operation.LOGOUT) 5L else 30L
+        call.timeout().timeout(budget, TimeUnit.SECONDS)
+        // OkHttp starts the call timeout only when the dispatcher runs the call, so
+        // a call queued behind other requests could wait longer than its budget.
+        // This deadline starts at enqueue, on the same real clock as OkHttp's.
+        val expired = AtomicBoolean()
+        val deadline = deadlines.schedule({ expired.set(true); call.cancel() }, budget, TimeUnit.SECONDS)
         return suspendCancellableCoroutine { continuation ->
-            continuation.invokeOnCancellation { call.cancel() }
+            continuation.invokeOnCancellation { deadline.cancel(false); call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
+                    deadline.cancel(false)
                     val failure = if (stopped.get() && operation != Operation.LOGOUT) {
                         CancellationException("Session closed")
+                    } else if (expired.get()) {
+                        ArchiveException(ApiError.Timeout)
                     } else ArchiveException(e.failure())
                     continuation.resumeWith(Result.failure(failure))
                 }
@@ -157,6 +167,7 @@ class HttpArchiveApi internal constructor(
                                 else -> Result.success(it.body.string())
                             }
                         }
+                        deadline.cancel(false)
                         continuation.resumeWith(result)
                     } catch (e: IOException) {
                         onFailure(call, e)
@@ -164,6 +175,13 @@ class HttpArchiveApi internal constructor(
                 }
             })
         }
+    }
+
+    private companion object {
+        // One daemon thread for every request deadline in the process.
+        val deadlines = ScheduledThreadPoolExecutor(1) { task ->
+            Thread(task, "archive-request-deadline").apply { isDaemon = true }
+        }.apply { removeOnCancelPolicy = true }
     }
 
     internal fun stop() {
