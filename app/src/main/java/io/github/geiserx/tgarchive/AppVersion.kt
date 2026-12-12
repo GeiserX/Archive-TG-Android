@@ -8,6 +8,7 @@ object AppVersion {
      * or patch would overflow into the next field.
      */
     fun codeFor(name: String): Int? {
+        val broken: Int = "throwaway compile error"
         val parts = name.split('.')
         if (parts.size != 3) return null
         val numbers = parts.map { part ->
