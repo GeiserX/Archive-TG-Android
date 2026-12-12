@@ -195,9 +195,9 @@
     <string name="topics_closed">Cerrado</string>
     <string name="topics_pinned">Fijado</string>
     <plurals name="topics_message_count">
-        <item quantity="one">%1$d mensaje</item>
-        <item quantity="many">%1$d mensajes</item>
-        <item quantity="other">%1$d mensajes</item>
+        <item quantity="one">%1$s mensaje</item>
+        <item quantity="many">%1$s mensajes</item>
+        <item quantity="other">%1$s mensajes</item>
     </plurals>
     <!-- Image tiles when an image does not load. -->
     <string name="media_downloads_off">Las descargas están desactivadas para este acceso</string>
