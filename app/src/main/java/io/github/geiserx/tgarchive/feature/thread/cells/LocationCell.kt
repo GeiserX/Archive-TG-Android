@@ -33,8 +33,11 @@ internal class LocationDetails(location: MessageContent.Location) {
     val venue = location.raw?.venue.takeIf { location.kind == "venue" }
     private val live = location.raw?.geoLive.takeIf { location.kind == "geo_live" }
     val hasDetails = venue != null || live != null || geo != null
-    private val lat = venue?.lat ?: live?.lat ?: geo?.lat
-    private val lon = venue?.long ?: live?.long ?: geo?.long
+    // Take latitude and longitude from one source, never one from each.
+    private val pair = listOf(venue?.lat to venue?.long, live?.lat to live?.long, geo?.lat to geo?.long)
+        .firstOrNull { (a, b) -> a != null && b != null }
+    private val lat = pair?.first
+    private val lon = pair?.second
     val coordinates = if (lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0) {
         String.format(Locale.ROOT, "%.6f, %.6f", lat, lon)
     } else null

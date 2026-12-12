@@ -10,6 +10,7 @@
     <!-- Errors from the archive server, one per kind (APIError.message). -->
     <string name="api_error_unauthorized">Your session on this server ended. It may have expired, been signed out elsewhere, or the link may have been revoked. Sign in again.</string>
     <string name="api_error_forbidden">Downloads are off for this login.</string>
+    <string name="api_error_access_denied">This login does not have access to that.</string>
     <string name="api_error_not_found">This chat is no longer available to this login.</string>
     <string name="api_error_rate_limited">Too many sign-in attempts from your network. Wait about 5 minutes.</string>
     <string name="api_error_bad_request">Your server did not accept this request.</string>

@@ -23,10 +23,12 @@ class CellRulesTest {
     @Test fun newestFinishedTranscriptOnlyForAllowedSessions() {
         val older = Transcript(status = "done", text = "a", completedAt = Instant.EPOCH)
         val latest = older.copy(text = " b ", completedAt = Instant.ofEpochSecond(5))
+        // Newest first: skip the failed and blank ones, then take array order, not timestamps.
         val audio = file.copy(transcripts = listOf(
-            older, latest, latest.copy(text = " ", completedAt = Instant.ofEpochSecond(8)),
             latest.copy(status = "error", text = "x", completedAt = Instant.ofEpochSecond(9)),
-        ))
+            latest.copy(text = " ", completedAt = Instant.ofEpochSecond(8)),
+            latest.copy(completedAt = null, requestedAt = null), older,
+        ), transcript = older)
         assertEquals("b", audio.transcriptText(false))
         assertNull(audio.transcriptText(true))
         assertNull(audio.copy(noDownload = true).transcriptText(false))
@@ -60,6 +62,8 @@ class CellRulesTest {
         assertEquals("4.000000, -5.000000", LocationDetails(location).coordinates)
         assertEquals("geo:4.000000,-5.000000?q=4.000000,-5.000000", LocationDetails(location).uri)
         assertFalse(LocationDetails(location.copy(raw = null)).hasDetails)
+        val half = location.copy(raw = RawData(venue = Venue("A", lat = 10.0), geo = GeoPoint(20.0, 30.0)))
+        assertEquals("20.000000, 30.000000", LocationDetails(half).coordinates)
         val invalid = LocationDetails(location.copy(raw = RawData(geo = GeoPoint(91.0, 5.0))))
         assertTrue(invalid.hasDetails)
         assertNull(invalid.uri)
