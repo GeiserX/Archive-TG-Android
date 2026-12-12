@@ -122,4 +122,19 @@ class ArchiveDecoderTest {
         assertThrows(ArchiveException::class.java) { ArchiveDecoder.messages("{}") }
         assertNull(ArchiveDecoder.decode<Chat>("""{"ref":2,"preview":{}}""").preview)
     }
+
+    @Test fun badPollAndLocationEntriesKeepTheirSiblings() {
+        val raw = ArchiveDecoder.decode<Message>("""{"id":1,"date":0,"raw_data":{
+            "poll":{"question":"Q","answers":[false,{"text":"A"}],"results":[]},
+            "geo_live":{"lat":1,"long":2,"earlier":[false,{"lat":3,"long":4}]}}}""").rawData
+        assertEquals("Q", raw?.poll?.question)
+        assertEquals("A", raw?.poll?.answers?.single()?.text)
+        assertNull(raw?.poll?.results)
+        assertEquals(2.0, raw?.geoLive?.long)
+        assertEquals(3.0, raw?.geoLive?.earlier?.single()?.lat)
+        val results = ArchiveDecoder.decode<Message>("""{"id":1,"date":0,"raw_data":{"poll":{"question":"Q",
+            "results":{"total_voters":2,"results":[7,{"option":"0","voters":2}]}}}}""").rawData?.poll?.results
+        assertEquals(2L, results?.totalVoters)
+        assertEquals(2L, results?.results?.single()?.voters)
+    }
 }
