@@ -12,7 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal sealed interface Load {
-    data class Open(val anchor: Long?) : Load
+    data class Open(val anchor: Long?, val manual: Boolean = false) : Load
     data object Older : Load
     data object Newer : Load
 }
@@ -42,8 +42,10 @@ internal class ThreadViewModel(
     private var request: Job? = null
     private val gate = Mutex()
 
-    fun open() {
-        if (current.value.placement == null && current.value.failed == null) start(Load.Open(route.anchor))
+    fun open(restoredTop: Long? = null) {
+        if (current.value.placement == null && current.value.failed == null) {
+            start(Load.Open(restoredTop ?: route.anchor, manual = restoredTop != null))
+        }
     }
 
     fun older() {
@@ -84,7 +86,7 @@ internal class ThreadViewModel(
             try {
                 gate.withLock {
                     when (load) {
-                        is Load.Open -> openWindow(load.anchor)
+                        is Load.Open -> openWindow(load)
                         Load.Older -> {
                             val page = page(checkNotNull(before.window.older))
                             val window = withContext(worker) { before.window.prepend(page) }
@@ -110,7 +112,8 @@ internal class ThreadViewModel(
         request?.start()
     }
 
-    private suspend fun openWindow(id: Long?) = coroutineScope {
+    private suspend fun openWindow(load: Load.Open) = coroutineScope {
+        val id = load.anchor
         val info = async { current.value.chat ?: metadata() }
         val cursor = if (id == null || id == Long.MAX_VALUE) Cursor.Newest else Cursor.BeforeId(id + 1)
         val first = page(cursor)
@@ -119,6 +122,8 @@ internal class ThreadViewModel(
             window = MessageWindow.first(page(Cursor.Newest), anchored = false)
         }
         val hit = id?.takeIf { window.indexOf(it) >= 0 }
+        // A restored row needs the same context as a jump, without a search highlight.
+        val highlight = hit.takeUnless { load.manual }
         val chat = info.await()
         ensureActive()
         if (hit != null && window.hasNewer && window.messages.last().id == hit) {
@@ -128,13 +133,13 @@ internal class ThreadViewModel(
                 window = window.append(page(checkNotNull(window.newer)))
             } catch (failure: ArchiveException) {
                 ensureActive()
-                current.value = current.value.placed(window, hit).copy(chat = chat)
+                current.value = current.value.placed(window, highlight).copy(chat = chat)
                 fail(Load.Newer, failure.error)
                 return@coroutineScope
             }
         }
         ensureActive()
-        current.value = current.value.placed(window, hit).copy(chat = chat)
+        current.value = current.value.placed(window, highlight).copy(chat = chat)
     }
 
     private fun ThreadState.placed(window: MessageWindow, hit: Long?) = copy(

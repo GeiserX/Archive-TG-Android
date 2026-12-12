@@ -74,11 +74,17 @@ internal fun ConnectForm(
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) model.submit(actions) else model.denied()
     }
+    if (Build.VERSION.SDK_INT >= 37 && model.permissionPending) {
+        LaunchedEffect(model) {
+            model.permissionPending = false
+            permission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
+    }
     val submit: () -> Unit = {
         keyboard?.hide()
         if (Build.VERSION.SDK_INT >= 37 &&
             context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
-        ) model.submit(actions) { permission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
+        ) model.submit(actions) { model.permissionPending = true }
         else model.submit(actions)
     }
 
