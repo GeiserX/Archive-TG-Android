@@ -57,7 +57,8 @@ internal object Graphemes {
             conjunct = when {
                 isConsonant(cp) -> 1
                 conjunct > 0 && isLinker(cp) -> 2
-                conjunct > 0 && (isExtend(cp) || cp == ZWJ) -> conjunct
+                // ZWNJ is Extend for clusters but not for conjuncts: it ends one (InCB=None).
+                conjunct > 0 && cp != ZWNJ && (isExtend(cp) || cp == ZWJ) -> conjunct
                 else -> 0
             }
         }
@@ -78,7 +79,7 @@ internal object Graphemes {
         when (Character.getType(cp).toByte()) {
             Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK -> return true
         }
-        return cp == 0x200C || // zero-width non-joiner
+        return cp == ZWNJ ||
             cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF || // variation selectors
             cp in 0x1F3FB..0x1F3FF || // skin tone modifiers
             cp in 0xE0020..0xE007F // tag characters (subdivision flags)
@@ -86,9 +87,18 @@ internal object Graphemes {
 
     private fun isRegionalIndicator(cp: Int) = cp in 0x1F1E6..0x1F1FF
 
-    /** CR, LF and the other control characters: a cluster always ends at them (GB4, GB5). */
-    private fun isControl(cp: Int) = Character.getType(cp) == Character.CONTROL.toInt() ||
-        cp == 0x2028 || cp == 0x2029
+    /**
+     * Grapheme_Cluster_Break=Control: a cluster always ends at it (GB4, GB5).
+     * Control, line and paragraph separators, and format characters such as
+     * U+200E, except the joiners, Prepend signs and the Extend tags.
+     */
+    private fun isControl(cp: Int): Boolean {
+        when (Character.getType(cp).toByte()) {
+            Character.CONTROL, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> return true
+            Character.FORMAT -> return cp != ZWJ && cp != ZWNJ && !isPrepend(cp) && !isExtend(cp)
+        }
+        return false
+    }
 
     /** Grapheme_Cluster_Break=Prepend: signs that join the character after them (GB9b). */
     private fun isPrepend(cp: Int) = PREPEND.any { cp in it }
@@ -163,4 +173,5 @@ internal object Graphemes {
     private const val CR = 0x0D
     private const val LF = 0x0A
     private const val ZWJ = 0x200D
+    private const val ZWNJ = 0x200C
 }
