@@ -1,0 +1,92 @@
+package io.github.geiserx.tgarchive.feature.thread
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.api.MediaSource
+import io.github.geiserx.tgarchive.api.model.*
+import io.github.geiserx.tgarchive.feature.thread.cells.CellContext
+import io.github.geiserx.tgarchive.feature.thread.cells.MediaCell
+import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
+import java.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+internal class FakePlayback : Playback {
+    override val state = MutableStateFlow(PlaybackState(null, PlaybackStatus.IDLE, 0, null))
+    override fun toggle(target: MediaTarget) {
+        state.value = PlaybackState(target, PlaybackStatus.PLAYING, 1200, 4000)
+    }
+    override fun stop() { state.value = PlaybackState(null, PlaybackStatus.IDLE, 0, null) }
+}
+
+class MediaCellTest {
+    @get:Rule val compose = createComposeRule()
+    private val playback = FakePlayback()
+    private var opened: MediaTarget? = null
+    private val context = CellContext("ref", false, { MediaSource.Missing }, playback, { opened = it })
+    private val file = MessageMedia("key", downloaded = true, fileName = "12_demo.pdf")
+    private fun label(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
+
+    @Test fun imagesAndFilesOpenEvenWithoutPreview() {
+        val kind = mutableStateOf("photo")
+        compose.setContent {
+            TGArchiveTheme {
+                MediaCell(Message(3, Instant.EPOCH, media = file.copy(type = kind.value)).content(), 3, context)
+            }
+        }
+        for (type in listOf("photo", "video", "animation", "document")) {
+            compose.runOnIdle { kind.value = type }
+            compose.onNode(hasClickAction()).assertIsDisplayed().performClick()
+            compose.runOnIdle { assertEquals(MediaTarget("ref", 3, file.copy(type = type)), opened) }
+        }
+    }
+
+    @Test fun structuredContentAndFallbacks() {
+        val content = mutableStateOf<MessageContent>(MessageContent.ContactCard(Contact("A", "B", "123")))
+        compose.setContent { TGArchiveTheme { MediaCell(content.value, 1, context) } }
+        compose.onNodeWithText("+123").assertIsDisplayed()
+        compose.runOnIdle { content.value = MessageContent.PollCard(Poll("Question", listOf(PollAnswer("A")))) }
+        compose.onNodeWithText("Question").assertIsDisplayed()
+        compose.runOnIdle { content.value = MessageContent.Location("geo", RawData(geo = GeoPoint(4.0, 6.0)), null) }
+        compose.onNodeWithText("4.000000, 6.000000").assertHasClickAction()
+        compose.runOnIdle { content.value = MessageContent.Sticker(file.copy(fileName = "a.tgs"), "⭐") }
+        compose.onNodeWithContentDescription("⭐", substring = true).assertIsDisplayed()
+        compose.runOnIdle { content.value = MessageContent.Unsupported("future") }
+        compose.onNodeWithText(label(R.string.preview_kind_unsupported)).assertIsDisplayed()
+    }
+
+    @Test fun playbackAndTranscript() {
+        val type = mutableStateOf("voice")
+        compose.setContent {
+            val media = file.copy(type = type.value, transcript = Transcript(status = "done", text = "ab ".repeat(60)))
+            TGArchiveTheme { MediaCell(Message(3, Instant.EPOCH, media = media).content(), 3, context) }
+        }
+        compose.onNodeWithText(label(R.string.chat_transcript_more)).performClick()
+        compose.onNodeWithText(label(R.string.chat_transcript_less)).performClick()
+        for (kind in listOf("voice", "audio", "video_note")) {
+            compose.runOnIdle { type.value = kind }
+            compose.onNode(hasContentDescription(label(when (kind) {
+                "voice" -> R.string.preview_kind_voice
+                "audio" -> R.string.preview_kind_audio
+                else -> R.string.preview_kind_video_note
+            }), substring = true)).performClick()
+            compose.runOnIdle { assertEquals(kind, playback.state.value.target?.media?.type) }
+        }
+    }
+
+    @Test fun blockedAudioNeverResolvesOrShowsTranscript() {
+        val restricted = CellContext("ref", true, { error("unexpected request") }, playback, { error("unexpected open") })
+        compose.setContent {
+            TGArchiveTheme {
+                MediaCell(MessageContent.Voice(file.copy(transcript = Transcript(status = "done", text = "hidden"))), 4, restricted)
+            }
+        }
+        compose.onNodeWithText(label(R.string.media_downloads_off)).assertIsDisplayed()
+        compose.onNodeWithText("hidden").assertDoesNotExist()
+    }
+}
