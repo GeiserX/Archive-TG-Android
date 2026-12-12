@@ -60,7 +60,6 @@ class MediaFiles(
         if (source == MediaSource.Missing) throw MediaFileException(FileFailure.MISSING)
         val name = MediaFileNames.stagedName(target.media)
         val mime = MediaFileNames.mimeType(target.media, byExtension)
-        val display = MediaFileNames.displayName(target.media.fileName) ?: name
         val job = currentCoroutineContext().job
         synchronized(running) { running += job }
         try {
@@ -78,7 +77,8 @@ class MediaFiles(
                     check(session, target, current)
                     if (destination.exists() && !destination.delete()) throw MediaFileException(FileFailure.FAILED)
                     if (!partial.renameTo(destination)) throw MediaFileException(FileFailure.FAILED)
-                    StagedFile(destination, mime, display)
+                    // The shown name is the cleaned one: a share target sees no path.
+                    StagedFile(destination, mime, name)
                 } finally {
                     partial.delete()
                 }
