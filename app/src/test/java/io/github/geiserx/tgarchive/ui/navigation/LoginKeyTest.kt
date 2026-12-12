@@ -32,6 +32,17 @@ class LoginKeyTest {
     }
 
     @Test
+    fun verificationFillsInTheUsernameWithoutResettingSavedScreens() {
+        val restored = session(2).copy(username = null)
+        val first = LoginKey.next(null, restored, "p1", newKey)
+        val verified = LoginKey.next(first, session(2), "p1", newKey)
+        assertEquals(first.key, verified.key)
+        assertNotEquals(first.who, verified.who)
+        assertEquals(first.key, LoginKey.next(verified, session(2), "p1", newKey).key)
+        assertEquals(first.key, LoginKey.next(verified, session(1), "p2", newKey).key)
+    }
+
+    @Test
     fun aSecondLoginOfTheSameUserInTheSameProcessGetsANewKey() {
         val first = LoginKey.next(null, session(1), "p1", newKey)
         assertNotEquals(first.key, LoginKey.next(first, session(2), "p1", newKey).key)
