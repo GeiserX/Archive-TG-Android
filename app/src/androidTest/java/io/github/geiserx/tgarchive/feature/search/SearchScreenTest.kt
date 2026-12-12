@@ -42,6 +42,7 @@ import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.time.Instant
 import java.util.Collections
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -124,6 +125,9 @@ class SearchScreenTest {
         show()
         search("zzz")
         waitFor(SearchTags.NO_RESULTS)
+        compose.onNode(
+            androidx.compose.ui.test.hasText("zzz", substring = true) and hasAncestorTag(SearchTags.NO_RESULTS),
+        ).assertExists()
         compose.onNodeWithTag(SearchTags.START).assertDoesNotExist()
     }
 
@@ -238,6 +242,32 @@ class SearchScreenTest {
         compose.onNodeWithTag(SearchTags.row("a", 30)).assertExists()
         assertEquals(before, checkNotNull(listState).firstVisibleItemIndex)
         assertEquals("rotation asks the server nothing", 1, repository.queries.size)
+    }
+
+    @Test fun aNewSearchStartsAtItsFirstHit() {
+        repository.respond = { request ->
+            val ref = request.first
+            page((1L..40L).map { hit(ref, it) }, hasMore = false)
+        }
+        val model = SearchViewModel(repository, debounceMs = 0)
+        var listState: LazyListState? = null
+        compose.setContent {
+            Themed {
+                val state = rememberLazyListState()
+                listState = state
+                SearchScreen(model, null, {}, listState = state)
+            }
+        }
+        search("a")
+        waitFor(SearchTags.row("a", 1))
+        compose.onNodeWithTag(SearchTags.LIST).performScrollToNode(hasTestTag(SearchTags.row("a", 35)))
+        assertTrue(checkNotNull(listState).firstVisibleItemIndex > 0)
+
+        compose.onNodeWithTag(SearchTags.FIELD).performTextReplacement("b")
+        waitFor(SearchTags.row("b", 1))
+        compose.waitForIdle()
+        assertEquals(0, checkNotNull(listState).firstVisibleItemIndex)
+        compose.onNodeWithTag(SearchTags.row("b", 1)).assertIsDisplayed()
     }
 
     @Test fun theLastRowStaysAboveAShortWindow() {
