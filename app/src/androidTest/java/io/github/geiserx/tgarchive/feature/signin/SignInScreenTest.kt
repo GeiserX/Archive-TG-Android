@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.api.ApiError
@@ -39,11 +40,15 @@ class SignInScreenTest {
             val clip = ClipData.newPlainText("test", "  ").apply { addItem(ClipData.Item("  p a  \n")) }
             checkNotNull(context.getSystemService(ClipboardManager::class.java)).setPrimaryClip(clip)
         }
+        fun assertPastedPassword() = compose.runOnIdle {
+            assertEquals("p a", model.password.text.toString())
+            assertEquals(TextRange(3), model.password.selection)
+        }
         node("pastePassword").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(atEnd("p a"), model.password) }
+        assertPastedPassword()
         node("reveal").performScrollTo().performClick()
         node("password").assertIsFocused().assertTextContains("p a")
-        compose.runOnIdle { assertEquals(atEnd("p a"), model.password) }
+        assertPastedPassword()
         node("submit").assertIsEnabled()
     }
 
