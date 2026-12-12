@@ -59,6 +59,7 @@ object MediaViewerTags {
     const val PAGER = "media.viewer.pager"
     const val DONE = "media.viewer.done"
     const val SHARE = "media.viewer.share"
+    const val SAVE_AS = "media.viewer.saveAs"
     const val PHOTO = "media.viewer.photo"
     const val VIDEO = "media.viewer.video"
     const val STATUS = "media.viewer.status"
@@ -77,6 +78,7 @@ fun MediaViewerScreen(
     targets: ViewerTargets,
     playback: SharedPlayback?,
     onShare: ((MediaTarget) -> Unit)?,
+    onSaveAs: ((MediaTarget) -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     val items = targets.items(route.ref, route.messageId, route.key)
@@ -94,6 +96,7 @@ fun MediaViewerScreen(
         selected = items.selected,
         onSelect = targets::select,
         onShare = onShare,
+        onSaveAs = onSaveAs,
         onDismiss = {
             closed = true
             back()
@@ -106,7 +109,7 @@ fun MediaViewerScreen(
  * Photos, videos, GIFs and round videos on black, one per page. A photo zooms
  * and pans, a video plays with Media3's controls, a GIF loops muted, a round
  * video plays in a circle. Done and Back close it; a tap hides the bars for an
- * immersive view. Share shows only when this login may download the item.
+ * immersive view. Share and Save As show only when this login may download the item.
  */
 @Composable
 fun MediaViewer(
@@ -117,6 +120,7 @@ fun MediaViewer(
     onShare: ((MediaTarget) -> Unit)?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onSaveAs: ((MediaTarget) -> Unit)? = null,
 ) {
     val start = items.indexOfFirst { it.sameItem(selected) }.coerceAtLeast(0)
     val pager = rememberPagerState(initialPage = start) { items.size }
@@ -186,10 +190,13 @@ fun MediaViewer(
 
             AnimatedVisibility(visible = chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
                 val current = items.getOrNull(pager.currentPage)
+                val canDownload = current != null && MediaPolicy.canDownload(session, current.media)
                 TopBar(
-                    canShare = onShare != null && current != null && MediaPolicy.canDownload(session, current.media),
+                    canShare = onShare != null && canDownload,
+                    canSave = onSaveAs != null && canDownload,
                     onDone = dismiss,
                     onShare = { current?.let { onShare?.invoke(it) } },
+                    onSaveAs = { current?.let { onSaveAs?.invoke(it) } },
                 )
             }
         }
@@ -197,7 +204,13 @@ fun MediaViewer(
 }
 
 @Composable
-private fun TopBar(canShare: Boolean, onDone: () -> Unit, onShare: () -> Unit) {
+private fun TopBar(
+    canShare: Boolean,
+    canSave: Boolean,
+    onDone: () -> Unit,
+    onShare: () -> Unit,
+    onSaveAs: () -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -211,6 +224,15 @@ private fun TopBar(canShare: Boolean, onDone: () -> Unit, onShare: () -> Unit) {
             Text(stringResource(R.string.media_viewer_done), color = Color.White)
         }
         Spacer(Modifier.weight(1f))
+        if (canSave) {
+            IconButton(onClick = onSaveAs, modifier = Modifier.testTag(MediaViewerTags.SAVE_AS)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_media_save),
+                    contentDescription = stringResource(R.string.media_save_as),
+                    tint = Color.White,
+                )
+            }
+        }
         if (canShare) {
             IconButton(onClick = onShare, modifier = Modifier.testTag(MediaViewerTags.SHARE)) {
                 Icon(

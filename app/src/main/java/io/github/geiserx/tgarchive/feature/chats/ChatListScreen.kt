@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -91,6 +92,9 @@ object ChatListTags {
  * it on a wide window, for the selected-row tint. A forum opens its topics in
  * the list pane; any other chat opens its thread. [onBack] null shows no Back
  * button (the tab root).
+ *
+ * A new [refreshKey] loads the list again, for a chat another screen found
+ * gone. The value seen last is saved, so a rotation does not reload.
  */
 @Composable
 fun ChatList(
@@ -100,9 +104,17 @@ fun ChatList(
     onOpen: (Route) -> Unit,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    refreshKey: Long = 0L,
 ) {
     val viewModel = viewModel(key = "chats-${session.generation}-$archived") {
         ChatListViewModel(session.repository, archived)
+    }
+    var seen by rememberSaveable { mutableLongStateOf(refreshKey) }
+    LaunchedEffect(viewModel, refreshKey) {
+        if (refreshKey != seen) {
+            seen = refreshKey
+            viewModel.model.refresh()
+        }
     }
     ChatListContent(viewModel.model, selected, onOpen, onBack, modifier)
 }
