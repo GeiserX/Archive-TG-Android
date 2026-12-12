@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,16 +48,20 @@ fun ThreadScreen(
     onDocumentDismiss: (MediaTarget) -> Unit = {},
     videoSurface: (@Composable (MediaTarget) -> Unit)? = null,
 ) {
+    val model = viewModel<ThreadViewModel>(key = "${session.generation}:${RouteCodec.encode(route)}") {
+        ThreadViewModel(session.repository, route)
+    }
+    val state by key(model) { model.state.collectAsStateWithLifecycle() }
+    // Restore before the first fetch. The first placement uses serial 1, and only a
+    // subsequent jump resets the viewport. Generation can restart after process death.
+    val viewport = rememberSaveable(session.generation, route, state.placement?.serial ?: 1L,
+        saver = ThreadViewport.Saver) { ThreadViewport() }
     key(session.generation, route) {
-        val model = viewModel<ThreadViewModel>(key = "${session.generation}:${RouteCodec.encode(route)}") {
-            ThreadViewModel(session.repository, route)
-        }
-        val state by model.state.collectAsStateWithLifecycle()
         val cells = remember(session, route, playback, onMedia, openingDocument, onDocumentDismiss, videoSurface) {
             CellContext(route.ref, session.noDownload, session.repository::source, playback, onMedia,
                 openingDocument, onDocumentDismiss, videoSurface)
         }
-        LaunchedEffect(model) { model.open() }
+        LaunchedEffect(model) { model.open(viewport.manualTop) }
         LaunchedEffect(model, state.unavailable, state.error) {
             if (state.unavailable) onUnavailable()
             if (state.error == ApiError.SessionEnded) onSessionEnded(session.generation)
@@ -71,7 +76,7 @@ fun ThreadScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
                     state.unavailable -> Unavailable(onClose)
-                    state.window.messages.isNotEmpty() -> ThreadList(state, model, route.topicId, cells)
+                    state.window.messages.isNotEmpty() -> ThreadList(state, model, route.topicId, cells, viewport)
                     state.loading != null || state.placement == null && state.error == null ->
                         CircularProgressIndicator(Modifier.testTag("thread.loading"))
                     state.error == null -> Text(stringResource(R.string.chat_empty))
@@ -117,11 +122,17 @@ private fun Unavailable(onClose: () -> Unit) {
 }
 
 @Composable
-private fun ThreadList(state: ThreadState, model: ThreadViewModel, topic: Long?, cells: CellContext) {
+private fun ThreadList(
+    state: ThreadState,
+    model: ThreadViewModel,
+    topic: Long?,
+    cells: CellContext,
+    viewport: ThreadViewport,
+) {
     val placement = state.placement ?: return
     val window = state.window
     val list = rememberLazyListState()
-    val viewport = rememberThreadViewport(list, placement, window)
+    PlaceMessages(viewport, list, placement, window)
     // Keep both boundaries observable. A blocked side gets another chance as soon as the other load ends.
     LaunchedEffect(list, viewport, window, state.loading, state.failed) {
         if (state.loading != null || state.failed != null) return@LaunchedEffect
