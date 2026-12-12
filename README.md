@@ -20,6 +20,8 @@ Screenshots come with the first release.
 
 ## Features
 
+The app is in early development: this build is the scaffold, and the features below arrive in the first release.
+
 - The app talks only to the server address you enter. It has no analytics, ads or tracking.
 - Sign in with a viewer account or a share link, or with no login when the server runs in anonymous mode.
 - The chat list shows previews, folders, archived chats and forum topics, and you can search it by title.

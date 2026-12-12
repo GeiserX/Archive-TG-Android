@@ -1,0 +1,41 @@
+# Gradle and Android Studio
+.gradle/
+.kotlin/
+build/
+/captures
+.externalNativeBuild
+.cxx
+*.iml
+/.idea
+local.properties
+
+# Build outputs
+*.apk
+*.aab
+
+# Signing material never enters git
+*.jks
+*.keystore
+*.p12
+
+# macOS
+.DS_Store
+
+# Local agent and tool state (the bootstrap lane manages .beads/ scaffolding)
+.agents/
+.codex/
+.omc/
+.claude/*
+!.claude/settings.json
+
+# Beads: the scaffolding is committed, the tracker data never is (it syncs to a
+# private remote, not this public repository).
+.beads/issues.jsonl
+.beads/interactions.jsonl
+.beads/events.jsonl
+.beads/backup/
+.beads/dolt/
+.beads/embeddeddolt/
+.beads/*.db
+.beads/.beads-credential-key
+.beads/.local_version
