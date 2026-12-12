@@ -4,7 +4,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -12,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -195,9 +195,10 @@ class ChatListTest {
         })
         show(repo)
         waitForTag(ChatListTags.row("c0"))
-        // Scroll to the last row, not the footer: the fake answers at once, so
-        // the footer can be gone before the scroll finds it.
-        compose.onNodeWithTag(ChatListTags.LIST).performScrollToNode(hasTestTag(ChatListTags.row("c49")))
+        // Scroll to the footer by index (50 rows, then the footer at 50), not by
+        // its tag: the fake answers at once, so the footer can be gone before a
+        // tag search finds it.
+        compose.onNodeWithTag(ChatListTags.LIST).performScrollToIndex(50)
         compose.waitUntil(5_000) { repo.calls.any { it.offset == 50 } }
         compose.onNodeWithTag(ChatListTags.LIST).performScrollToNode(hasText("last"))
         compose.onNodeWithTag(ChatListTags.LOADING_MORE).assertDoesNotExist()
