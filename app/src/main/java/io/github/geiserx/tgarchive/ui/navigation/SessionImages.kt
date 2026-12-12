@@ -7,6 +7,7 @@ import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import coil3.map.Mapper
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.CachePolicy
 import coil3.request.Options
 import coil3.serviceLoaderEnabled
 import io.github.geiserx.tgarchive.api.MediaRequest
@@ -26,7 +27,8 @@ import io.github.geiserx.tgarchive.session.Session
  *   `file:///android_asset/<path>`.
  * - Coil's service loader is off, so no fetcher with Coil's default client
  *   joins in, and there is no Coil disk cache: the session's HTTP cache holds
- *   the files and is wiped with the session.
+ *   the files and is wiped with the session. The memory cache is off too, so
+ *   every image goes past the server's access check (the HTTP cache revalidates).
  *
  * One loader per session generation: a new session shuts the old loader down.
  */
@@ -55,6 +57,9 @@ class SessionImages(context: Context) {
         return ImageLoader.Builder(app)
             .serviceLoaderEnabled(false)
             .diskCache(null)
+            // No pre-network memory hits: a decoded image shows again only after
+            // the server lets the request through, so a revoked file stays hidden.
+            .memoryCachePolicy(CachePolicy.DISABLED)
             .components {
                 add(SessionMediaMapper(session))
                 if (client != null) add(OkHttpNetworkFetcherFactory(callFactory = { client }))

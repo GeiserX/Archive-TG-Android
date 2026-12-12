@@ -81,6 +81,15 @@ class AppScreens(
         return ViewerTargets().also { targets = session.generation to it }
     }
 
+    /**
+     * Drops the viewer items of any session but [generation] (null: none is
+     * active), so an ended session's media rows do not stay in memory. A
+     * rotation keeps the same session, so it keeps them.
+     */
+    fun keepViewerTargetsOf(generation: Long?) {
+        if (targets?.first != generation) targets = null
+    }
+
     @Composable
     override fun ChatList(
         session: Session,

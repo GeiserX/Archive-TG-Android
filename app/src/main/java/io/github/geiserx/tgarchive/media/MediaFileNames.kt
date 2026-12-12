@@ -115,7 +115,8 @@ object MediaFileNames {
      */
     fun mimeType(media: MessageMedia, byExtension: (String) -> String?): String {
         media.mimeType?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isValidMime() }?.let { return it }
-        val name = displayName(media.fileName) ?: return GENERIC_MIME
+        // The same cleaned name the staged file gets, so a stray space cannot hide the extension.
+        val name = displayName(media.fileName)?.let(::safeName) ?: return GENERIC_MIME
         val dot = name.lastIndexOf('.')
         if (dot < 0 || dot == name.length - 1) return GENERIC_MIME
         val extension = name.substring(dot + 1).lowercase(Locale.ROOT)

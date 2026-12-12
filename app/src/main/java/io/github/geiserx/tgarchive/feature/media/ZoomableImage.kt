@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -53,6 +54,8 @@ fun ZoomableImage(
     var zoom by remember { mutableStateOf(Zoom()) }
     val animation = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    // The double-tap animation; a new size or a pinch takes over from it.
+    var animating by remember { mutableStateOf<Job?>(null) }
     val image = painter.intrinsicSize.takeIf { it.usable() } ?: container
     val zoomChanged by rememberUpdatedState(onZoomChange)
     val tapped by rememberUpdatedState(onTap)
@@ -65,6 +68,7 @@ fun ZoomableImage(
             .onSizeChanged {
                 val size = it.toSize()
                 if (size != container) {
+                    animating?.cancel()
                     container = size
                     zoom = Zoom()
                 }
@@ -75,7 +79,8 @@ fun ZoomableImage(
                     onDoubleTap = { tap ->
                         val from = zoom
                         val to = ZoomMath.doubleTap(from, tap, image, container)
-                        scope.launch {
+                        animating?.cancel()
+                        animating = scope.launch {
                             animation.snapTo(0f)
                             animation.animateTo(1f) {
                                 zoom = Zoom(
@@ -95,6 +100,7 @@ fun ZoomableImage(
                         val fingers = event.changes.count { it.pressed }
                         // One finger at zoom 1 belongs to the pager.
                         if (fingers >= 2 || zoom.zoomed) {
+                            animating?.cancel()
                             val factor = event.calculateZoom()
                             val pan = event.calculatePan()
                             val centroid = event.calculateCentroid(useCurrent = false)
