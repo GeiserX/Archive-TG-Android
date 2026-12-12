@@ -203,12 +203,11 @@ class SessionStoreTest {
     @Test fun bothMethodsShareOneCooldownWithoutRetry() = runBlocking {
         // Real HTTP and client disposal suspend on IO. Only advance the cooldown clock explicitly.
         val clock = TestCoroutineScheduler()
-        val store = store(this + StandardTestDispatcher(clock))
+        val store = store(this + UnconfinedTestDispatcher(clock))
         reply(signedOut)
         store.connect(base)
         reply("", 429)
         fails(ApiError.RateLimited) { store.signIn("reader", "p") }
-        clock.runCurrent()
         reply("", 401) // Only the manual attempt after the cooldown should reach the server.
         clock.advanceTimeBy(59_999)
         assertTrue(store.rateLimited.value)
