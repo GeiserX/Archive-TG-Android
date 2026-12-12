@@ -21,6 +21,8 @@ import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.session.Session
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 
 /**
@@ -104,10 +106,14 @@ class ExoPlayerEngine(context: Context, client: OkHttpClient?) : PlayerEngine {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        /** The app's inline playback: one engine per session, on that session's client. */
-        fun playback(context: Context, scope: CoroutineScope): SharedPlayback {
+        /**
+         * The app's inline playback: one engine per session, on that session's
+         * client. Its ticker runs on the main thread, where ExoPlayer lives.
+         */
+        fun playback(context: Context): SharedPlayback {
             val app = context.applicationContext
-            return SharedPlayback(scope, { session: Session -> ExoPlayerEngine(app, MediaPolicy.client(session)) })
+            val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            return SharedPlayback(main, { session: Session -> ExoPlayerEngine(app, MediaPolicy.client(session)) })
         }
     }
 }
