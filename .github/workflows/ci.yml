@@ -50,7 +50,8 @@ jobs:
       # Lint treats every warning as an error and has no baseline
       # (app/build.gradle.kts, lint block).
       - name: Lint and unit tests
-        run: ./gradlew lintDebug testDebugUnitTest
+        # --continue: a lint error still lets the unit tests run and report.
+        run: ./gradlew --continue lintDebug testDebugUnitTest
 
       - name: Keep the lint and test reports
         if: failure()
