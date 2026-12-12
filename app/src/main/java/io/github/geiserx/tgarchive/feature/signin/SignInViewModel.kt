@@ -18,6 +18,14 @@ class SignInViewModel : ViewModel() {
     var username by mutableStateOf("")
     var password by mutableStateOf(TextFieldValue())
     var token by mutableStateOf(TextFieldValue())
+    var lastPaste by mutableIntStateOf(0)
+        private set
+
+    fun paste(value: String) {
+        if (share) token = atEnd(value) else password = atEnd(value)
+        lastPaste++
+    }
+
     var reveal by mutableStateOf(false)
     var share by mutableStateOf(false)
     var busy by mutableStateOf(false)

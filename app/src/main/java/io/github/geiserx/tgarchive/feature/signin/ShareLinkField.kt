@@ -32,7 +32,7 @@ internal fun ShareLinkField(model: SignInViewModel, modifier: Modifier, height: 
             keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { submit() }),
     )
-    TextButton(onClick = { context.pastedText()?.let { model.token = atEnd(it) } },
+    TextButton(onClick = { context.pastedText()?.let(model::paste) },
         enabled = !model.busy, modifier = Modifier.testTag("signin.pasteToken")) {
         Text(stringResource(android.R.string.paste))
     }

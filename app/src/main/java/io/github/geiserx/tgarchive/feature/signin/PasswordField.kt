@@ -30,7 +30,7 @@ internal fun PasswordField(model: SignInViewModel, modifier: Modifier, submit: (
     )
     FlowRow(Modifier.fillMaxWidth()) {
         TextButton(onClick = {
-            context.pastedText()?.let { model.password = atEnd(it) }
+            context.pastedText()?.let(model::paste)
         }, enabled = !model.busy, modifier = Modifier.testTag("signin.pastePassword")) {
             Text(stringResource(android.R.string.paste))
         }
