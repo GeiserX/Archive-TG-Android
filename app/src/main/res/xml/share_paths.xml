@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only directory the media FileProvider exposes: staged copies of
+     archive files in the app's private cache (MediaIntents.DIRECTORY). -->
+<paths>
+    <cache-path name="media" path="media-files/" />
+</paths>
