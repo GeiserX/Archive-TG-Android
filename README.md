@@ -26,7 +26,7 @@ The app is in early development: this build is the scaffold, and the features be
 - Sign in with a viewer account or a share link, or with no login when the server runs in anonymous mode.
 - The chat list shows previews, folders, archived chats and forum topics, and you can search it by title.
 - Messages show formatted text, replies, forwards, reactions, polls, locations, contacts, stickers and pinned messages.
-- Photos, videos, round videos, voice notes and documents open in the app.
+- Photos, videos, round videos and voice notes open in the app. Documents open in a compatible app you choose.
 - Search covers every message your login can see, and a result opens at its place in the chat.
 - The app is native Kotlin and Jetpack Compose, for Android phones and tablets.
 
