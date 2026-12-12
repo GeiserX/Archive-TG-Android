@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
-import io.github.geiserx.tgarchive.session.Session
 
 /** The three tabs, as on iOS (MainTabView): Chats, Search, Settings. */
 enum class ShellTab { CHATS, SEARCH, SETTINGS }
@@ -148,14 +147,17 @@ class ShellState(
         return true
     }
 
-    /** Every route this state still shows or can return to. Screens of other routes can drop their state. */
-    fun liveRoutes(): Set<Route> = buildSet {
-        addAll(chatsStack)
-        addAll(settingsStack)
-        add(Route.Search)
-        chatsDetail?.let(::add)
-        searchDetail?.let(::add)
-        viewer?.let(::add)
+    /**
+     * The key of every screen this state still shows or can return to, as
+     * [routeKey] builds it. A screen whose key is not here can drop its state.
+     */
+    fun liveKeys(): Set<String> = buildSet {
+        chatsStack.forEach { add(routeKey(ShellSlot.CHATS, it)) }
+        settingsStack.forEach { add(routeKey(ShellSlot.SETTINGS, it)) }
+        add(routeKey(ShellSlot.SEARCH, Route.Search))
+        chatsDetail?.let { add(routeKey(ShellSlot.detail(ShellTab.CHATS), it)) }
+        searchDetail?.let { add(routeKey(ShellSlot.detail(ShellTab.SEARCH), it)) }
+        viewer?.let { add(routeKey(ShellSlot.VIEWER, it)) }
     }
 
     private fun currentStack(): List<Route> = when (tab) {
@@ -171,9 +173,9 @@ class ShellState(
         private fun isSettingsRoute(route: Route) = route == Route.Settings || route == Route.About
 
         /**
-         * Saves the state as strings and numbers only. [identity] ties the saved
-         * state to one session: a restore for another session (another server,
-         * user or login) starts afresh instead of reopening someone else's chats.
+         * Saves the state as strings and numbers only. [identity] (the login's
+         * [rememberLoginKey]) ties the saved state to one login: a restore for
+         * another login starts afresh instead of reopening someone else's chats.
          */
         fun saver(identity: String): Saver<ShellState, Any> = Saver(
             save = { state ->
@@ -217,12 +219,15 @@ class ShellState(
     }
 }
 
-/**
- * What identifies one session for saved navigation state. The generation alone
- * is not enough: it may start again after process death, so the server, user
- * and demo flag are part of it. No secret is: the string is saved in the
- * activity's state.
- */
-fun Session.navigationIdentity(): String =
-    listOf(generation.toString(), host.orEmpty(), username.orEmpty(), role.name, isDemo.toString())
-        .joinToString("\u001F")
+/** Where the shell hosts a screen. The same thread under Chats and Search has two slots. */
+internal object ShellSlot {
+    const val CHATS = "chats"
+    const val SEARCH = "search"
+    const val SETTINGS = "settings"
+    const val VIEWER = "viewer"
+
+    fun detail(tab: ShellTab): String = tab.name
+}
+
+/** The key of one screen: its slot and its route. */
+internal fun routeKey(slot: String, route: Route): String = slot + "/" + RouteCodec.encode(route)
