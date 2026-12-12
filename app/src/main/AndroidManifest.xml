@@ -55,6 +55,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Staged archive files for Open, Share and Save As. Not exported:
+             another app reads one file only through the temporary grant on its
+             content URI (media/MediaFileActions.kt). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.media"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
         <!-- AppCompat keeps the per-app language choice on Android 12 and
              earlier, where the system has no per-app language setting. -->
         <service

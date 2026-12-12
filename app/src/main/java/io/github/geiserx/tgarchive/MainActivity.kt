@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.geiserx.tgarchive.feature.connect.archiveShareLink
+import io.github.geiserx.tgarchive.media.PausePlaybackInBackground
 import io.github.geiserx.tgarchive.ui.navigation.AppRoot
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 
@@ -33,11 +34,14 @@ class MainActivity : AppCompatActivity() {
         val container = (application as TGArchiveApp).container
         setContent {
             TGArchiveTheme {
+                // Inline audio stops with the app in the background, as on iOS.
+                PausePlaybackInBackground(container.playback)
                 AppRoot(
                     store = container.sessionStore,
                     screens = container.screens,
                     pendingLink = pendingLink,
                     onLinkConsumed = { pendingLink = null },
+                    imageLoaderFor = container.images::loaderFor,
                 )
             }
         }
