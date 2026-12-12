@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.model.SearchResult
+import io.github.geiserx.tgarchive.ui.shared.relativeDate
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 
 /** Test tags for the Search screen. A row is `search.row.<chat ref>.<message id>`, as on iOS. */
@@ -142,9 +143,9 @@ private fun RowTitle(title: String, hit: SearchResult, maxLines: Int) {
 
 @Composable
 private fun RowDate(hit: SearchResult) {
-    val yesterday = stringResource(R.string.date_yesterday)
     Text(
-        text = remember(hit.date, yesterday) { relativeDate(hit.date, yesterday) },
+        // The chat list's own date: device zone, 12- or 24-hour setting.
+        text = relativeDate(hit.date),
         style = MaterialTheme.typography.bodySmall,
         color = secondaryText,
         maxLines = 1,

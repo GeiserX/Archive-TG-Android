@@ -31,7 +31,7 @@ fun openLink(handler: UriHandler, url: String): Boolean = try {
 fun rememberLinkOpener(snackbar: SnackbarHostState): (String) -> Unit {
     val handler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
-    val message = stringResource(R.string.media_no_app)
+    val message = stringResource(R.string.settings_link_no_app)
     return remember(handler, snackbar, scope, message) {
         { url ->
             if (!openLink(handler, url)) {

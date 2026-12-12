@@ -74,10 +74,16 @@ class ConnectViewModel(
         }
     }
 
+    /**
+     * True when [host] resolves to a local address on this device. A name the
+     * device cannot resolve itself (offline, or reachable only through a
+     * configured proxy, which https connections use) has no local address to
+     * ask for: the connection then runs and reports its own result.
+     */
     private suspend fun resolvesLocally(host: String): Boolean = try {
         resolve(host).any { ServerAddress.isLocalAddress(it) }
     } catch (_: UnknownHostException) {
-        throw ArchiveException(ApiError.Offline)
+        false
     }
 
     fun perform(action: suspend () -> Unit) = runBusy {
