@@ -10,12 +10,15 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.api.ArchiveRepository
 import io.github.geiserx.tgarchive.session.Hints
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionStore
 import io.github.geiserx.tgarchive.session.SessionVault
 import io.github.geiserx.tgarchive.session.StoredSession
+import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CoroutineScope
@@ -38,8 +41,10 @@ class AppRootTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var cleanups = 0
 
+    private val vault = MemoryVault()
+
     private val store = SessionStore(
-        vault = MemoryVault(),
+        vault = vault,
         scope = scope,
         demoFactory = {
             Proxy.newProxyInstance(
@@ -68,6 +73,28 @@ class AppRootTest {
     }
 
     @Test
+    fun anUnreadableLoginWarnsOnConnectUntilDismissed() {
+        vault.failLoad = true
+        compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
+        waitFor(RootTags.CONNECT)
+        compose.onNodeWithTag(RootTags.CONNECTION_BANNER).assertIsDisplayed()
+        compose.onNodeWithTag(ErrorBannerTags.DISMISS).performClick()
+        compose.onNodeWithTag(RootTags.CONNECTION_BANNER).assertDoesNotExist()
+        compose.onNodeWithTag(RootTags.CONNECT).assertIsDisplayed()
+    }
+
+    @Test
+    fun anExpiredLoginThatCannotBeDeletedWarnsOnSignIn() {
+        vault.stored = StoredSession("https://archive.example", "reader", "VIEWER", true, "fixture", 1, false, "/")
+        vault.failClear = true
+        compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
+        waitFor(RootTags.SIGN_IN)
+        compose.onNodeWithTag(RootTags.CONNECTION_BANNER).assertIsDisplayed()
+        compose.onNodeWithTag(ErrorBannerTags.DISMISS).performClick()
+        compose.onNodeWithTag(RootTags.CONNECTION_BANNER).assertDoesNotExist()
+    }
+
+    @Test
     fun theDemoOpensTheShellWithItsBannerAndExitReturnsToConnect() {
         compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
         waitFor(RootTags.CONNECT)
@@ -86,11 +113,19 @@ class AppRootTest {
 }
 
 private class MemoryVault : SessionVault {
-    private var stored: StoredSession? = null
+    @Volatile var stored: StoredSession? = null
+    @Volatile var failLoad = false
+    @Volatile var failClear = false
     private var hints = Hints()
-    override suspend fun load() = stored
+    override suspend fun load(): StoredSession? {
+        if (failLoad) throw ArchiveException(ApiError.Storage)
+        return stored
+    }
     override suspend fun save(session: StoredSession) { stored = session }
-    override suspend fun clear() { stored = null }
+    override suspend fun clear() {
+        if (failClear) throw ArchiveException(ApiError.Storage)
+        stored = null
+    }
     override suspend fun hints() = hints
     override suspend fun remember(hints: Hints) { this.hints = hints }
 }

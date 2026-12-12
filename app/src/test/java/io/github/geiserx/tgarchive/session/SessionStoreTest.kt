@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive.session
 
 import io.github.geiserx.tgarchive.api.*
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -11,7 +12,9 @@ import mockwebserver3.SocketEffect
 import okhttp3.Headers.Companion.headersOf
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionStoreTest {
@@ -23,10 +26,19 @@ class SessionStoreTest {
     private val signedIn = """{"auth_required":true,"authenticated":true,"role":"viewer","no_download":false}"""
     private val open = """{"auth_required":false,"authenticated":false}"""
 
+    @get:Rule val folder = TemporaryFolder()
+
     @After fun close() = server.close()
 
-    private fun store(scope: CoroutineScope) = SessionStore(vault, scope, { error("Unexpected demo") },
-        { generation, ending -> wipes += generation to ending }, null)
+    private fun store(scope: CoroutineScope, cacheDir: File? = null) = SessionStore(vault, scope,
+        { error("Unexpected demo") }, { generation, ending -> wipes += generation to ending }, cacheDir)
+
+    /** An HTTP cache directory holding one file of a previous launch. */
+    private fun cacheWithEntry(): Pair<File, File> {
+        val cache = folder.newFolder("archive-http")
+        val entry = File(cache, "previous/entry").apply { parentFile!!.mkdirs(); writeText("photo") }
+        return cache to entry
+    }
 
     private fun reply(body: String, code: Int = 200, cookie: Boolean = false) {
         val headers = if (cookie) headersOf("Set-Cookie", "viewer_auth=fixture; HttpOnly; Path=/") else headersOf()
@@ -184,6 +196,47 @@ class SessionStoreTest {
         restored.signOut()
         assertEquals(EndReason.LOCAL_ONLY, restored.form().reason)
         assertNull(vault.saved)
+    }
+
+    @Test fun aRestoredLoginKeepsItsMediaCache() = runBlocking {
+        val (cache, entry) = cacheWithEntry()
+        vault.saved = record()
+        val store = store(this, cache)
+        reply(signedIn)
+        store.restore()
+        withTimeout(3000) { store.phase.first { it is Phase.Ready && !it.session.noDownload } }
+        assertTrue(entry.exists())
+    }
+
+    @Test fun aLaunchWithNoLoginToRestoreDropsTheCache() = runBlocking {
+        val (cache, entry) = cacheWithEntry()
+        store(this, cache).restore()
+        assertFalse(entry.exists())
+        val (expiredCache, expiredEntry) = folder.newFolder("expired").let { dir ->
+            dir to File(dir, "entry").apply { writeText("photo") }
+        }
+        vault.saved = record(expiry = 1)
+        store(this, expiredCache).restore()
+        assertFalse(expiredEntry.exists())
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun aFailedCheckStaysRetryableAfterTheWarningIsDismissed() = runBlocking {
+        vault.saved = record()
+        val store = store(this)
+        reply("", 503)
+        store.restore()
+        withTimeout(3000) { store.verificationPending.first { it } }
+        assertEquals(ApiError.DatabaseUnavailable, store.connectionProblem.value)
+        store.dismissConnectionProblem()
+        reply(signedIn)
+        store.retryPendingVerification()
+        assertFalse(store.verificationPending.value)
+        assertFalse(store.ready().noDownload)
+        assertEquals(2, server.requestCount)
+        // Nothing is pending any more: no request.
+        store.retryPendingVerification()
+        assertEquals(2, server.requestCount)
     }
 
     @Test fun expiredAndCorruptRecordsNeverSendRequests() = runBlocking {
