@@ -7,9 +7,17 @@ import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.session.ServerAddress
 import io.github.geiserx.tgarchive.session.SessionActions
+import java.net.InetAddress
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Dns
 
-class ConnectViewModel : ViewModel() {
+class ConnectViewModel(
+    private val resolve: suspend (String) -> List<InetAddress> = { host ->
+        withContext(Dispatchers.IO) { Dns.SYSTEM.lookup(host) }
+    },
+) : ViewModel() {
     var address by mutableStateOf("")
         private set
     var busy by mutableStateOf(false)
