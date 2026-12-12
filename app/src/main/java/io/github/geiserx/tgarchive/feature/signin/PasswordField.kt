@@ -1,36 +1,36 @@
 package io.github.geiserx.tgarchive.feature.signin
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.feature.connect.pastedText
 
 @Composable
-internal fun PasswordField(model: SignInViewModel, modifier: Modifier, submit: () -> Unit) {
+internal fun PasswordField(model: SignInViewModel, submit: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    OutlinedTextField(
-        value = model.password,
-        onValueChange = { model.password = it },
+    OutlinedSecureTextField(
+        state = model.password,
         modifier = modifier.testTag("signin.password"),
         enabled = !model.busy,
-        singleLine = true,
         label = { Text(stringResource(R.string.signin_password)) },
-        visualTransformation = if (model.reveal) VisualTransformation.None else PasswordVisualTransformation(),
+        textObfuscationMode = if (model.reveal) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None,
             keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { submit() }),
+        onKeyboardAction = { submit() },
     )
     FlowRow(Modifier.fillMaxWidth()) {
         TextButton(onClick = {
-            context.pastedText()?.let { model.password = atEnd(it) }
+            context.pastedText()?.let(model::paste)
         }, enabled = !model.busy, modifier = Modifier.testTag("signin.pastePassword")) {
             Text(stringResource(android.R.string.paste))
         }

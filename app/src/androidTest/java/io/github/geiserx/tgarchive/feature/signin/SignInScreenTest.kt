@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.api.ApiError
@@ -39,11 +40,15 @@ class SignInScreenTest {
             val clip = ClipData.newPlainText("test", "  ").apply { addItem(ClipData.Item("  p a  \n")) }
             checkNotNull(context.getSystemService(ClipboardManager::class.java)).setPrimaryClip(clip)
         }
+        fun assertPastedPassword() = compose.runOnIdle {
+            assertEquals("p a", model.password.text.toString())
+            assertEquals(TextRange(3), model.password.selection)
+        }
         node("pastePassword").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(atEnd("p a"), model.password) }
+        assertPastedPassword()
         node("reveal").performScrollTo().performClick()
         node("password").assertIsFocused().assertTextContains("p a")
-        compose.runOnIdle { assertEquals(atEnd("p a"), model.password) }
+        assertPastedPassword()
         node("submit").assertIsEnabled()
     }
 
@@ -91,10 +96,19 @@ class SignInScreenTest {
             }
         }
         node("token").performScrollTo().performClick()
-        node("token").performTextReplacement("x".repeat(240))
+        fun pasteLink(value: String) {
+            compose.runOnIdle {
+                val context = InstrumentationRegistry.getInstrumentation().targetContext
+                checkNotNull(context.getSystemService(ClipboardManager::class.java))
+                    .setPrimaryClip(ClipData.newPlainText("test", value))
+            }
+            node("pasteToken").performScrollTo().performClick()
+            compose.runOnIdle { assertEquals(atEnd(value), model.token) }
+        }
+        pasteLink("x".repeat(240))
         repeat(12) { index ->
             compose.runOnIdle { tall.value = !tall.value }
-            if (index == 0) node("token").performTextReplacement("A+b%2F".repeat(80))
+            if (index == 0) pasteLink("A+b%2F".repeat(80))
             compose.waitForIdle()
             val field = node("token").assertIsFocused().assertIsDisplayed().fetchSemanticsNode()
             val submit = node("submit").assertIsDisplayed().fetchSemanticsNode()
