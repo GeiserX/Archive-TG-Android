@@ -1,0 +1,1 @@
+- The app no longer closes when you tap Continue with an https server address.
