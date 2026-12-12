@@ -22,14 +22,23 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.model.Chat
+import io.github.geiserx.tgarchive.api.model.Message
 import io.github.geiserx.tgarchive.feature.thread.cells.CellContext
+import io.github.geiserx.tgarchive.media.MediaTarget
+import io.github.geiserx.tgarchive.media.Playback
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.navigation.RouteCodec
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
 
-/** The shell owns the player, file handoff and viewer above this route's lazy rows. */
+/**
+ * The shell owns the player, file handoff and viewer above this route's lazy rows.
+ *
+ * [onMedia] gets the tapped item and the media of every message the thread
+ * has loaded, in thread order, so the viewer can swipe to its neighbours.
+ * [onSaveAs] adds Save As to document cells; null leaves it out.
+ */
 @Composable
 fun ThreadScreen(
     session: Session,
@@ -39,9 +48,10 @@ fun ThreadScreen(
     onClose: () -> Unit,
     playback: Playback,
     title: String? = null,
-    onMedia: (MediaTarget) -> Unit = { target ->
+    onMedia: (target: MediaTarget, loaded: List<MediaTarget>) -> Unit = { target, _ ->
         target.media.id?.let { onOpen(Route.Viewer(target.ref, target.messageId, it)) }
     },
+    onSaveAs: ((MediaTarget) -> Unit)? = null,
     onUnavailable: () -> Unit = {},
     onSessionEnded: suspend (Long) -> Unit = {},
     openingDocument: MediaTarget? = null,
@@ -57,9 +67,15 @@ fun ThreadScreen(
     val viewport = rememberSaveable(session.generation, route, state.placement?.serial ?: 1L,
         saver = ThreadViewport.Saver) { ThreadViewport() }
     key(session.generation, route) {
-        val cells = remember(session, route, playback, onMedia, openingDocument, onDocumentDismiss, videoSurface) {
-            CellContext(route.ref, session.noDownload, session.repository::source, playback, onMedia,
-                openingDocument, onDocumentDismiss, videoSurface)
+        val cells = remember(session, route, playback, onMedia, onSaveAs, openingDocument, onDocumentDismiss, videoSurface) {
+            CellContext(
+                route.ref, session.noDownload, session.repository::source, playback,
+                onMedia = { target -> onMedia(target, model.state.value.window.messages.mediaTargets(route.ref)) },
+                openingDocument = openingDocument,
+                onDocumentDismiss = onDocumentDismiss,
+                videoSurface = videoSurface,
+                onSaveAs = onSaveAs,
+            )
         }
         LaunchedEffect(model) { model.open(viewport.manualTop) }
         LaunchedEffect(model, state.unavailable, state.error) {
@@ -209,3 +225,7 @@ private fun threadError(error: ApiError): String {
         else -> R.string.api_error_bad_request
     })
 }
+
+/** The media of [this] messages in their order, as the viewer pages through them. */
+internal fun List<Message>.mediaTargets(ref: String): List<MediaTarget> =
+    mapNotNull { message -> message.media?.let { MediaTarget(ref, message.id, it) } }

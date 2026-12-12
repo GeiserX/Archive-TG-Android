@@ -1,0 +1,134 @@
+package io.github.geiserx.tgarchive.media
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.geiserx.tgarchive.api.ArchiveRepository
+import io.github.geiserx.tgarchive.api.MediaRequest
+import io.github.geiserx.tgarchive.api.MediaSource
+import io.github.geiserx.tgarchive.api.model.MessageMedia
+import io.github.geiserx.tgarchive.session.Role
+import io.github.geiserx.tgarchive.session.Session
+import java.io.File
+import java.io.InputStream
+import java.lang.reflect.Proxy
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Save As and cancel on the real main thread, with files from the test APK's assets. */
+@RunWith(AndroidJUnit4::class)
+class MediaFileActionsTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val root = File(context.cacheDir, "media-file-actions-test")
+
+    private val session = Session(
+        generation = 1,
+        repository = Proxy.newProxyInstance(
+            ArchiveRepository::class.java.classLoader,
+            arrayOf(ArchiveRepository::class.java),
+        ) { proxy, method, args ->
+            when (method.name) {
+                "source" -> when (val request = args!![0]) {
+                    is MediaRequest.Original -> MediaSource.Asset("media/${request.key}")
+                    else -> MediaSource.Missing
+                }
+                "equals" -> proxy === args!![0]
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "assets"
+                else -> error("file actions must not call ${method.name}")
+            }
+        } as ArchiveRepository,
+        host = null,
+        username = null,
+        role = Role.ANONYMOUS,
+        noDownload = false,
+        isDemo = true,
+    )
+
+    // The asset key is the file name, so the original is the test APK's voice note.
+    private val target = MediaTarget(
+        "chat", 4, MessageMedia(id = "voice.ogg", type = "document", downloaded = true, fileName = "voice.ogg"),
+    )
+
+    private fun files(open: (String) -> InputStream = { instrumentation.context.assets.open(it) }) =
+        MediaFiles(root, open, { null })
+
+    @After fun clean() {
+        scope.cancel()
+        root.deleteRecursively()
+    }
+
+    private fun waitFor(condition: () -> Boolean) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (System.nanoTime() < end) {
+            var done = false
+            instrumentation.runOnMainSync { done = condition() }
+            if (done) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("timed out")
+    }
+
+    @Test fun saveAsReachesThePickerAndACancelledPickerShowsNoError() {
+        val files = files()
+        val launched = CompletableDeferred<Pair<String, StagedFile>>()
+        lateinit var actions: MediaFileActions
+        instrumentation.runOnMainSync {
+            actions = MediaFileActions(context, scope, files, { session }) { token, file ->
+                launched.complete(token to file)
+            }
+            actions.saveAs(target)
+        }
+        val (token, staged) = runBlocking { withTimeout(5_000) { launched.await() } }
+        assertEquals("voice.ogg", staged.displayName)
+        waitFor { actions.busy == null }
+        instrumentation.runOnMainSync { actions.saved(token, null) }
+        instrumentation.waitForIdleSync()
+        instrumentation.runOnMainSync {
+            assertNull(actions.message)
+            assertNull(actions.busy)
+        }
+        // The cancelled pick was forgotten: the token opens nothing any more.
+        assertNull(files.takeSave(token))
+    }
+
+    @Test fun cancelStopsStagingBeforeAnythingOpens() {
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val files = files { path ->
+            reading.countDown()
+            release.await(5, TimeUnit.SECONDS)
+            instrumentation.context.assets.open(path)
+        }
+        var launched = false
+        lateinit var actions: MediaFileActions
+        instrumentation.runOnMainSync {
+            actions = MediaFileActions(context, scope, files, { session }) { _, _ -> launched = true }
+            actions.saveAs(target)
+        }
+        assertTrue(reading.await(5, TimeUnit.SECONDS))
+        instrumentation.runOnMainSync { actions.cancel() }
+        release.countDown()
+        waitFor { actions.busy == null }
+        instrumentation.waitForIdleSync()
+        instrumentation.runOnMainSync {
+            assertFalse(launched)
+            assertNull(actions.message)
+        }
+    }
+}

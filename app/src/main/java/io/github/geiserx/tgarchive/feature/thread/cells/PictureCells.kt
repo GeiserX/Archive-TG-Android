@@ -24,9 +24,9 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.api.model.MessageMedia
-import io.github.geiserx.tgarchive.feature.thread.MediaTarget
+import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.feature.thread.MessageContent
-import io.github.geiserx.tgarchive.feature.thread.PlaybackStatus
+import io.github.geiserx.tgarchive.media.PlaybackStatus
 import io.github.geiserx.tgarchive.ui.navigation.LocalSessionImageLoader
 
 /** Resolve opaque keys only after access checks. Never use a URL from the message. */

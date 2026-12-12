@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.feature.chats
 
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -80,6 +81,28 @@ class ChatListTest {
         assertEquals(listOf(Route.Archived, Route.Topics("club"), Route.Thread("hikers")), opened)
         // A tab root shows no Back button.
         compose.onNodeWithTag(ChatListTags.BACK).assertDoesNotExist()
+    }
+
+    @Test
+    fun aNewRefreshKeyLoadsTheListAgainAndAnUnchangedOneDoesNot() {
+        val repo = FakeListRepository(chats = { ChatsPage(listOf(hikers)) })
+        val key = mutableLongStateOf(0L)
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                ChatList(session(repo), false, null, onOpen = {}, onBack = null, refreshKey = key.longValue)
+            }
+        }
+        waitForTag(ChatListTags.row("hikers"))
+        compose.waitForIdle()
+        val first = repo.calls.size
+        // A chat another screen found gone: the list asks the server again.
+        compose.runOnIdle { key.longValue = 1L }
+        compose.waitUntil(5_000) { repo.calls.size > first }
+        compose.waitForIdle()
+        val second = repo.calls.size
+        compose.runOnIdle { key.longValue = 1L }
+        compose.waitForIdle()
+        assertEquals(second, repo.calls.size)
     }
 
     @Test

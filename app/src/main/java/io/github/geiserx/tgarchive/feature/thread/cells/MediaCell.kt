@@ -19,9 +19,9 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.api.model.MessageMedia
-import io.github.geiserx.tgarchive.feature.thread.MediaTarget
+import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.feature.thread.MessageContent
-import io.github.geiserx.tgarchive.feature.thread.Playback
+import io.github.geiserx.tgarchive.media.Playback
 import io.github.geiserx.tgarchive.feature.thread.nonBlank
 import kotlin.math.roundToLong
 
@@ -34,6 +34,8 @@ internal class CellContext(
     val openingDocument: MediaTarget? = null,
     val onDocumentDismiss: (MediaTarget) -> Unit = {},
     val videoSurface: (@Composable (MediaTarget) -> Unit)? = null,
+    /** Save As for a document, or null where the screen offers none. */
+    val onSaveAs: ((MediaTarget) -> Unit)? = null,
 )
 
 @Composable

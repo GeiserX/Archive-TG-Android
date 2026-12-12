@@ -8,7 +8,12 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.api.model.*
 import io.github.geiserx.tgarchive.feature.thread.cells.CellContext
+import io.github.geiserx.tgarchive.feature.thread.cells.DocumentCellTags
 import io.github.geiserx.tgarchive.feature.thread.cells.MediaCell
+import io.github.geiserx.tgarchive.media.MediaTarget
+import io.github.geiserx.tgarchive.media.Playback
+import io.github.geiserx.tgarchive.media.PlaybackState
+import io.github.geiserx.tgarchive.media.PlaybackStatus
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,5 +93,28 @@ class MediaCellTest {
         }
         compose.onNodeWithText(label(R.string.media_downloads_off)).assertIsDisplayed()
         compose.onNodeWithText("hidden").assertDoesNotExist()
+    }
+
+    @Test fun aLongPressOnADocumentOffersSaveAs() {
+        var saved: MediaTarget? = null
+        val withSave = CellContext("ref", false, { MediaSource.Missing }, playback, { opened = it }, onSaveAs = { saved = it })
+        val document = file.copy(type = "document")
+        compose.setContent { TGArchiveTheme { MediaCell(MessageContent.Document(document), 3, withSave) } }
+        compose.onNodeWithTag(DocumentCellTags.SAVE_AS).assertDoesNotExist()
+        compose.onNode(hasClickAction()).performTouchInput { longClick() }
+        compose.onNodeWithTag(DocumentCellTags.SAVE_AS).assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(MediaTarget("ref", 3, document), saved)
+            assertNull(opened)
+        }
+        compose.onNodeWithTag(DocumentCellTags.SAVE_AS).assertDoesNotExist()
+    }
+
+    @Test fun aDocumentThatCannotDownloadOffersNoSaveAs() {
+        val restricted = CellContext("ref", true, { error("unexpected request") }, playback, { error("unexpected open") },
+            onSaveAs = { error("unexpected save") })
+        compose.setContent { TGArchiveTheme { MediaCell(MessageContent.Document(file.copy(type = "document")), 3, restricted) } }
+        compose.onNodeWithText(label(R.string.media_downloads_off)).performTouchInput { longClick() }
+        compose.onNodeWithTag(DocumentCellTags.SAVE_AS).assertDoesNotExist()
     }
 }

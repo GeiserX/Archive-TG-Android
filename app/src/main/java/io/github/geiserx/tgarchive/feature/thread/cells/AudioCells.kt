@@ -21,6 +21,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.feature.thread.*
+import io.github.geiserx.tgarchive.media.MediaTarget
+import io.github.geiserx.tgarchive.media.Playback
+import io.github.geiserx.tgarchive.media.PlaybackState
+import io.github.geiserx.tgarchive.media.PlaybackStatus
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
