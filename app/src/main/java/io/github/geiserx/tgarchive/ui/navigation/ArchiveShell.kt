@@ -39,9 +39,10 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
  * The signed-in app: Chats, Search and Settings, with the demo and connection
  * banners above them and the media viewer over everything.
  *
- * Give each session its own shell: the caller keys it by session
- * (`key(session.generation) { ArchiveShell(...) }`), so nothing a screen
- * remembers carries over to the next login.
+ * Give each login its own shell: the caller keys it by the login's
+ * [rememberLoginKey] (`key(loginKey) { ArchiveShell(session, loginKey, ...) }`),
+ * so nothing a screen remembers carries over to the next login, and a login
+ * restored after process death finds its state again.
  *
  * - A bottom bar on compact windows, a rail when there is room
  *   (`NavigationSuiteScaffold`).
@@ -53,6 +54,7 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
  *   tab. With nothing left the system takes Back (and plays its predictive
  *   back-to-home animation).
  *
+ * @param loginKey the login's [rememberLoginKey]; saved state is kept per key.
  * @param imageLoader the session's Coil loader, provided to every screen as
  *   [LocalSessionImageLoader].
  * @param connectionProblem a sentence to show above the tabs, or null.
@@ -60,6 +62,7 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 @Composable
 fun ArchiveShell(
     session: Session,
+    loginKey: String,
     screens: ShellScreens,
     modifier: Modifier = Modifier,
     imageLoader: ImageLoader? = null,
@@ -67,11 +70,12 @@ fun ArchiveShell(
     onDismissConnectionProblem: () -> Unit = {},
     onExitDemo: () -> Unit = {},
 ) {
-    val identity = remember(session) { session.navigationIdentity() }
+    val identity = loginKey
     val state = rememberSaveable(identity, saver = ShellState.saver(identity)) { ShellState() }
     val holder = rememberSaveableStateHolder()
     val stores = rememberShellStores(identity)
-    val live = remember(state) { derivedStateOf { state.liveRoutes() } }
+    val live = remember(state) { derivedStateOf { state.liveKeys() } }
+    PruneClosedScreens(holder, stores, live)
     val focus = LocalFocusManager.current
     // Hide the keyboard when the screen changes, so a row needs one tap, not two.
     val open: (Route) -> Unit = remember(state, focus) {
@@ -124,7 +128,7 @@ fun ArchiveShell(
             // The viewer covers the tabs and the banners; the thread under it stays composed.
             state.viewer?.let { route ->
                 Box(Modifier.fillMaxSize().testTag(ShellTags.VIEWER)) {
-                    RouteScope(route, "viewer", identity, holder, stores, live) {
+                    RouteScope(route, ShellSlot.VIEWER, identity, holder, stores, live) {
                         screens.Viewer(session = session, route = route, onBack = state::closeViewer)
                     }
                 }
@@ -141,7 +145,7 @@ private fun ShellTabs(
     identity: String,
     holder: SaveableStateHolder,
     stores: ShellStores,
-    live: State<Set<Route>>,
+    live: State<Set<String>>,
     open: (Route) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -175,7 +179,7 @@ private fun ShellTabs(
                             val top = state.chatsStack.last()
                             val onBack: (() -> Unit)? = if (state.chatsStack.size > 1) state::popStack else null
                             val selected = if (twoPane) detail else null
-                            RouteScope(top, "chats", identity, holder, stores, live) {
+                            RouteScope(top, ShellSlot.CHATS, identity, holder, stores, live) {
                                 when (top) {
                                     is Route.Topics -> screens.Topics(
                                         session, top.ref, selected, open,
@@ -202,7 +206,7 @@ private fun ShellTabs(
                         directive = directive,
                         showDetail = detail != null,
                         list = {
-                            RouteScope(Route.Search, "search", identity, holder, stores, live) {
+                            RouteScope(Route.Search, ShellSlot.SEARCH, identity, holder, stores, live) {
                                 screens.Search(
                                     session, selected = if (twoPane) detail else null,
                                     onOpen = open,
@@ -219,7 +223,7 @@ private fun ShellTabs(
                 }
                 ShellTab.SETTINGS -> {
                     val top = state.settingsStack.last()
-                    RouteScope(top, "settings", identity, holder, stores, live) {
+                    RouteScope(top, ShellSlot.SETTINGS, identity, holder, stores, live) {
                         if (top == Route.About) {
                             screens.About(session, onBack = { state.popStack() })
                         } else {
@@ -244,7 +248,7 @@ private fun ThreadPane(
     identity: String,
     holder: SaveableStateHolder,
     stores: ShellStores,
-    live: State<Set<Route>>,
+    live: State<Set<String>>,
     open: (Route) -> Unit,
 ) {
     if (detail == null) {
@@ -253,7 +257,7 @@ private fun ThreadPane(
     }
     // The slot includes the tab: the same thread open under Chats and Search
     // keeps two positions, as the two tabs do on iOS.
-    RouteScope(detail, tab.name, identity, holder, stores, live) {
+    RouteScope(detail, ShellSlot.detail(tab), identity, holder, stores, live) {
         screens.Thread(
             session = session,
             route = detail,

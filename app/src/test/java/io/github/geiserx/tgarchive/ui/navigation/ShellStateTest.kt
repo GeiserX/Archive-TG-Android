@@ -83,15 +83,37 @@ class ShellStateTest {
     }
 
     @Test
-    fun liveRoutesDropClosedScreens() {
+    fun liveKeysDropClosedScreens() {
         val state = ShellState()
         state.open(Route.Archived)
         state.open(threadA)
-        assertTrue(threadA in state.liveRoutes())
+        val chatsThread = routeKey(ShellSlot.detail(ShellTab.CHATS), threadA)
+        assertTrue(chatsThread in state.liveKeys())
         state.goBack()
         state.goBack()
-        assertFalse(threadA in state.liveRoutes())
-        assertFalse(Route.Archived in state.liveRoutes())
+        assertFalse(chatsThread in state.liveKeys())
+        assertFalse(routeKey(ShellSlot.CHATS, Route.Archived) in state.liveKeys())
+    }
+
+    @Test
+    fun liveKeysTellTheTwoSlotsOfOneThreadApart() {
+        val state = ShellState()
+        state.open(threadA)
+        state.selectTab(ShellTab.SEARCH)
+        state.open(threadA)
+        state.closeDetail(ShellTab.SEARCH)
+        assertTrue(routeKey(ShellSlot.detail(ShellTab.CHATS), threadA) in state.liveKeys())
+        assertFalse(routeKey(ShellSlot.detail(ShellTab.SEARCH), threadA) in state.liveKeys())
+    }
+
+    @Test
+    fun reselectingChatsDropsTheListsBehindTheThread() {
+        val state = ShellState()
+        state.open(Route.Topics("f"))
+        state.open(threadA)
+        state.selectTab(ShellTab.CHATS)
+        assertFalse(routeKey(ShellSlot.CHATS, Route.Topics("f")) in state.liveKeys())
+        assertTrue(routeKey(ShellSlot.detail(ShellTab.CHATS), threadA) in state.liveKeys())
     }
 
     @Test
