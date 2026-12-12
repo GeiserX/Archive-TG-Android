@@ -1,0 +1,249 @@
+package io.github.geiserx.tgarchive.feature.settings
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.ArchiveRepository
+import io.github.geiserx.tgarchive.api.model.ArchiveStats
+import io.github.geiserx.tgarchive.demo.DemoArchiveRepository
+import io.github.geiserx.tgarchive.session.Role
+import io.github.geiserx.tgarchive.session.Session
+import io.github.geiserx.tgarchive.session.SessionActions
+import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
+import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private class CountingActions : SessionActions {
+    val signOuts = AtomicInteger()
+    val clears = AtomicInteger()
+    override suspend fun restore() = Unit
+    override suspend fun connect(input: String) = Unit
+    override suspend fun signIn(username: String, password: String) = Unit
+    override suspend fun signInWithToken(token: String) = Unit
+    override suspend fun startDemo() = Unit
+    override suspend fun signOut() { signOuts.incrementAndGet() }
+    override suspend fun sessionEnded(generation: Long) = Unit
+    override suspend fun clearCache() { clears.incrementAndGet() }
+}
+
+@RunWith(AndroidJUnit4::class)
+class SettingsScreenTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private fun text(id: Int, vararg args: Any) = context.getString(id, *args)
+
+    private val demoRepository: ArchiveRepository = runBlocking { DemoArchiveRepository.factory(context)() }
+
+    private fun session(
+        role: Role = Role.VIEWER,
+        username: String? = "reader",
+        noDownload: Boolean = false,
+        isDemo: Boolean = false,
+    ) = Session(1, demoRepository, if (isDemo) null else "archive.example", username, role, noDownload, isDemo)
+
+    private fun scrollTo(tag: String) {
+        compose.onNodeWithTag(SettingsTags.LIST).performScrollToNode(hasTestTag(tag))
+    }
+
+    /** Renders the stateless content with a fixed state, recording each callback. */
+    private class Calls {
+        var refreshes = 0
+        var retries = 0
+        var clears = 0
+        var leaves = 0
+        val languages = mutableListOf<String?>()
+        val opened = mutableListOf<Route>()
+        val links = mutableListOf<String>()
+    }
+
+    private fun content(session: Session, state: SettingsState, language: String? = null, dark: Boolean = false,
+                        fontScale: Float = 1f, noBrowser: Boolean = false): Calls {
+        val calls = Calls()
+        compose.setContent {
+            var chosen by remember { mutableStateOf(language) }
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale),
+                LocalUriHandler provides object : UriHandler {
+                    override fun openUri(uri: String) {
+                        if (noBrowser) throw IllegalArgumentException("no browser")
+                        calls.links += uri
+                    }
+                },
+            ) {
+                TGArchiveTheme(darkTheme = dark, dynamicColor = false) {
+                    SettingsContent(
+                        session = session,
+                        state = state,
+                        language = chosen,
+                        onRefresh = { calls.refreshes++ },
+                        onRetry = { calls.retries++ },
+                        onClearCache = { calls.clears++ },
+                        onLanguage = { chosen = it; calls.languages += it },
+                        onOpen = { calls.opened += it },
+                        onLeave = { calls.leaves++ },
+                    )
+                }
+            }
+        }
+        return calls
+    }
+
+    @Test fun theDemoShowsItsArchiveFiguresAndExitsWithoutAsking() {
+        val actions = CountingActions()
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) { SettingsScreen(session(Role.ANONYMOUS, null, isDemo = true), actions, {}) }
+        }
+        compose.onNodeWithTag(SettingsTags.SERVER).assertTextContains(text(R.string.demo_server))
+        compose.onNodeWithTag(SettingsTags.SIGNED_IN_AS).assertDoesNotExist()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(SettingsTags.ARCHIVE)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("17").assertExists()
+        compose.onNodeWithText("413").assertExists()
+
+        scrollTo(SettingsTags.EXIT)
+        compose.onNodeWithTag(SettingsTags.EXIT).assertTextContains(text(R.string.demo_exit)).performClick()
+        compose.onNodeWithTag(SettingsTags.CONFIRM).assertDoesNotExist()
+        compose.waitUntil(5_000) { actions.signOuts.get() == 1 }
+    }
+
+    @Test fun clearCacheKeepsTheLoginAndSaysItIsDone() {
+        val actions = CountingActions()
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) { SettingsScreen(session(), actions, {}) }
+        }
+        scrollTo(SettingsTags.CLEAR_CACHE)
+        compose.onNodeWithTag(SettingsTags.CLEAR_CACHE).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(SettingsTags.CACHE_CLEARED), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, actions.clears.get())
+        assertEquals(0, actions.signOuts.get())
+    }
+
+    @Test fun aViewerSeesServerNameRoleAndDownloadLimit() {
+        content(session(noDownload = true), SettingsState(loading = false))
+        compose.onNodeWithTag(SettingsTags.SERVER).assertTextContains("archive.example")
+        compose.onNodeWithTag(SettingsTags.SIGNED_IN_AS).assertTextContains("reader", substring = true)
+        compose.onNodeWithTag(SettingsTags.SIGNED_IN_AS).assertTextContains(text(R.string.settings_role_viewer), substring = true)
+        compose.onNodeWithTag(SettingsTags.NO_DOWNLOAD).assertIsDisplayed()
+        compose.onNodeWithTag(SettingsTags.ARCHIVE).assertDoesNotExist()
+    }
+
+    @Test fun aShareLinkShowsItsLabelAndNoAccountName() {
+        content(session(Role.TOKEN, "token:Hike photos"), SettingsState(loading = false))
+        compose.onNodeWithTag(SettingsTags.SIGNED_IN_AS)
+            .assertTextContains(text(R.string.settings_role_token_named, "Hike photos"))
+    }
+
+    @Test fun loadingShowsASpinner() {
+        content(session(), SettingsState(loading = true))
+        compose.onNodeWithTag(SettingsTags.LOADING).assertIsDisplayed()
+    }
+
+    @Test fun figuresShowWithAbsentValuesOmitted() {
+        content(session(), SettingsState(stats = ArchiveStats(chats = 1234, showStats = true), loading = false))
+        compose.onNodeWithTag(SettingsTags.LOADING).assertDoesNotExist()
+        compose.onNodeWithTag(SettingsTags.ARCHIVE).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.settings_stats_chats)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.settings_stats_messages)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.settings_stats_last_backup)).assertDoesNotExist()
+    }
+
+    @Test fun anErrorShowsABannerWhoseRetryReloads() {
+        val calls = content(session(), SettingsState(loading = false, error = ApiError.Offline))
+        compose.onNodeWithTag(ErrorBannerTags.MESSAGE).assertTextContains(text(R.string.api_error_offline))
+        compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
+        compose.runOnIdle { assertEquals(1, calls.retries) }
+    }
+
+    @Test fun signOutAsksFirstAndCancelKeepsTheSession() {
+        val calls = content(session(), SettingsState(loading = false))
+        scrollTo(SettingsTags.EXIT)
+        compose.onNodeWithTag(SettingsTags.EXIT).assertTextContains(text(R.string.settings_sign_out)).performClick()
+        compose.onNodeWithText(text(R.string.settings_sign_out_confirm_title)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.common_cancel)).performClick()
+        compose.runOnIdle { assertEquals(0, calls.leaves) }
+        compose.onNodeWithTag(SettingsTags.EXIT).performClick()
+        compose.onNodeWithTag(SettingsTags.CONFIRM).performClick()
+        compose.runOnIdle { assertEquals(1, calls.leaves) }
+    }
+
+    @Test fun anOpenServerDisconnects() {
+        val calls = content(session(Role.ANONYMOUS, null), SettingsState(loading = false))
+        compose.onNodeWithTag(SettingsTags.SIGNED_IN_AS).assertTextContains(text(R.string.settings_role_anonymous))
+        scrollTo(SettingsTags.EXIT)
+        compose.onNodeWithTag(SettingsTags.EXIT).assertTextContains(text(R.string.settings_disconnect)).performClick()
+        compose.onNodeWithText(text(R.string.settings_disconnect_confirm_title)).assertIsDisplayed()
+        compose.onNodeWithTag(SettingsTags.CONFIRM).performClick()
+        compose.runOnIdle { assertEquals(1, calls.leaves) }
+    }
+
+    @Test fun languageLinksAndAbout() {
+        val calls = content(session(), SettingsState(loading = false))
+        scrollTo(SettingsTags.LANGUAGE + "system")
+        compose.onNodeWithTag(SettingsTags.LANGUAGE + "system").assertIsSelected()
+        compose.onNodeWithTag(SettingsTags.LANGUAGE + "es").assertIsNotSelected().performClick()
+        compose.onNodeWithTag(SettingsTags.LANGUAGE + "es").assertIsSelected()
+        compose.onNodeWithText("Español").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf<String?>("es"), calls.languages) }
+
+        for ((tag, url) in listOf(
+            SettingsTags.DOCS to SettingsLinks.TELEGRAM_ARCHIVE,
+            SettingsTags.IOS to SettingsLinks.IOS_APP,
+            SettingsTags.PRIVACY to SettingsLinks.PRIVACY,
+            SettingsTags.SOURCE to SettingsLinks.SOURCE,
+        )) {
+            scrollTo(tag)
+            compose.onNodeWithTag(tag).performClick()
+            compose.runOnIdle { assertEquals(url, calls.links.last()) }
+        }
+        scrollTo(SettingsTags.ABOUT)
+        compose.onNodeWithTag(SettingsTags.ABOUT).performClick()
+        compose.runOnIdle { assertEquals(listOf<Route>(Route.About), calls.opened) }
+    }
+
+    @Test fun aLinkWithNoBrowserSaysSoInsteadOfCrashing() {
+        val calls = content(session(), SettingsState(loading = false), noBrowser = true)
+        scrollTo(SettingsTags.PRIVACY)
+        compose.onNodeWithTag(SettingsTags.PRIVACY).performClick()
+        compose.onNodeWithText(text(R.string.media_no_app)).assertIsDisplayed()
+        compose.runOnIdle { assertTrue(calls.links.isEmpty()) }
+    }
+
+    @Test fun darkThemeAtDoubleFontScaleStillReachesEveryAction() {
+        val calls = content(session(), SettingsState(loading = false), dark = true, fontScale = 2f)
+        for (tag in listOf(SettingsTags.CLEAR_CACHE, SettingsTags.LANGUAGE + "en", SettingsTags.ABOUT, SettingsTags.EXIT)) {
+            scrollTo(tag)
+            compose.onNodeWithTag(tag).assertIsDisplayed()
+        }
+        scrollTo(SettingsTags.CLEAR_CACHE)
+        compose.onNodeWithTag(SettingsTags.CLEAR_CACHE).performClick()
+        compose.runOnIdle { assertEquals(1, calls.clears) }
+    }
+}
