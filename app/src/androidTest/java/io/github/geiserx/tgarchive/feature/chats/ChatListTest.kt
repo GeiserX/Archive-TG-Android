@@ -199,7 +199,7 @@ class ChatListTest {
         // its tag: the fake answers at once, so the footer can be gone before a
         // tag search finds it.
         compose.onNodeWithTag(ChatListTags.LIST).performScrollToIndex(50)
-        compose.waitUntil(5_000) { repo.calls.any { it.offset == 50 } }
+        compose.waitUntil(5_000) { synchronized(repo.calls) { repo.calls.any { it.offset == 50 } } }
         compose.onNodeWithTag(ChatListTags.LIST).performScrollToNode(hasText("last"))
         compose.onNodeWithTag(ChatListTags.LOADING_MORE).assertDoesNotExist()
     }

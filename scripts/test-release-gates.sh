@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Negative controls for the two release gates, run in CI on every pull request.
+# Negative controls for the release gates, run in CI on every pull request.
 #
 #   scripts/test-release-gates.sh
 #
@@ -77,6 +77,25 @@ expect pass "non-release tags ignored" mono v0.1.0 'vproof-1\nv9.9\n'
 expect fail "below the newest" mono v0.1.9 'v0.1.0\nv0.2.0\n'
 expect fail "below a newer patch, junk tags around" mono v0.1.0 'v0.0.100x\nv0.1.0-rc\nv0.1.00\nv0.1.1\n'
 expect fail "malformed tag" mono v0.1 ''
+
+# check-main-ci.sh asks GitHub through gh; a fake gh on PATH answers instead.
+mkdir -p "$tmp/gh"
+cat > "$tmp/gh/gh" <<'GH'
+#!/usr/bin/env bash
+case "$*" in
+  *compare/*) echo "$FAKE_COMPARE" ;;
+  *runs*) echo "$FAKE_RUNS" ;;
+  *) exit 1 ;;
+esac
+GH
+chmod +x "$tmp/gh/gh"
+mainci() { FAKE_COMPARE=$1 FAKE_RUNS=$2 PATH="$tmp/gh:$PATH" "$here/check-main-ci.sh" abc123 owner/repo; }
+expect pass "main CI: main's head, run passed" mainci identical "completed/success"
+expect pass "main CI: older main commit, one rerun passed" mainci behind "completed/failure completed/success"
+expect fail "main CI: commit not on main" mainci diverged "completed/success"
+expect fail "main CI: run failed" mainci identical "completed/failure"
+expect fail "main CI: run still going" mainci identical "in_progress/"
+expect fail "main CI: no run" mainci identical ""
 
 # fold-changelog.sh works on a scratch tree (FOLD_ROOT).
 fold() { # fold <version> <changelog> <fragment-name:content>...

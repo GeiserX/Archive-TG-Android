@@ -3,24 +3,25 @@
 The answers for the Data safety form in Play Console, worked out from the code.
 Nothing here is submitted: store submission is a separate release decision.
 
-Play counts data as **collected** only when it leaves the device to the
-developer or a third party. Data the app sends to a server the user runs and
-chose is not collected by us. Data that stays on the device is not collected
-either. Source: Play Console Help, "Provide information for Google Play's Data
-safety section", the parts on user-chosen endpoints and on-device processing.
+Play counts data as **collected** when the app sends it off the device. Who
+runs the receiving server does not change that, so the sign-in details and the
+search queries the app sends to the user's own server are declared as
+collected. Nothing is collected by the developer: the app has no developer
+server.
 
 ## The form
 
 | Question | Answer | Why |
 |---|---|---|
-| Does your app collect or share any of the required user data types? | **No** | The app has no developer server. It talks only to the server address the user enters (`session/ServerAddress.kt`, `api/HttpArchiveApi.kt`). |
-| Is all of the user data collected by your app encrypted in transit? | Not asked once the answer above is No. If asked: **Yes**, with one note below. | https to any public address. Plain http only to a local-network address (`session/ServerAddress.kt`, `res/xml/network_security_config.xml`). |
-| Do you provide a way for users to request that their data is deleted? | Not asked once the answer above is No. If asked: **Yes**. | Sign out deletes the session, cache and opened files; uninstall deletes everything. Data on the server belongs to the server's owner. |
+| Does your app collect or share any of the required user data types? | **Yes** | The app sends the username, the password or share-link token, and search queries to the server address the user enters, and to no other place (`session/ServerAddress.kt`, `api/HttpArchiveApi.kt`). |
+| Data types collected | **Personal info: User IDs** (username, password or share-link token). **App activity: In-app search history** (search queries). | Each is sent only to the user's server, for **App functionality**, not shared, and required to sign in or to search. The built-in demo sends nothing. |
+| Is all of the user data collected by your app encrypted in transit? | **No** | https to any public address, but plain http is allowed to a local-network address, so a local sign-in can send the password unencrypted. The app refuses http to a public address in `session/ServerAddress.kt` and again per request (`PublicAddress` in `api/`); `res/xml/network_security_config.xml` permits cleartext in general, so those checks are the guard. |
+| Do you provide a way for users to request that their data is deleted? | **No** | The developer holds no user data. The data the app sends lives on the user's own server, and its owner deletes it there. On the device, sign out deletes the session, cache and opened files; uninstall deletes everything. |
 | Data shared with third parties | **None** | No SDKs that send data: no analytics, ads, crash reporting or Google Play Services in `gradle/libs.versions.toml`. |
 | Security practices: committed to the Play Families Policy | **No** | The app is not designed for children. |
 | Independent security review | **No** | |
 
-## What the app handles, and why it is not "collected"
+## What the app handles
 
 | Data | Where it goes | Stored on the device | Deleted when |
 |---|---|---|---|
