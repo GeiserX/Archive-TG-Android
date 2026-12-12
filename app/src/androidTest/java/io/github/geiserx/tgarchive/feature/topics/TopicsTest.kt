@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
@@ -37,10 +39,15 @@ class TopicsTest {
     private val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
     private val opened = mutableListOf<Route>()
 
-    private fun show(repo: FakeListRepository, selected: Route.Thread? = null, onBack: () -> Unit = {}) {
+    private fun show(
+        repo: FakeListRepository,
+        selected: Route.Thread? = null,
+        onBack: () -> Unit = {},
+        onUnavailable: () -> Unit = {},
+    ) {
         compose.setContent {
             TGArchiveTheme(dynamicColor = false) {
-                Topics(session(repo), "club", selected, onOpen = { opened += it }, onBack = onBack)
+                Topics(session(repo), "club", selected, onOpen = { opened += it }, onBack = onBack, onUnavailable = onUnavailable)
             }
         }
     }
@@ -103,5 +110,28 @@ class TopicsTest {
         compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
         waitForTag(TopicListTags.row(9))
         compose.onNodeWithTag(ErrorBannerTags.BANNER).assertDoesNotExist()
+    }
+
+    @Test
+    fun aForumGoneOnRefreshClearsItsTopicsTellsTheShellAndOkLeaves() {
+        var gone = false
+        var back = 0
+        var unavailable = 0
+        val repo = FakeListRepository(
+            topics = { if (gone) throw ArchiveException(ApiError.NotFound) else listOf(Topic(id = 9, title = "Later")) },
+            chat = { chat(it, "Book Club", forum = true) },
+        )
+        show(repo, onBack = { back++ }, onUnavailable = { unavailable++ })
+        waitForTag(TopicListTags.row(9))
+        gone = true
+        // Pull to refresh.
+        compose.onNodeWithTag(TopicListTags.LIST).performTouchInput { swipeDown() }
+        waitForTag(TopicListTags.UNAVAILABLE_OK)
+        compose.onNodeWithTag(TopicListTags.row(9)).assertDoesNotExist()
+        compose.onNodeWithText("Book Club").assertDoesNotExist()
+        compose.onNodeWithText(resources.getString(R.string.chat_unavailable)).assertIsDisplayed()
+        assertEquals(1, unavailable)
+        compose.onNodeWithTag(TopicListTags.UNAVAILABLE_OK).performClick()
+        assertEquals(1, back)
     }
 }

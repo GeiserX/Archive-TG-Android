@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,6 +85,49 @@ class TopicListModelTest {
         advanceUntilIdle()
         assertEquals(1, model.state.value.topics.size)
         assertEquals(ApiError.Timeout, model.state.value.error)
+    }
+
+    @Test fun aRefreshThatFindsTheForumGoneClearsEverything() = runTest {
+        var gone = false
+        val repo = FakeListRepository(
+            topics = { if (gone) throw ArchiveException(ApiError.NotFound) else listOf(topic(1)) },
+            chat = { chat(it, "Book Club", forum = true) },
+        )
+        val model = model(repo)
+        model.open()
+        advanceUntilIdle()
+        gone = true
+        model.refresh()
+        advanceUntilIdle()
+        val state = model.state.value
+        assertTrue(state.unavailable)
+        assertEquals(emptyList<Topic>(), state.topics)
+        assertNull(state.chat)
+        assertNull(state.error)
+        // Gone stays gone: neither open nor refresh asks again.
+        model.open()
+        model.refresh()
+        advanceUntilIdle()
+        assertEquals(2, repo.topicCalls)
+    }
+
+    @Test fun anOfflineRefreshKeepsTheForumAndItsTopics() = runTest {
+        var offline = false
+        val repo = FakeListRepository(
+            topics = { if (offline) throw ArchiveException(ApiError.Offline) else listOf(topic(1)) },
+            chat = { chat(it, "Book Club", forum = true) },
+        )
+        val model = model(repo)
+        model.open()
+        advanceUntilIdle()
+        offline = true
+        model.refresh()
+        advanceUntilIdle()
+        val state = model.state.value
+        assertFalse(state.unavailable)
+        assertEquals(listOf(1L), state.topics.map { it.id })
+        assertEquals("Book Club", state.chat?.title)
+        assertEquals(ApiError.Offline, state.error)
     }
 
     @Test fun topicColoursOutOfRangeFallBackToTheAccent() {
