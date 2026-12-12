@@ -63,7 +63,7 @@ class DemoArchiveRepositoryTest {
     @Test fun everyRowDecodesWithTheServerModels() = runBlocking {
         assertEquals(0, demo.droppedRows)
         val chats = allChats()
-        assertEquals(15, demo.chats(limit = 200).total)
+        assertEquals(15L, demo.chats(limit = 200).total)
         assertEquals(1L, demo.archivedCount())
         assertEquals(16, chats.map { it.ref }.toSet().size)
         assertEquals(2, demo.folders().size)
