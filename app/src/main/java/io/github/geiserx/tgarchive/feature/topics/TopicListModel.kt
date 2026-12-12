@@ -77,10 +77,11 @@ class TopicListModel(
                             repository.chat(ref)
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (e: ArchiveException) {
-                            // A gone chat makes the topics unavailable too; other
-                            // failures only cost the title.
-                            if (e.error == ApiError.NotFound) throw e
+                        } catch (_: ArchiveException) {
+                            // The chat row only supplies the title. Topics that
+                            // load prove the forum is readable, so a failed or
+                            // missing row (404 included) costs the title only;
+                            // a topics 404 is what marks the forum unavailable.
                             null
                         }
                         if (chat != null) _state.update { it.copy(chat = chat) }
