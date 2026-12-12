@@ -87,7 +87,7 @@ jobs:
           TGA_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
           TGA_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
           TGA_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
-        run: ./gradlew bundleRelease
+        run: ./scripts/gradle-retry.sh ./gradlew bundleRelease
 
       - name: Build the APK, signed with the app signing key
         env:
@@ -95,7 +95,7 @@ jobs:
           TGA_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           TGA_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           TGA_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: ./scripts/gradle-retry.sh ./gradlew assembleRelease
 
       - name: Remove the keystores
         if: always()
