@@ -1,0 +1,65 @@
+language: "en-US"
+tone_instructions: "Be direct and concise. No fluff."
+
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  collapse_walkthrough: true
+  poem: false
+  sequence_diagrams: false
+  suggested_reviewers: false
+  auto_review:
+    enabled: true
+    drafts: false
+    ignore_title_keywords:
+      - "WIP"
+      - "DO NOT REVIEW"
+  path_filters:
+    - "!**/build/**"
+    - "!.gradle/**"
+    - "!gradle/wrapper/gradle-wrapper.jar"
+    - "!**/*.apk"
+    - "!**/*.aab"
+    - "!docs/images/**"
+  path_instructions:
+    - path: "app/src/main/**"
+      instructions: |
+        Check Kotlin coroutine and Flow correctness (structured concurrency, no GlobalScope, cancellation, main-safe
+        I/O), Compose state handling (remember, rememberSaveable, recomposition cost) and error handling.
+        The app is read-only: flag any request other than the GET routes and the login and logout POSTs in docs/API.md.
+        No hardcoded credentials, server addresses, hostnames or personal data. Never usesCleartextTraffic="true"
+        for every host. The app name is "TG Archive"; flag "Telegram" in any user-facing name, and Telegram's own logo.
+    - path: "app/src/main/AndroidManifest.xml"
+      instructions: |
+        Flag any permission the app does not need: it reads from one server the user enters, nothing else.
+    - path: "**/*.gradle.kts"
+      instructions: |
+        Versions come from the version catalog (gradle/libs.versions.toml), never inline. No dependency that
+        adds analytics, ads or tracking.
+    - path: ".github/workflows/**"
+      instructions: |
+        Actions are pinned to a commit SHA. A gate must be able to fail: a new check comes with a negative control.
+  tools:
+    gitleaks:
+      enabled: true
+    actionlint:
+      enabled: true
+    yamllint:
+      enabled: true
+    markdownlint:
+      enabled: true
+    detekt:
+      enabled: true
+    shellcheck:
+      enabled: true
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  learnings:
+    scope: "local"
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
