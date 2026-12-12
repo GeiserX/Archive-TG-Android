@@ -6,9 +6,11 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import io.github.geiserx.tgarchive.session.Hints
 import io.github.geiserx.tgarchive.session.SessionStore
 import io.github.geiserx.tgarchive.session.SessionVault
@@ -20,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -65,13 +68,28 @@ class ShareLinkRecreationTest {
     }
 
     private fun linkSurvivesRecreation(intent: Intent) {
-        ActivityScenario.launch<MainActivity>(intent.setClass(app, MainActivity::class.java)).use { scenario ->
+        // Started through Instrumentation, not ActivityScenario: the activity
+        // strips the link from its intent, and ActivityScenario finds its
+        // activity by comparing intents, so it would never see this one.
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val launch = intent.setClass(app, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        val first = instrumentation.startActivitySync(launch) as MainActivity
+        try {
             waitFor(RootTags.RESTORING)
-            scenario.recreate()
+            instrumentation.runOnMainSync { first.recreate() }
+            instrumentation.waitForIdleSync()
+            assertTrue("the activity was not recreated", first.isDestroyed)
             waitFor(RootTags.RESTORING)
             vault.open.complete(Unit)
             waitFor(RootTags.CONNECT)
             compose.onNodeWithTag("connect.address").assertTextContains("archive.example", substring = true)
+        } finally {
+            instrumentation.runOnMainSync {
+                ActivityLifecycleMonitorRegistry.getInstance()
+                    .getActivitiesInStage(Stage.RESUMED)
+                    .forEach { it.finish() }
+            }
         }
     }
 
