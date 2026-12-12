@@ -43,6 +43,22 @@ class ThreadViewModelTest {
         assertNull(model.state.value.placement?.anchor)
     }
 
+    @Test fun restoredManualScrollTakesPriorityOverSearchEvenOnRetry() = runTest(main) {
+        val model = model(20)
+        repo.respond = { throw ArchiveException(ApiError.Offline) }
+        model.open(restoredTop = 80)
+        advanceUntilIdle()
+        assertNull(model.state.value.placement)
+        repo.respond = { if (it is Cursor.After) page(81) else page(80) }
+        model.retry()
+        advanceUntilIdle()
+        model.open(restoredTop = 80)
+        advanceUntilIdle()
+        assertEquals(listOf(Cursor.BeforeId(81), Cursor.BeforeId(81), Cursor.After(80)), repo.calls)
+        assertEquals(Placement(1, null), model.state.value.placement)
+        assertNull(ThreadViewport(manual = false, top = 80).manualTop)
+    }
+
     @Test fun anchorLoadsContextOnceAndKeepsTopicOnBothEdges() = runTest(main) {
         val model = model(80)
         repo.respond = { cursor ->
