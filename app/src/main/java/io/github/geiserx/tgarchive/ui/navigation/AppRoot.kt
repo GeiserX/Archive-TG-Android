@@ -134,7 +134,9 @@ private fun WithWarning(warning: String?, onDismiss: () -> Unit, content: @Compo
             )
         }
         // The banner took the status bar's space, so the screen does not add it again.
-        Box(Modifier.weight(1f).then(if (warning != null) Modifier.consumeWindowInsets(top) else Modifier)) {
+        // Only the top: the form still pads itself for side cutouts and bars.
+        val consumed = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+        Box(Modifier.weight(1f).then(if (warning != null) Modifier.consumeWindowInsets(consumed) else Modifier)) {
             content()
         }
     }
