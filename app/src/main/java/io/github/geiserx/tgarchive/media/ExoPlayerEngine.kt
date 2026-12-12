@@ -1,0 +1,163 @@
+package io.github.geiserx.tgarchive.media
+
+import android.content.Context
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import io.github.geiserx.tgarchive.api.MediaSource
+import io.github.geiserx.tgarchive.session.Session
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import okhttp3.OkHttpClient
+
+/**
+ * One ExoPlayer on the session's own OkHttp client. Media3 keeps no byte cache
+ * of its own: ranges go through the client, which keeps partial responses out
+ * of its cache (docs/DESIGN.md "One transport").
+ */
+@OptIn(UnstableApi::class)
+class ExoPlayerEngine(context: Context, client: OkHttpClient?) : PlayerEngine {
+    private val exo: ExoPlayer = ExoPlayer.Builder(context)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(MediaDataSources.factory(context, client)))
+        .setHandleAudioBecomingNoisy(true)
+        .build()
+    private var events: PlayerEngine.Events? = null
+    private var announced = false
+
+    private val listener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            when (playbackState) {
+                Player.STATE_READY -> if (!announced) {
+                    announced = true
+                    events?.ready(exo.duration.takeIf { it != C.TIME_UNSET && it > 0 })
+                }
+                Player.STATE_ENDED -> events?.ended()
+                else -> Unit
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                events?.pausedBySystem()
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            events?.failed(PlaybackErrors.status(error.errorCode))
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            if (PlaybackErrors.unplayable(tracks)) events?.failed(PlaybackStatus.UNSUPPORTED)
+        }
+    }
+
+    init {
+        exo.addListener(listener)
+    }
+
+    override val player: Player get() = exo
+    override val positionMs: Long get() = exo.currentPosition
+
+    override fun load(source: MediaSource, events: PlayerEngine.Events, loop: Boolean, muted: Boolean) {
+        this.events = events
+        announced = false
+        val uri = MediaDataSources.uri(source)
+        if (uri == null) {
+            exo.clearMediaItems()
+            events.failed(PlaybackStatus.FAILED)
+            return
+        }
+        // A muted loop (a GIF) must not take audio focus from another app.
+        exo.setAudioAttributes(attributes, !muted)
+        exo.volume = if (muted) 0f else 1f
+        exo.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        exo.setMediaItem(MediaItem.fromUri(uri))
+        exo.prepare()
+    }
+
+    override fun play() = exo.play()
+    override fun pause() = exo.pause()
+    override fun rewind() = exo.seekTo(0)
+
+    override fun release() {
+        events = null
+        exo.removeListener(listener)
+        exo.release()
+    }
+
+    companion object {
+        private val attributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+
+        /** The app's inline playback: one engine per session, on that session's client. */
+        fun playback(context: Context, scope: CoroutineScope): SharedPlayback {
+            val app = context.applicationContext
+            return SharedPlayback(scope, { session: Session -> ExoPlayerEngine(app, MediaPolicy.client(session)) })
+        }
+    }
+}
+
+/** How Media3 reaches a [MediaSource]. */
+@OptIn(UnstableApi::class)
+object MediaDataSources {
+    /** Archive files through [client]; bundled demo files from the assets. No client means no network at all. */
+    fun factory(context: Context, client: OkHttpClient?): DataSource.Factory =
+        DefaultDataSource.Factory(context, client?.let { OkHttpDataSource.Factory(it) } ?: OfflineDataSource.Factory)
+
+    fun uri(source: MediaSource): Uri? = when (source) {
+        is MediaSource.Remote -> Uri.parse(source.url.toString())
+        is MediaSource.Asset -> Uri.parse("asset:///" + source.path.trimStart('/'))
+        MediaSource.Missing -> null
+    }
+
+    /** Refuses every network read, for the demo, which must never construct a network client. */
+    private class OfflineDataSource : DataSource {
+        override fun addTransferListener(transferListener: TransferListener) = Unit
+        override fun open(dataSpec: DataSpec): Long = throw IOException("No network in this session")
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = throw IOException("Not open")
+        override fun getUri(): Uri? = null
+        override fun close() = Unit
+
+        object Factory : DataSource.Factory {
+            override fun createDataSource(): DataSource = OfflineDataSource()
+        }
+    }
+}
+
+/** How a Media3 failure reads to the user, like iOS `PlayerFactory.readiness(for:)`. */
+object PlaybackErrors {
+    private val unsupported = setOf(
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+    )
+
+    /** The device cannot read or decode the file, or it did not load (offline, refused, server error). */
+    fun status(errorCode: Int): PlaybackStatus =
+        if (errorCode in unsupported) PlaybackStatus.UNSUPPORTED else PlaybackStatus.FAILED
+
+    /** The file loaded but this device has no decoder for any of its tracks. */
+    fun unplayable(tracks: Tracks): Boolean =
+        tracks.groups.isNotEmpty() && tracks.groups.none { it.isSupported }
+}
