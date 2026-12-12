@@ -1,0 +1,227 @@
+package io.github.geiserx.tgarchive.session
+
+import io.github.geiserx.tgarchive.api.*
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.*
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.Headers.Companion.headersOf
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessionStoreTest {
+    private val server = MockWebServer().apply { start() }
+    private val base = server.url("/archive").toString()
+    private val vault = MemoryVault()
+    private val wipes = mutableListOf<Pair<Long, Boolean>>()
+    private val signedOut = """{"auth_required":true,"authenticated":false}"""
+    private val signedIn = """{"auth_required":true,"authenticated":true,"role":"viewer","no_download":false}"""
+    private val open = """{"auth_required":false,"authenticated":false}"""
+
+    @After fun close() = server.close()
+
+    private fun store(scope: CoroutineScope) = SessionStore(vault, scope, { error("Unexpected demo") },
+        { generation, ending -> wipes += generation to ending }, null)
+
+    private fun reply(body: String, code: Int = 200, cookie: Boolean = false) {
+        val headers = if (cookie) headersOf("Set-Cookie", "viewer_auth=fixture; HttpOnly; Path=/") else headersOf()
+        server.enqueue(MockResponse(code, headers, body))
+    }
+
+    private fun next() = checkNotNull(server.takeRequest(3, TimeUnit.SECONDS))
+    private fun SessionStore.ready() = (phase.value as Phase.Ready).session
+    private fun SessionStore.form() = phase.value as Phase.SignIn
+
+    private suspend fun fails(expected: ApiError, action: suspend () -> Unit) {
+        try {
+            action()
+            fail("Expected $expected")
+        } catch (e: ArchiveException) {
+            assertEquals(expected, e.error)
+        }
+    }
+
+    @Test fun probeSignInVerifyClearAndSignOut() = runBlocking {
+        val store = store(this)
+        store.restore()
+        assertEquals(Phase.Connect, store.phase.value)
+        reply(signedOut)
+        store.connect("$base/#x=1&token=A%2Bb+c")
+        assertNull(next().headers["Cookie"])
+        assertEquals("A%2Bb+c", store.form().prefilledToken)
+        store.changeServer()
+        assertTrue(store.canCancel)
+        store.cancelChange()
+        reply("""{"success":true,"role":"master","no_download":true}""", cookie = true)
+        reply(signedIn)
+        store.signIn(" reader ", " p ")
+        assertEquals("""{"username":"reader","password":" p "}""", next().body?.utf8())
+        assertEquals("viewer_auth=fixture", next().headers["Cookie"])
+        val session = store.ready()
+        assertEquals(Role.VIEWER, session.role)
+        assertFalse(session.noDownload)
+        assertEquals("fixture", vault.saved?.value)
+        assertEquals("reader", store.lastUsername)
+        store.clearCache()
+        assertNotNull(vault.saved)
+        reply("""{"success":true}""")
+        store.signOut()
+        val logout = next()
+        assertEquals("/archive/api/logout", logout.target)
+        assertEquals("viewer_auth=fixture", logout.headers["Cookie"])
+        assertNull(vault.saved)
+        assertNull(store.form().reason)
+        assertNull(store.form().prefilledToken)
+        assertEquals(listOf(session.generation to false, session.generation to true), wipes)
+    }
+
+    @Test fun refusesWrongDestinationAndReleasesRejectedCandidate() = runBlocking {
+        val store = store(this)
+        reply(signedOut)
+        store.connect(base)
+        fails(ApiError.DifferentServer) { store.signInWithToken("https://other.example/#token=demo") }
+        assertEquals(1, server.requestCount)
+        reply("""{"success":true}""", cookie = true)
+        reply(signedOut)
+        reply("""{"success":true}""")
+        fails(ApiError.InvalidLink) { store.signInWithToken("$base/#token=A+b%2F") }
+        next()
+        assertEquals("""{"token":"A+b%2F"}""", next().body?.utf8())
+        next()
+        assertEquals("/archive/api/logout", next().target)
+        assertNull(vault.saved)
+        reply("""{"success":true}""")
+        fails(ApiError.InvalidLink) { store.signInWithToken("demo") }
+        reply("""{"success":false}""")
+        fails(ApiError.WrongCredentials) { store.signIn("reader", "p") }
+    }
+
+    @Test fun setupAndProxyTakePrecedenceAndAnonymousNeverSendsACookie() = runBlocking {
+        val store = store(this)
+        reply("""{"auth_required":false,"authenticated":true,"setup_required":1,"proxy_auth":1}""")
+        fails(ApiError.SetupRequired) { store.connect(base) }
+        reply("""{"auth_required":false,"authenticated":true,"proxy_auth":true}""")
+        fails(ApiError.ProxyAuth) { store.connect(base) }
+        reply(open, cookie = true)
+        store.connect(base)
+        assertEquals(Role.ANONYMOUS, store.ready().role)
+        assertNull(vault.saved?.value)
+        reply("{}", cookie = true)
+        reply("{}")
+        repeat(2) { store.ready().repository.stats() }
+        repeat(3) { next() }
+        repeat(2) { assertNull(next().headers["Cookie"]) }
+        store.signOut()
+        assertEquals(Phase.Connect, store.phase.value)
+        assertEquals(5, server.requestCount)
+        reply(signedOut)
+        store.connect(base)
+        reply("""{"success":true}""")
+        reply(open)
+        store.signIn("reader", "p")
+        assertEquals(Role.ANONYMOUS, store.ready().role)
+    }
+
+    @Test fun concurrentSignInAndStaleRevocationsAreIgnored() = runBlocking {
+        val store = store(this)
+        reply(signedOut)
+        store.connect(base)
+        next()
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { store.signInWithToken("demo") }
+        next()
+        store.signIn("reader", "p")
+        reply("""{"success":true}""", cookie = true)
+        reply("""{"auth_required":true,"authenticated":true,"role":"token","no_download":true}""")
+        first.join()
+        assertEquals(3, server.requestCount)
+        val old = store.ready()
+        assertTrue(old.noDownload)
+        assertEquals(Role.TOKEN, old.role)
+        reply("", 401)
+        try {
+            old.repository.stats()
+        } catch (_: ArchiveException) {
+            // The 401 callback can win the race with response delivery.
+        } catch (_: CancellationException) {
+            // The old generation was already cancelled.
+        }
+        withTimeout(3000) { store.phase.first { it is Phase.SignIn } }
+        assertEquals(EndReason.ENDED, store.form().reason)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        repeat(3) { store.sessionEnded(old.generation) }
+        assertNotEquals(old.generation, store.ready().generation)
+        assertEquals(listOf(old.generation to true), wipes)
+        assertEquals(6, server.requestCount)
+    }
+
+    @Test fun restoreRefreshesRestrictionsAndPreservesLoginOnOutage() = runBlocking {
+        vault.saved = record()
+        val store = store(this)
+        reply(signedIn)
+        store.restore()
+        assertTrue(store.ready().noDownload)
+        withTimeout(3000) { store.phase.first { it is Phase.Ready && !it.session.noDownload } }
+        assertEquals("viewer_auth=fixture", next().headers["Cookie"])
+        assertFalse(checkNotNull(vault.saved).noDownload)
+        val restored = store(this)
+        reply("", 503)
+        restored.restore()
+        withTimeout(3000) { restored.connectionProblem.first { it != null } }
+        assertEquals(ApiError.DatabaseUnavailable, restored.connectionProblem.value)
+        assertNotNull(vault.saved)
+        restored.dismissConnectionProblem()
+        assertNull(restored.connectionProblem.value)
+        reply("", 503)
+        restored.signOut()
+        assertEquals(EndReason.LOCAL_ONLY, restored.form().reason)
+        assertNull(vault.saved)
+    }
+
+    @Test fun expiredAndCorruptRecordsNeverSendRequests() = runBlocking {
+        vault.saved = record(expiry = 1)
+        val expired = store(this)
+        expired.restore()
+        assertEquals(EndReason.EXPIRED, expired.form().reason)
+        assertNull(vault.saved)
+        vault.saved = record(address = "bad url")
+        val corrupt = store(this)
+        corrupt.restore()
+        assertEquals(Phase.Connect, corrupt.phase.value)
+        assertNull(vault.saved)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun bothMethodsShareOneCooldownWithoutRetry() = runTest {
+        val store = store(backgroundScope)
+        reply(signedOut)
+        store.connect(base)
+        reply("", 429)
+        fails(ApiError.RateLimited) { store.signIn("reader", "p") }
+        fails(ApiError.RateLimited) { store.signInWithToken("demo") }
+        advanceTimeBy(59_999)
+        assertTrue(store.rateLimited.value)
+        advanceTimeBy(1)
+        runCurrent()
+        assertFalse(store.rateLimited.value)
+        assertEquals(2, server.requestCount)
+    }
+
+    private fun record(expiry: Long = Long.MAX_VALUE, address: String = base) =
+        StoredSession(address, "reader", "VIEWER", true, "fixture", expiry, false, "/")
+
+    private class MemoryVault : SessionVault {
+        var saved: StoredSession? = null
+        var last = Hints()
+        override suspend fun load() = saved
+        override suspend fun save(session: StoredSession) { saved = session }
+        override suspend fun clear() { saved = null }
+        override suspend fun hints() = last
+        override suspend fun remember(hints: Hints) { last = hints }
+    }
+}

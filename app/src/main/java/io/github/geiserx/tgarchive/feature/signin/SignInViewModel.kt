@@ -1,0 +1,66 @@
+package io.github.geiserx.tgarchive.feature.signin
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.ArchiveException
+import io.github.geiserx.tgarchive.session.Phase
+import io.github.geiserx.tgarchive.session.SessionActions
+import kotlinx.coroutines.launch
+
+internal fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
+
+class SignInViewModel : ViewModel() {
+    private var form: Phase.SignIn? = null
+    var username by mutableStateOf("")
+    var password by mutableStateOf(TextFieldValue())
+    var token by mutableStateOf(TextFieldValue())
+    var reveal by mutableStateOf(false)
+    var share by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<ApiError?>(null)
+        private set
+
+    fun bind(phase: Phase.SignIn, lastUsername: String?) {
+        if (phase === form) return
+        clear()
+        form = phase
+        username = lastUsername.orEmpty()
+        share = phase.prefilledToken != null
+        token = atEnd(phase.prefilledToken.orEmpty())
+        error = null
+    }
+
+    fun canSubmit(limited: Boolean) = !busy && !limited &&
+        if (share) token.text.isNotBlank() else username.isNotBlank() && password.text.isNotEmpty()
+
+    fun submit(actions: SessionActions, limited: Boolean) {
+        if (!canSubmit(limited)) return
+        error = null
+        busy = true
+        viewModelScope.launch {
+            try {
+                if (share) actions.signInWithToken(token.text.trim())
+                else actions.signIn(username.trim(), password.text)
+                clear()
+            } catch (failure: ArchiveException) {
+                error = failure.error
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun clear() {
+        form = null
+        reveal = false
+        password = TextFieldValue()
+        token = TextFieldValue()
+    }
+
+    override fun onCleared() = clear()
+}

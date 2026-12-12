@@ -1,0 +1,113 @@
+package io.github.geiserx.tgarchive.feature.signin
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.ArchiveException
+import io.github.geiserx.tgarchive.feature.connect.FormActions
+import io.github.geiserx.tgarchive.session.Phase
+import io.github.geiserx.tgarchive.session.ServerAddress
+import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+class SignInScreenTest {
+    @get:Rule val compose = createComposeRule()
+    private val phase = Phase.SignIn(ServerAddress.parse("archive.example"))
+    private val model = SignInViewModel()
+    private fun node(key: String) = compose.onNodeWithTag("signin.$key")
+
+    @Test fun passwordPasteTrimsOneClipboardItemAndRevealKeepsFocusAndSelection() {
+        model.bind(phase, null)
+        compose.setContent { TGArchiveTheme { SignInForm(model, phase, FormActions(), false) {} } }
+        node("submit").assertIsNotEnabled()
+        node("username").performScrollTo().performTextInput("reader")
+        node("username").performImeAction()
+        node("password").assertIsFocused()
+        compose.runOnIdle {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val clip = ClipData.newPlainText("test", "  ").apply { addItem(ClipData.Item("  p a  \n")) }
+            checkNotNull(context.getSystemService(ClipboardManager::class.java)).setPrimaryClip(clip)
+        }
+        node("pastePassword").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(atEnd("p a"), model.password) }
+        node("reveal").performScrollTo().performClick()
+        node("password").assertIsFocused().assertTextContains("p a")
+        compose.runOnIdle { assertEquals(atEnd("p a"), model.password) }
+        node("submit").assertIsEnabled()
+    }
+
+    @Test fun typedPasswordIsVerbatimAndSingleSubmissionClearsBothDraftsOnSuccess() {
+        model.bind(phase, " reader ")
+        val pending = CompletableDeferred<Unit>()
+        val attempts = mutableListOf<Pair<String, String>>()
+        val actions = object : FormActions() {
+            override suspend fun signIn(username: String, password: String) {
+                attempts += username to password
+                pending.await()
+                if (attempts.size == 1) throw ArchiveException(ApiError.WrongCredentials)
+            }
+        }
+        compose.setContent { TGArchiveTheme { SignInForm(model, phase, actions, false) {} } }
+        node("password").performScrollTo().performTextInput(" p ")
+        node("password").performImeAction()
+        node("submit").assertIsNotEnabled()
+        compose.runOnIdle { pending.complete(Unit) }
+        compose.waitUntil { model.error == ApiError.WrongCredentials }
+        node("submit").performClick()
+        compose.waitUntil { attempts.size == 2 && !model.busy }
+        compose.runOnIdle {
+            assertEquals(listOf("reader" to " p ", "reader" to " p "), attempts)
+            assertTrue(model.password.text.isEmpty())
+            assertTrue(model.token.text.isEmpty())
+        }
+    }
+
+    @Test fun longLinkAndSecondPasteRemainVisibleAfterRepeatedHeightChanges() {
+        val linkPhase = Phase.SignIn(phase.server, "a")
+        model.bind(linkPhase, null)
+        val tall = mutableStateOf(true)
+        val limited = mutableStateOf(false)
+        var sent: String? = null
+        val actions = object : FormActions() {
+            override suspend fun signInWithToken(token: String) { sent = token }
+        }
+        compose.setContent {
+            TGArchiveTheme {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(1.4f)) {
+                    SignInForm(model, linkPhase, actions, limited.value,
+                        Modifier.imePadding().height(if (tall.value) 480.dp else 240.dp)) {}
+                }
+            }
+        }
+        node("token").performScrollTo().performClick()
+        node("token").performTextReplacement("x".repeat(240))
+        repeat(12) { index ->
+            compose.runOnIdle { tall.value = !tall.value }
+            if (index == 0) node("token").performTextReplacement("A+b%2F".repeat(80))
+            compose.waitForIdle()
+            val field = node("token").assertIsFocused().assertIsDisplayed().fetchSemanticsNode()
+            val submit = node("submit").assertIsDisplayed().fetchSemanticsNode()
+            assertTrue(field.boundsInRoot.bottom <= submit.boundsInRoot.top + 1f)
+            assertTrue(field.boundsInRoot.height >= field.size.height - 1f)
+        }
+        compose.runOnIdle { limited.value = true }
+        node("submit").assertIsNotEnabled()
+        node("accountTab").performScrollTo().performClick()
+        node("submit").assertIsNotEnabled()
+        compose.runOnIdle { limited.value = false }
+        node("linkTab").performScrollTo().performClick()
+        node("submit").performClick()
+        compose.runOnIdle { assertEquals("A+b%2F".repeat(80), sent) }
+    }
+}
