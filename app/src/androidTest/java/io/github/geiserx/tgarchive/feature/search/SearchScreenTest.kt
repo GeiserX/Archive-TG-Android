@@ -212,7 +212,8 @@ class SearchScreenTest {
         }
         show()
         search("q")
-        waitFor(SearchTags.row("a", 20))
+        // Rows below the window are not composed, so wait for the first one, then scroll.
+        waitFor(SearchTags.row("a", 1))
         compose.onNodeWithTag(SearchTags.LIST).performScrollToNode(hasTestTag(SearchTags.row("a", 20)))
         waitFor(SearchTags.row("a", 21))
         compose.onNodeWithTag(SearchTags.LIST).performScrollToNode(hasTestTag(SearchTags.row("a", 25)))
