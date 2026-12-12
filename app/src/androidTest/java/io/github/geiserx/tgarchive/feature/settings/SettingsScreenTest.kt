@@ -232,7 +232,7 @@ class SettingsScreenTest {
         val calls = content(session(), SettingsState(loading = false), noBrowser = true)
         scrollTo(SettingsTags.PRIVACY)
         compose.onNodeWithTag(SettingsTags.PRIVACY).performClick()
-        compose.onNodeWithText(text(R.string.media_no_app)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.settings_link_no_app)).assertIsDisplayed()
         compose.runOnIdle { assertTrue(calls.links.isEmpty()) }
     }
 

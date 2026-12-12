@@ -57,12 +57,25 @@ class ConnectViewModelTest {
         assertEquals(listOf("archive.example"), actions.inputs)
     }
 
-    @Test fun pendingLookupBlocksDuplicatesAndFailureAllowsRetry() = runTest(main) {
+    @Test fun pendingLookupBlocksDuplicatesAndAnUnresolvableNameStillConnects() = runTest(main) {
         val pending = CompletableDeferred<List<InetAddress>>()
         var lookups = 0
         val model = ConnectViewModel {
             if (++lookups == 1) pending.await() else listOf(nonLocal)
         }
+        model.edit("archive.example")
+        model.submit(actions) { error("unexpected prompt") }
+        runCurrent()
+        assertTrue(model.busy)
+        model.submit(actions) { error("duplicate submission") }
+        // Not resolvable on the device (offline, or only through a proxy): no local
+        // address to ask for, so the connection itself runs and reports.
+        pending.completeExceptionally(UnknownHostException())
+        advanceUntilIdle()
+        assertEquals(1, lookups)
+        assertEquals(listOf("archive.example"), actions.inputs)
+        assertEquals(null, model.error)
+    }
         model.edit("archive.example")
         model.submit(actions) { error("unexpected prompt") }
         runCurrent()

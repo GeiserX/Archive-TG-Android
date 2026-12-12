@@ -452,6 +452,9 @@ class SearchViewModelTest {
         model.retry()
         runCurrent()
         assertEquals("retry of q is refused while the field says qr", listOf(0, 1), offsets)
+        model.loadMore()
+        runCurrent()
+        assertEquals("q's next page does not start while the field says qr", listOf(0, 1), offsets)
     }
 
     @Test fun aFailedNextPageKeepsTheRowsAndRetryResumesAtTheSameOffset() = runTest {

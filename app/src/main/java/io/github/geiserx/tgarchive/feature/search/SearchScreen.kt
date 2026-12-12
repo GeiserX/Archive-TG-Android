@@ -34,7 +34,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,14 +87,14 @@ fun SearchScreen(
     listState: LazyListState = rememberLazyListState(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // A new search starts at its first hit. The last query the list showed is
-    // saved, so rotation, Back and next pages keep the position.
-    var listedQuery by rememberSaveable { mutableStateOf(state.appliedQuery) }
-    LaunchedEffect(state.appliedQuery) {
-        val applied = state.appliedQuery
-        if (applied == listedQuery) return@LaunchedEffect
-        listedQuery = applied
-        if (applied != null) listState.scrollToItem(0)
+    // A new search starts at its first hit. Only an opaque revision of the
+    // list is saved (never the query), so rotation, Back and next pages keep
+    // the position.
+    var listedRevision by rememberSaveable { mutableLongStateOf(state.listRevision) }
+    LaunchedEffect(state.listRevision) {
+        if (state.listRevision == listedRevision) return@LaunchedEffect
+        listedRevision = state.listRevision
+        if (state.appliedQuery != null) listState.scrollToItem(0)
     }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -147,7 +147,10 @@ fun SearchScreen(
                             Modifier.fillMaxWidth().padding(16.dp).testTag(SearchTags.LOADING_MORE),
                             contentAlignment = Alignment.Center,
                         ) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
-                        LaunchedEffect(state.appliedQuery, state.results.size, state.nextOffset) { viewModel.loadMore() }
+                        // Also when the field returns to the listed query, or a load ends.
+                        LaunchedEffect(state.appliedQuery, state.results.size, state.nextOffset, viewModel.query, state.isLoading) {
+                            viewModel.loadMore()
+                        }
                     }
                 }
                 if (state.reachedOffsetLimit) {

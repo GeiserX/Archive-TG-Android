@@ -34,6 +34,11 @@ data class SearchState(
     val appliedQuery: String? = null,
     /** The offset of the next page: every row the server sent, repeats included. */
     val nextOffset: Int = 0,
+    /**
+     * Changes each time a new query's rows replace the list, so the screen can
+     * scroll to the top without saving the query text itself.
+     */
+    val listRevision: Long = 0,
 ) {
     /** More rows exist and the server still takes the offset they start at. */
     val canLoadMore: Boolean get() = hasMore && error == null && nextOffset <= SearchViewModel.MAX_OFFSET
@@ -79,6 +84,8 @@ class SearchViewModel(
     var query: String by mutableStateOf("")
         private set
 
+    /** Never reset, so a cleared field and a new search still change [SearchState.listRevision]. */
+    private var nextRevision = System.nanoTime()
     private var typing: Job? = null
     private var load: Job? = null
     /** Bumped by every load and by clearing; an answer for an older one is dropped. */
@@ -107,6 +114,8 @@ class SearchViewModel(
         val current = mutableState.value
         val query = current.appliedQuery ?: return
         if (!current.canLoadMore || load != null) return
+        // The field asks for another query: its own search replaces these rows.
+        if (normalized(this.query) != query) return
         val offset = current.nextOffset
         // Undispatched, so the load is registered before this returns and a
         // second call in the same frame cannot start the same page again.
@@ -143,7 +152,7 @@ class SearchViewModel(
         load?.cancel()
         load = null
         generation++
-        mutableState.value = SearchState()
+        mutableState.value = SearchState(listRevision = mutableState.value.listRevision)
     }
 
     /**
@@ -184,6 +193,7 @@ class SearchViewModel(
                     nextOffset = page.results.size,
                     appliedQuery = query,
                     error = null,
+                    listRevision = if (it.appliedQuery != query) ++nextRevision else it.listRevision,
                 )
             }
         } catch (failure: ArchiveException) {
@@ -191,7 +201,7 @@ class SearchViewModel(
             mutableState.update {
                 // A failed new query shows no rows from the one before.
                 val base = if (it.appliedQuery != query) {
-                    it.copy(results = emptyList(), hasMore = false, indexed = true, nextOffset = 0)
+                    it.copy(results = emptyList(), hasMore = false, indexed = true, nextOffset = 0, listRevision = ++nextRevision)
                 } else {
                     it
                 }

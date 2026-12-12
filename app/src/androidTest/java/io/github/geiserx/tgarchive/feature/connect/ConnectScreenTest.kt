@@ -8,6 +8,7 @@ import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
+import java.net.InetAddress
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
@@ -28,7 +29,8 @@ class ConnectScreenTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun emptyLoadingFailureRetryAndDemo() {
-        val model = ConnectViewModel()
+        // A public address, so no lookup or permission step depends on the test device.
+        val model = ConnectViewModel(resolve = { listOf(InetAddress.getByAddress(byteArrayOf(203.toByte(), 0, 113, 10))) })
         val pending = CompletableDeferred<Unit>()
         var attempts = 0
         var demos = 0

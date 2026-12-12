@@ -117,6 +117,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             try {
                 actions.signOut()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: ArchiveException) {
+                // The session store has already left; only deleting the saved login failed.
+                current.update { it.copy(error = error.error, failed = null) }
             } finally {
                 current.update { it.copy(leaving = false) }
             }

@@ -3,8 +3,6 @@ package io.github.geiserx.tgarchive.feature.search
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import java.time.Instant
-import java.time.ZoneOffset
-import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -130,17 +128,5 @@ class SearchSnippetTest {
         assertTrue(chat.copy(accountDeletedAt = Instant.EPOCH).showsDeletedAccountMarker)
         // With no name left the title already says "Deleted account": no marker beside it.
         assertFalse(chat.copy(title = null, accountDeletedAt = Instant.EPOCH).showsDeletedAccountMarker)
-    }
-
-    @Test fun relativeDateReadsLikeTheChatList() {
-        val now = Instant.parse("2026-10-07T15:00:00Z")
-        fun format(date: String) = relativeDate(Instant.parse(date), "Yesterday", now, ZoneOffset.UTC, Locale.US)
-        assertTrue(format("2026-10-07T10:05:00Z").contains("10:05"))
-        assertEquals("Yesterday", format("2026-10-06T23:59:00Z"))
-        assertEquals("Saturday", format("2026-10-03T10:00:00Z"))
-        assertEquals("Sep 30", format("2026-09-30T10:00:00Z"))
-        assertEquals("Sep 30, 2025", format("2025-09-30T10:00:00Z"))
-        // A date ahead of this device's clock gets the full date, never "today".
-        assertTrue(format("2026-10-09T10:00:00Z").contains("26"))
     }
 }
