@@ -14,6 +14,7 @@ internal class ViewerCookieJar(
     @Volatile private var current: Cookie? = initial
     @Volatile var requiresHttps: Boolean = false
         private set
+    @Volatile var onChange: (() -> Unit)? = null
     @Volatile private var enabled = true
 
     val cookie: Cookie? get() = current?.takeIf { it.expiresAt > now() }
@@ -23,7 +24,9 @@ internal class ViewerCookieJar(
         if (!enabled || !server.contains(url)) return
         val incoming = cookies.lastOrNull { it.name == "viewer_auth" } ?: return
         requiresHttps = incoming.secure && !server.url.isHttps
+        val previous = current
         current = incoming.takeIf { !requiresHttps && it.value.isNotEmpty() && it.expiresAt > now() }
+        if (current != previous) onChange?.invoke()
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> =
@@ -31,6 +34,7 @@ internal class ViewerCookieJar(
 
     @Synchronized
     fun disable() {
+        onChange = null
         enabled = false
         current = null
     }
