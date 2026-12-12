@@ -1,0 +1,153 @@
+package io.github.geiserx.tgarchive.feature.thread
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.api.*
+import io.github.geiserx.tgarchive.api.model.*
+import io.github.geiserx.tgarchive.session.Role
+import io.github.geiserx.tgarchive.session.Session
+import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+class ThreadScreenTest {
+    @get:Rule val compose = createComposeRule()
+    private val repo = FakeThread()
+    private val playback = FakePlayback()
+    private val session = Session(7, repo, null, null, Role.VIEWER, false, true)
+    private val wide = mutableStateOf(false)
+    private var closed = false
+    private var unavailable = false
+
+    private fun label(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
+
+    private fun render(anchor: Long? = null) {
+        compose.setContent {
+            TGArchiveTheme(darkTheme = true, dynamicColor = false) {
+                Box(if (wide.value) Modifier.size(520.dp, 320.dp) else Modifier.size(340.dp, 520.dp)) {
+                    ThreadScreen(
+                        session, Route.Thread("chat", topicId = 8, anchor = anchor), {}, null,
+                        { closed = true }, playback, onUnavailable = { unavailable = true },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun assertVisible(id: Long) {
+        val matcher = hasTestTag("message.$id")
+        compose.waitUntil(5000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(matcher).assertIsDisplayed()
+    }
+
+    @Test fun hitSurvivesRepeatedResizeAndReplyOpensOutsideWindow() {
+        render(anchor = 100)
+        assertVisible(100)
+        compose.onNodeWithTag("message.100").assertIsSelected()
+        repeat(4) {
+            compose.runOnIdle { wide.value = !wide.value }
+            assertVisible(100)
+        }
+        compose.onNodeWithTag("reply.20").performClick()
+        assertVisible(20)
+        compose.onNodeWithTag("message.20").assertIsSelected()
+        assertTrue(repo.requests.contains(Cursor.BeforeId(21)))
+        compose.onNodeWithContentDescription(label(R.string.chat_jump_to_latest)).performClick()
+        assertVisible(200)
+        assertTrue(repo.requests.contains(Cursor.Newest))
+    }
+
+    @Test fun manualScrollReplacesSearchAnchorAcrossResize() {
+        render(anchor = 100)
+        assertVisible(100)
+        compose.onNodeWithTag("thread.list").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("message.100").assertIsNotDisplayed()
+        compose.runOnIdle { wide.value = true }
+        compose.onNodeWithTag("message.100").assertIsNotDisplayed()
+        assertEquals(1, repo.requests.count { it == Cursor.BeforeId(101) })
+    }
+
+    @Test fun newestOpensAtBottomAndOlderPagePreservesPosition() {
+        render()
+        assertVisible(200)
+        compose.onNodeWithTag("thread.list").performScrollToIndex(0)
+        compose.waitUntil(5000) { repo.requests.any { it is Cursor.Before } }
+        assertVisible(151)
+    }
+
+    @Test fun loadingThenEmpty() {
+        val gate = CompletableDeferred<Unit>()
+        repo.gate = gate
+        repo.empty = true
+        render()
+        compose.onNodeWithTag("thread.loading").assertIsDisplayed()
+        gate.complete(Unit)
+        compose.onNodeWithText(label(R.string.chat_empty)).assertIsDisplayed()
+    }
+
+    @Test fun retryAfterTimeout() {
+        repo.failure = ApiError.Timeout
+        render()
+        compose.onNodeWithText(label(R.string.api_error_timed_out)).assertIsDisplayed()
+        repo.failure = null
+        compose.onNodeWithText(label(R.string.banner_retry)).performClick()
+        assertVisible(200)
+    }
+
+    @Test fun missingChatInvalidatesListsAndClosesAfterAcknowledgment() {
+        repo.failure = ApiError.NotFound
+        render()
+        compose.onNodeWithText(label(R.string.chat_unavailable)).assertIsDisplayed()
+        assertTrue(unavailable)
+        assertFalse(closed)
+        compose.onNodeWithText(label(R.string.chat_unavailable_ok)).performClick()
+        assertTrue(closed)
+    }
+}
+
+private class FakeThread : ArchiveRepository {
+    val requests = java.util.concurrent.CopyOnWriteArrayList<Cursor>()
+    var gate: CompletableDeferred<Unit>? = null
+    var empty = false
+    var failure: ApiError? = null
+    override suspend fun chat(ref: String) = Chat(ref, "supergroup", title = "Group")
+    override suspend fun messages(ref: String, limit: Int, cursor: Cursor, topicId: Long?): MessagePage {
+        assertEquals(8L, topicId)
+        requests += cursor
+        gate?.await()
+        failure?.let { throw ArchiveException(it) }
+        if (empty) return MessagePage(emptyList(), 0)
+        val end = when (cursor) {
+            Cursor.Newest -> 200L
+            is Cursor.Before -> cursor.id - 1
+            is Cursor.BeforeId -> cursor.id - 1
+            is Cursor.After -> cursor.id + limit
+        }
+        val messages = (end downTo maxOf(1L, end - limit + 1)).filter { it <= 200L }.map { id ->
+            Message(
+                id, Instant.ofEpochSecond(id), text = "Row $id", senderName = "A",
+                replyToMsgId = if (id == 100L) 20 else null, replyToText = if (id == 100L) "Row 20" else null,
+            )
+        }
+        return MessagePage(messages, 0)
+    }
+    override suspend fun chats(limit: Int, offset: Int, search: String?, archived: Boolean?, folderId: Long?) = error("unused")
+    override suspend fun folders() = error("unused")
+    override suspend fun archivedCount() = error("unused")
+    override suspend fun topics(ref: String) = error("unused")
+    override suspend fun search(query: String, limit: Int, offset: Int) = error("unused")
+    override suspend fun stats() = error("unused")
+    override fun source(request: MediaRequest) = MediaSource.Missing
+}
