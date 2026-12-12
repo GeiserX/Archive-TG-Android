@@ -17,7 +17,7 @@ TG Archive is a read-only reader for a Telegram-Archive server that you run your
 
 None of this is included in Android backups or in a transfer to a new device.
 
-Signing out ends the session on your server and removes the session, the cache and opened files from the device. Settings also has Clear Cache. Uninstalling the app removes everything it stored.
+Signing out asks your server to end the session and removes the session, the cache and opened files from the device. If your server cannot be reached at that moment, the device is still cleared, and the session on the server stays open until it expires. Settings also has Clear Cache. Uninstalling the app removes everything it stored.
 
 ## Your server
 

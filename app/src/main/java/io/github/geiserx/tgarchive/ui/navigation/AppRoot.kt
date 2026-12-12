@@ -82,6 +82,10 @@ fun AppRoot(
                             imageLoader = imageLoaderFor(session),
                             connectionProblem = problem?.message(),
                             onDismissConnectionProblem = store::dismissConnectionProblem,
+                            onRetryConnectionProblem = {
+                                store.dismissConnectionProblem()
+                                scope.launch { store.retryVerification() }
+                            },
                             onExitDemo = { scope.launch { store.signOut() } },
                         )
                     }

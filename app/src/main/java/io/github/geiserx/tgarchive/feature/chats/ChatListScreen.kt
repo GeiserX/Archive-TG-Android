@@ -182,7 +182,7 @@ internal fun ChatListContent(
                             ArchivedRow(state.archivedCount) { open(Route.Archived) }
                         }
                     }
-                    items(state.chats, key = { it.ref }) { chat ->
+                    items(state.chats, key = { "chat:${it.ref}" }) { chat ->
                         val route = routeFor(chat)
                         ChatRow(
                             chat = chat,

@@ -77,7 +77,10 @@ class TopicListModel(
                             repository.chat(ref)
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (_: ArchiveException) {
+                        } catch (e: ArchiveException) {
+                            // A gone chat makes the topics unavailable too; other
+                            // failures only cost the title.
+                            if (e.error == ApiError.NotFound) throw e
                             null
                         }
                         if (chat != null) _state.update { it.copy(chat = chat) }

@@ -11,7 +11,7 @@ TG Archive is the reader for the chat backup kept by Telegram-Archive, the open-
 <b>Private by design</b>
 • The app talks only to the server you enter. It sends nothing to the developer or to anyone else.
 • No accounts of its own, no ads, no analytics, no tracking, no Google Play Services.
-• Your session is encrypted on this device with the Android Keystore. Signing out ends it on your server and clears the cache.
+• Your session is encrypted on this device with the Android Keystore. Signing out clears it and the cache from the device, and ends it on your server when the server can be reached.
 • Read-only: the app never changes your archive.
 
 <b>What you need</b>
