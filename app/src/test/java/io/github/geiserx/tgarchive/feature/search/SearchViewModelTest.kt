@@ -306,6 +306,21 @@ class SearchViewModelTest {
         }
     }
 
+    @Test fun anEmptyFirstPageThatClaimsMoreAsksForNothingElse() = runTest {
+        repository.respond = { page(emptyList(), hasMore = true) }
+        val model = model()
+        type(model, "q")
+        model.state.value.let {
+            assertFalse(it.hasMore)
+            assertFalse(it.canLoadMore)
+            assertFalse(it.reachedOffsetLimit)
+            assertEquals("q", it.appliedQuery)
+        }
+        model.loadMore()
+        advanceUntilIdle()
+        assertEquals("offset 0 is never asked for twice", listOf(0), offsets)
+    }
+
     @Test fun onlyOnePageLoadsAtATime() = runTest {
         val gate = CompletableDeferred<Unit>()
         repository.respond = { request ->
@@ -376,6 +391,67 @@ class SearchViewModelTest {
         advanceUntilIdle()
         assertEquals(1, model.state.value.results.size)
         assertEquals(SearchRequest("two", 20, 0), repository.requests.last())
+    }
+
+    @Test fun anOldFailureCannotRetryOverANewQuery() = runTest {
+        val slowAnswer = CompletableDeferred<SearchPage>()
+        var slowCancelled = false
+        repository.respond = { request ->
+            when (request.query) {
+                "a" -> throw ArchiveException(ApiError.Offline)
+                else -> try {
+                    slowAnswer.await()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    slowCancelled = true
+                    throw cancelled
+                }
+            }
+        }
+        val model = model()
+        type(model, "a")
+        assertEquals(ApiError.Offline, model.state.value.error)
+
+        model.onQueryChange("b")
+        assertNull("the banner of a goes with the text it answered", model.state.value.error)
+        assertNull(model.state.value.appliedQuery)
+        advanceTimeBy(301)
+        runCurrent()
+        assertEquals(listOf("a", "b"), queries)
+
+        // A Retry tap that was already on its way when the text changed.
+        model.retry()
+        runCurrent()
+        assertEquals("retry never asks for a again", listOf("a", "b"), queries)
+        assertFalse("retry never cancels b", slowCancelled)
+
+        slowAnswer.complete(page(listOf("b" to 2L), hasMore = false))
+        advanceUntilIdle()
+        assertEquals("b", model.state.value.appliedQuery)
+        assertEquals(listOf(SearchKey("b", 2)), model.state.value.results.map { it.key })
+    }
+
+    @Test fun aRowsKeepingNextPageFailureClearsWhenTheFieldChanges() = runTest {
+        repository.respond = { request ->
+            if (request.offset == 0 && request.query == "q") {
+                page(listOf("a" to 1L), hasMore = true)
+            } else if (request.query == "q") {
+                throw ArchiveException(ApiError.Offline)
+            } else {
+                CompletableDeferred<SearchPage>().await()
+            }
+        }
+        val model = model()
+        type(model, "q")
+        model.loadMore()
+        advanceUntilIdle()
+        assertEquals(ApiError.Offline, model.state.value.error)
+
+        model.onQueryChange("qr")
+        assertNull(model.state.value.error)
+        assertEquals("the rows of q stay until qr answers", 1, model.state.value.results.size)
+        model.retry()
+        runCurrent()
+        assertEquals("retry of q is refused while the field says qr", listOf(0, 1), offsets)
     }
 
     @Test fun aFailedNextPageKeepsTheRowsAndRetryResumesAtTheSameOffset() = runTest {

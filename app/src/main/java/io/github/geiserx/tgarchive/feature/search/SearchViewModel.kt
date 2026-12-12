@@ -88,6 +88,17 @@ class SearchViewModel(
     fun onQueryChange(text: String) {
         query = text
         typing?.cancel()
+        // A banner belongs to the query that failed. Once the field asks for
+        // something else, its Retry would load the old query under the new text.
+        val pending = normalized(text)
+        mutableState.update {
+            when {
+                it.error == null || pending == it.appliedQuery -> it
+                // A failed first page left no rows: nothing answers any query now.
+                it.results.isEmpty() -> it.copy(error = null, appliedQuery = null)
+                else -> it.copy(error = null)
+            }
+        }
         typing = viewModelScope.launch { search(text) }
     }
 
@@ -99,16 +110,18 @@ class SearchViewModel(
         val offset = current.nextOffset
         // Undispatched, so the load is registered before this returns and a
         // second call in the same frame cannot start the same page again.
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { run { loadPage(query, offset, it) } }
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { runLoad { loadPage(query, offset, it) } }
     }
 
     /** After an error: the next page when rows show, else the first page again. */
     fun retry() {
         val current = mutableState.value
         val query = current.appliedQuery ?: return
+        // Only the query still in the field is retried; another one has its own search.
+        if (normalized(this.query) != query) return
         mutableState.update { it.copy(error = null) }
         if (current.results.isEmpty()) {
-            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { run { loadFirstPage(query, it) } }
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { runLoad { loadFirstPage(query, it) } }
         } else {
             loadMore()
         }
@@ -123,7 +136,7 @@ class SearchViewModel(
         val current = mutableState.value
         if (query == current.appliedQuery && !(current.results.isEmpty() && current.error != null)) return
         if (debounceMs > 0) delay(debounceMs)
-        run { loadFirstPage(query, it) }
+        runLoad { loadFirstPage(query, it) }
     }
 
     private fun clear() {
@@ -138,7 +151,7 @@ class SearchViewModel(
      * cancelled with the calling coroutine (a keystroke cancels the typing job,
      * which cancels its load).
      */
-    private suspend fun run(work: suspend (Long) -> Unit) {
+    private suspend fun runLoad(work: suspend (Long) -> Unit) {
         load?.cancel()
         val current = ++generation
         mutableState.update { it.copy(isLoading = true) }
@@ -165,7 +178,8 @@ class SearchViewModel(
             mutableState.update {
                 it.copy(
                     results = unique(page.results),
-                    hasMore = page.hasMore,
+                    // An empty page cannot move the offset, so it ends paging even when it claims more.
+                    hasMore = page.hasMore && page.results.isNotEmpty(),
                     indexed = page.indexed,
                     nextOffset = page.results.size,
                     appliedQuery = query,
@@ -201,7 +215,8 @@ class SearchViewModel(
                 )
             }
         } catch (failure: ArchiveException) {
-            if (!isCurrent(generation)) return
+            // The field already asks for another query: no banner for this one.
+            if (!isCurrent(generation) || normalized(this.query) != query) return
             mutableState.update { it.copy(error = shown(failure.error)) }
         }
     }

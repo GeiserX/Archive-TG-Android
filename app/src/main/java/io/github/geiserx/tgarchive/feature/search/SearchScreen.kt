@@ -34,6 +34,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -84,6 +87,15 @@ fun SearchScreen(
     listState: LazyListState = rememberLazyListState(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // A new search starts at its first hit. The last query the list showed is
+    // saved, so rotation, Back and next pages keep the position.
+    var listedQuery by rememberSaveable { mutableStateOf(state.appliedQuery) }
+    LaunchedEffect(state.appliedQuery) {
+        val applied = state.appliedQuery
+        if (applied == listedQuery) return@LaunchedEffect
+        listedQuery = applied
+        if (applied != null) listState.scrollToItem(0)
+    }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     Column(
@@ -135,7 +147,7 @@ fun SearchScreen(
                             Modifier.fillMaxWidth().padding(16.dp).testTag(SearchTags.LOADING_MORE),
                             contentAlignment = Alignment.Center,
                         ) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
-                        LaunchedEffect(state.results.size, state.nextOffset) { viewModel.loadMore() }
+                        LaunchedEffect(state.appliedQuery, state.results.size, state.nextOffset) { viewModel.loadMore() }
                     }
                 }
                 if (state.reachedOffsetLimit) {
@@ -169,8 +181,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onSubmit
         trailingIcon = if (query.isEmpty()) null else {
             {
                 IconButton(onClick = { onQueryChange("") }, modifier = Modifier.testTag(SearchTags.CLEAR)) {
-                    // Pending lane H's search_clear ("Clear search"); see the PR body.
-                    Icon(SearchIcons.Clear, contentDescription = stringResource(R.string.banner_dismiss))
+                    Icon(SearchIcons.Clear, contentDescription = stringResource(R.string.search_clear))
                 }
             }
         },
@@ -200,8 +211,11 @@ private fun EmptyState(state: SearchState, typed: String) {
         }
         // A server without the index answers empty; its banner explains why.
         state.appliedQuery != null -> if (state.indexed) {
-            // Pending lane H's search_no_results ("No Results for “%1$s”"); see the PR body.
-            Message(title = stringResource(R.string.chat_empty), description = null, tag = SearchTags.NO_RESULTS)
+            Message(
+                title = stringResource(R.string.search_no_results, state.appliedQuery),
+                description = stringResource(R.string.search_no_results_hint),
+                tag = SearchTags.NO_RESULTS,
+            )
         }
         typed.isBlank() -> Message(
             title = stringResource(R.string.search_start_title),
