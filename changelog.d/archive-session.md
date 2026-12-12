@@ -1,0 +1,1 @@
+- Restore a verified login from device-only storage and release its server slot on sign-out.
