@@ -60,6 +60,14 @@ class SessionStore internal constructor(
     val phase = current.asStateFlow()
     private val warning = MutableStateFlow<ApiError?>(null)
     val connectionProblem = warning.asStateFlow()
+    private val unchecked = MutableStateFlow(false)
+
+    /**
+     * The restored login's role and download policy are still unconfirmed:
+     * the last check failed. [retryPendingVerification] tries again, even
+     * after the warning was dismissed.
+     */
+    val verificationPending = unchecked.asStateFlow()
     private val limited = MutableStateFlow(false)
     val rateLimited = limited.asStateFlow()
     val lastServer: String? get() = hints.base
@@ -76,17 +84,16 @@ class SessionStore internal constructor(
     override suspend fun restore() = changes.withLock {
         if (current.value != Phase.Restoring) return@withLock
         hints = try { vault.hints() } catch (_: ArchiveException) { Hints() }
-        // A process death can leave an unfinished generation's temporary files.
-        withContext(Dispatchers.IO) { cacheDir?.deleteRecursively() }
         val record = try {
             vault.load()
         } catch (error: ArchiveException) {
-            // Storage is unavailable, not the record invalid: keep it for the next launch.
+            // Storage is unavailable, not the record invalid: keep it, and its cache, for the next launch.
             warning.value = error.error
             current.value = Phase.Connect
             return@withLock
         }
         if (record == null) {
+            dropCache()
             current.value = Phase.Connect
             return@withLock
         }
@@ -101,12 +108,14 @@ class SessionStore internal constructor(
             if (error is CancellationException) throw error
             current.value = Phase.Connect
             clearUnusable()
+            dropCache()
             return@withLock
         }
         selected = server
         if (cookie != null && cookie.expiresAt <= now()) {
             current.value = Phase.SignIn(server, reason = EndReason.EXPIRED)
             clearUnusable()
+            dropCache()
             return@withLock
         }
         val generation = ++nextGeneration
@@ -120,6 +129,15 @@ class SessionStore internal constructor(
     }
 
     /**
+     * Deletes the HTTP cache when no saved login restores: whatever is in it
+     * (a crash skipped the sign-out wipe) belongs to nobody. A login that
+     * restores keeps its cache, so its photos do not download again on every launch.
+     */
+    private suspend fun dropCache() {
+        withContext(Dispatchers.IO) { cacheDir?.deleteRecursively() }
+    }
+
+    /**
      * Deletes a saved login that can no longer open (expired or unreadable).
      * A storage failure here must not crash the launch: the phase restore()
      * chose stays, and the warning tells the reader.
@@ -130,6 +148,11 @@ class SessionStore internal constructor(
         } catch (error: ArchiveException) {
             warning.value = error.error
         }
+    }
+
+    /** [retryVerification], only while the last check of the restored login failed. */
+    suspend fun retryPendingVerification() {
+        if (unchecked.value) retryVerification()
     }
 
     /** Retry from the connection banner without creating a new server session. */
@@ -166,8 +189,12 @@ class SessionStore internal constructor(
         } catch (error: ArchiveException) {
             changes.withLock {
                 if (ready()?.generation == session.generation && ticket == verification.get()) {
-                    if (error.error == ApiError.SessionEnded) leave(logout = false)
-                    else warning.value = error.error
+                    if (error.error == ApiError.SessionEnded) {
+                        leave(logout = false)
+                    } else {
+                        warning.value = error.error
+                        unchecked.value = true
+                    }
                 }
             }
         }
@@ -341,6 +368,7 @@ class SessionStore internal constructor(
             }
         }
         warning.value = null
+        unchecked.value = false
         current.value = Phase.Ready(session)
     }
 
@@ -374,6 +402,7 @@ class SessionStore internal constructor(
         val api = session.repository as? HttpArchiveApi
         val server = selected?.takeIf { session.role != Role.ANONYMOUS && !session.isDemo }
         warning.value = null
+        unchecked.value = false
         api?.stop()
         current.value = if (server == null) Phase.Connect
             else Phase.SignIn(server, reason = if (logout) null else EndReason.ENDED)
