@@ -17,7 +17,7 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.feature.connect.pastedText
 
 @Composable
-internal fun ShareLinkField(model: SignInViewModel, modifier: Modifier, height: Dp, submit: () -> Unit) {
+internal fun ShareLinkField(model: SignInViewModel, height: Dp, submit: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     OutlinedTextField(
         value = model.token,

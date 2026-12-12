@@ -14,7 +14,7 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.feature.connect.pastedText
 
 @Composable
-internal fun PasswordField(model: SignInViewModel, modifier: Modifier, submit: () -> Unit) {
+internal fun PasswordField(model: SignInViewModel, submit: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     OutlinedTextField(
         value = model.password,
