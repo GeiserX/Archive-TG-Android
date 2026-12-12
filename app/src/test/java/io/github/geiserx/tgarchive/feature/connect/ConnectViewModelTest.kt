@@ -76,20 +76,6 @@ class ConnectViewModelTest {
         assertEquals(listOf("archive.example"), actions.inputs)
         assertEquals(null, model.error)
     }
-        model.edit("archive.example")
-        model.submit(actions) { error("unexpected prompt") }
-        runCurrent()
-        assertTrue(model.busy)
-        model.submit(actions) { error("duplicate submission") }
-        pending.completeExceptionally(UnknownHostException())
-        advanceUntilIdle()
-        assertEquals(ApiError.Offline, model.error)
-        assertTrue(actions.inputs.isEmpty())
-        model.submit(actions) { error("unexpected prompt") }
-        advanceUntilIdle()
-        assertEquals(2, lookups)
-        assertEquals(listOf("archive.example"), actions.inputs)
-    }
 
     private class RecordingActions : SessionActions {
         val inputs = mutableListOf<String>()

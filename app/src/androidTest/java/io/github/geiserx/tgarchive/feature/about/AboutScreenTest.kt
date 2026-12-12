@@ -80,7 +80,7 @@ class AboutScreenTest {
         show(noBrowser = true)
         scrollTo(AboutTags.LICENSE)
         compose.onNodeWithTag(AboutTags.LICENSE).performClick()
-        compose.onNodeWithText(context.getString(R.string.media_no_app)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.settings_link_no_app)).assertIsDisplayed()
         compose.runOnIdle { assertTrue(links.isEmpty()) }
     }
 }
