@@ -1,9 +1,11 @@
 package io.github.geiserx.tgarchive
 
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.geiserx.tgarchive.ui.navigation.RootTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,10 +16,11 @@ class MainActivityTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun launchShowsThePlaceholder() {
-        val title = compose.activity.getString(R.string.app_name)
-        val subtitle = compose.activity.getString(R.string.placeholder_subtitle)
-        compose.onNodeWithText(title).assertIsDisplayed()
-        compose.onNodeWithText(subtitle).assertIsDisplayed()
+    fun aFreshInstallRestoresNothingAndShowsConnect() {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithTag(RootTags.CONNECT).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag(RootTags.CONNECT).assertIsDisplayed()
+        compose.onNodeWithTag(RootTags.READY).assertDoesNotExist()
     }
 }

@@ -1,0 +1,1 @@
+Read your self-hosted chat backup: chats, media and search, from your server.

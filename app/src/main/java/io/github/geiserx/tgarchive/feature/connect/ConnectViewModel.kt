@@ -36,8 +36,9 @@ class ConnectViewModel(
         link = null
     }
 
-    fun paste(value: String) {
-        if (busy) return
+    /** Fills the form from a link. False while a request runs: the link must wait. */
+    fun paste(value: String): Boolean {
+        if (busy) return false
         edit(value.trim())
         try {
             address = ServerAddress.parse(value).base
@@ -46,6 +47,7 @@ class ConnectViewModel(
             address = value.substringBefore('#').substringBefore('?')
             error = failure.error
         }
+        return true
     }
 
     fun denied() {
