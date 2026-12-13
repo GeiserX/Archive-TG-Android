@@ -158,7 +158,7 @@ class MediaFileActions internal constructor(
         }
     }
 
-    fun dismissMessage() = files.dismissFailures()
+    fun dismissMessage() = files.dismissFailure()
 
     /**
      * Stops the Open, Share or Save As still staging its file, as when its

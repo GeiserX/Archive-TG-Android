@@ -123,7 +123,12 @@ class MediaFiles(
         stagingFailure = generation to failure
     }
 
-    /** The reader saw the failure, or a new Open, Share or Save As starts. */
+    /** The reader saw the failure shown: a failed Save As copy behind it shows next. */
+    fun dismissFailure() {
+        if (stagingFailure != null) stagingFailure = null else dismissExportFailure()
+    }
+
+    /** A new Open, Share or Save As starts: no older failure shows any more. */
     fun dismissFailures() {
         stagingFailure = null
         dismissExportFailure()
