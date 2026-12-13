@@ -1,1 +1,0 @@
-- A file your server still serves now opens even when the archive kept an old "too large" or "filtered" mark on it. Thread cells and the viewer now use the same rule.
