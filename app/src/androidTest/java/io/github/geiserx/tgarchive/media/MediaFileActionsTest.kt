@@ -14,6 +14,7 @@ import java.io.InputStream
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,12 +112,12 @@ class MediaFileActionsTest {
     }
 
     @Test fun aSaveAsCopySurvivesTheScreenGoingAway() {
-        var opens = 0
+        val opens = AtomicInteger()
         val exporting = CountDownLatch(1)
         val release = CountDownLatch(1)
         val files = files { path ->
             // The second read is the copy after the picker; hold it there.
-            if (++opens == 2) {
+            if (opens.incrementAndGet() == 2) {
                 exporting.countDown()
                 release.await(10, TimeUnit.SECONDS)
             }
