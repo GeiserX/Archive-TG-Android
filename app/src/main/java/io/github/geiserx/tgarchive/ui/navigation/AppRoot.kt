@@ -90,6 +90,7 @@ fun AppRoot(
                     SignInScreen(store, current)
                 }
             }
+            is Phase.ClearFailed -> Unit
             is Phase.Ready -> {
                 // Keyed by login, not generation: a login restored after process
                 // death finds its saved place again (rememberLoginKey).

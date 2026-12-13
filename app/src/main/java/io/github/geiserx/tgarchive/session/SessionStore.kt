@@ -26,6 +26,7 @@ sealed interface Phase {
         val reason: EndReason? = null,
     ) : Phase
     data class Ready(val session: Session) : Phase
+    class ClearFailed(val next: Phase) : Phase
 }
 
 class SessionStore internal constructor(
