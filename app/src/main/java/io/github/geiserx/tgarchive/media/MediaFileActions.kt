@@ -27,6 +27,7 @@ import io.github.geiserx.tgarchive.session.Session
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -206,17 +207,21 @@ class MediaFileActions internal constructor(
         job = scope.launch {
             // A Save As copy the picker does not hold yet: a cancel or an ended session deletes it here.
             var loose: StagedFile? = null
+            // A job cancelled meanwhile (its cell left the screen) shows nothing.
+            fun fail(failure: FileFailure) {
+                if (isActive) files.fail(active.generation, failure)
+            }
             try {
                 val file = files.stage(active, target, own, onStaged = { if (own) loose = it }, current = session)
                 action(file)
                 loose = null
             } catch (e: MediaFileException) {
-                files.fail(active.generation, e.failure)
+                fail(e.failure)
             } catch (_: ActivityNotFoundException) {
-                files.fail(active.generation, FileFailure.NO_APP)
+                fail(FileFailure.NO_APP)
             } catch (_: IllegalArgumentException) {
                 // The provider is not declared, or the file left its directory.
-                files.fail(active.generation, FileFailure.FAILED)
+                fail(FileFailure.FAILED)
             } finally {
                 loose?.let { files.discard(it.file) }
                 if (staging == target) staging = null
