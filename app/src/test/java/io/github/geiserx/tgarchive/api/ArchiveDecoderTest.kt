@@ -104,9 +104,9 @@ class ArchiveDecoderTest {
              "reactions":[42,{"emoji":"!","count":1}],"snapshots":{"poll":[],"preview":{"count":1}},
              "media":{"id":9007199254740993,"type":"future","transcripts":[false,{"text":"ok"}]}},
             {"id":1.5,"date":1},{"id":"9223372036854775808","date":1},{"id":1,"date":"bad"},
-            {"id":2,"date":1,"media":{"no_download":"maybe"}},null
+            null
         ]""")
-        assertEquals(5, page.dropped)
+        assertEquals(4, page.dropped)
         val row = page.messages.single()
         assertEquals(9007199254740993L, row.id)
         assertEquals("  keep  ", row.text)
@@ -136,5 +136,31 @@ class ArchiveDecoderTest {
             "results":{"total_voters":2,"results":[7,{"option":"0","voters":2}]}}}}""").rawData?.poll?.results
         assertEquals(2L, results?.totalVoters)
         assertEquals(2L, results?.results?.single()?.voters)
+    }
+
+    @Test fun aMalformedAttachmentFieldKeepsTheMessageAndMakesTheAttachmentUnavailable() {
+        val page = ArchiveDecoder.messages("""[
+            {"id":1,"date":1,"text":"keep","sender_name":"Ann","reply_to_msg_id":7,
+             "media":{"id":"k1","type":"photo","downloaded":true,"width":"wide","file_name":"a.jpg"}},
+            {"id":2,"date":1,"text":"also","media":{"id":"k2","type":"video","downloaded":true,"duration":"long"}},
+            {"id":3,"date":1,"text":"flag","media":{"id":"k3","type":"document","downloaded":"maybe"}},
+            {"id":4,"date":1,"text":"junk","media":[]}
+        ]""")
+        assertEquals(0, page.dropped)
+        val (photo, video, document, junk) = page.messages
+        assertEquals("keep", photo.text)
+        assertEquals("Ann", photo.senderName)
+        assertEquals(7L, photo.replyToMsgId)
+        // The kind still shows; nothing the row says about its file is trusted.
+        assertEquals("photo", photo.media?.type)
+        assertEquals("a.jpg", photo.media?.fileName)
+        assertNull(photo.media?.id)
+        assertFalse(photo.media!!.downloaded)
+        assertEquals("video", video.media?.type)
+        assertFalse(video.media!!.downloaded)
+        assertEquals("document", document.media?.type)
+        assertNull(document.media?.id)
+        assertEquals("junk", junk.text)
+        assertNull(junk.media)
     }
 }
