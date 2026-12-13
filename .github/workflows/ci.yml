@@ -276,13 +276,13 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: ./scripts/release-smoke.sh app/build/outputs/apk/release/app-release.apk https://github.com
+          script: ./scripts/release-smoke.sh app/build/outputs/apk/release/app-release.apk https://github.com 1
 
       # A missing verdict means the emulator never ran the script.
       - name: Classify attempt 1
         id: smokeverdict
         if: ${{ !cancelled() }}
-        run: echo "verdict=$(cat build/release-smoke/verdict 2>/dev/null || echo infra)" >> "$GITHUB_OUTPUT"
+        run: echo "verdict=$(cat build/release-smoke/attempt-1/verdict 2>/dev/null || echo infra)" >> "$GITHUB_OUTPUT"
 
       # Only when the emulator or adb failed before the app ran. An app failure is never retried.
       - name: Connect over https with the release APK, attempt 2 (after an emulator stall only)
@@ -296,13 +296,16 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: ./scripts/release-smoke.sh app/build/outputs/apk/release/app-release.apk https://github.com
+          script: ./scripts/release-smoke.sh app/build/outputs/apk/release/app-release.apk https://github.com 2
 
       - name: Gate on the smoke test
         if: ${{ !cancelled() }}
+        # The last attempt decides: attempt 2 when it ran, else attempt 1.
         run: |
-          verdict=$(cat build/release-smoke/verdict 2>/dev/null || echo missing)
-          echo "release smoke verdict: $verdict"
+          last=build/release-smoke/attempt-1
+          [ -d build/release-smoke/attempt-2 ] && last=build/release-smoke/attempt-2
+          verdict=$(cat "$last/verdict" 2>/dev/null || echo missing)
+          echo "release smoke verdict ($last): $verdict"
           [ "$verdict" = pass ]
 
       - name: Keep the smoke test evidence
