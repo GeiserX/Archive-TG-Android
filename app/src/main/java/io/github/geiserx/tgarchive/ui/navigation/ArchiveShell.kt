@@ -136,6 +136,7 @@ fun ArchiveShell(
                     RouteScope(route, ShellSlot.VIEWER, identity, holder, stores, live) {
                         screens.Viewer(session = session, route = route, onBack = state::closeViewer)
                     }
+                    screens.Overlay(session)
                 }
             }
         }
@@ -237,6 +238,8 @@ private fun ShellTabs(
                     }
                 }
             }
+            // Above the bar or rail, under the viewer; the viewer shows its own while it is open.
+            if (state.viewer == null) screens.Overlay(session)
         }
     }
 }

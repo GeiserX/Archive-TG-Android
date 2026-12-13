@@ -90,4 +90,12 @@ interface ShellScreens {
     /** Lane F, `feature/about`. */
     @Composable
     fun About(session: Session, onBack: () -> Unit)
+
+    /**
+     * Messages about the whole session, such as a failed Save As, drawn over
+     * whichever screen is open: the tabs, or the viewer while it shows. It
+     * fills the space it gets and places its content itself.
+     */
+    @Composable
+    fun Overlay(session: Session) = Unit
 }
