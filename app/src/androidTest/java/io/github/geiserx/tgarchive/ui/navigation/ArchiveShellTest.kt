@@ -50,6 +50,9 @@ class ArchiveShellTest {
     private val phone = DpSize(411.dp, 891.dp)
     private val tablet = DpSize(1280.dp, 800.dp)
 
+    /** A Pixel 8 turned on its side: a wide window with a compact height. */
+    private val landscapePhone = DpSize(914.dp, 411.dp)
+
     private val reader = session(isDemo = false)
     private val demo = session(isDemo = true)
 
@@ -138,6 +141,24 @@ class ArchiveShellTest {
         pressBack()
         compose.onNodeWithTag(ShellTags.CHATS_EMPTY_DETAIL).assertIsDisplayed()
         compose.onNodeWithTag("chats.list").assertIsDisplayed()
+    }
+
+    @Test
+    fun aPortraitPhoneKeepsTheTabsInABottomBar() {
+        compose.setContent { Shell(phone) }
+        val tab = compose.onNodeWithTag(ShellTags.TAB_CHATS).fetchSemanticsNode().boundsInRoot
+        val list = compose.onNodeWithTag(ShellTags.LIST_PANE).fetchSemanticsNode().boundsInRoot
+        assertTrue("tab $tab is not in a bar under the list $list", tab.top >= list.bottom)
+    }
+
+    @Test
+    fun aLandscapePhoneGetsARailBesideBothPanes() {
+        // A compact height must not bring back the bottom bar: the width has room for a rail,
+        // and a bar would leave the list two rows (docs/DESIGN.md, "Adaptive layout and input").
+        compose.setContent { Shell(landscapePhone) }
+        val tab = compose.onNodeWithTag(ShellTags.TAB_CHATS).fetchSemanticsNode().boundsInRoot
+        val list = compose.onNodeWithTag(ShellTags.LIST_PANE).fetchSemanticsNode().boundsInRoot
+        assertTrue("tab $tab is not in a rail left of the list $list", tab.right <= list.left)
     }
 
     @Test
