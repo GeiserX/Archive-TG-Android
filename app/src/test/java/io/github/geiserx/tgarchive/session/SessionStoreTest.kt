@@ -393,8 +393,9 @@ class SessionStoreTest {
     @Test fun aRestoreCheckThatStartsLateCannotOverrideANewerRetry() = runBlocking {
         vault.saved = record()
         val clock = TestCoroutineScheduler()
+        val background = Job(coroutineContext.job)
         // The restore-time check is queued but has not started when the retry runs.
-        val store = store(this + StandardTestDispatcher(clock))
+        val store = store(this + background + StandardTestDispatcher(clock))
         store.restore()
         assertEquals(0, server.requestCount)
         reply("""{"auth_required":true,"authenticated":true,"role":"viewer","no_download":true}""")
@@ -402,11 +403,14 @@ class SessionStoreTest {
         assertTrue(store.ready().noDownload)
         // The older restore check now runs and answers with the outdated, looser policy.
         reply(signedIn)
-        pump(clock) { server.requestCount == 2 }
+        // Wait until that check has finished, not just until its request went out.
+        pump(clock) { server.requestCount == 2 && background.children.none { it.isActive } }
         assertEquals(2, server.requestCount)
-        pump(clock, millis = 500) { false }
+        assertTrue(background.children.none { it.isActive })
         assertTrue(store.ready().noDownload)
         assertTrue(checkNotNull(vault.saved).noDownload)
+        background.complete()
+        Unit
     }
 
     @Test fun eachServerKeepsItsOwnCooldown() = runBlocking {
