@@ -261,11 +261,14 @@ internal fun MediaStatus(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Why [target] cannot load before any request: downloads off for the login or the row, or no file. */
+/** Why [target] cannot load before any request, in the words its cell in the thread uses. */
 @Composable
 internal fun unavailableText(session: Session, target: MediaTarget): String =
-    if (session.noDownload || target.media.noDownload == true) {
-        stringResource(R.string.media_downloads_off)
-    } else {
-        stringResource(R.string.media_missing)
-    }
+    stringResource(
+        when (MediaPolicy.unavailable(session.noDownload, target.media)) {
+            MediaPolicy.Unavailable.DOWNLOADS_OFF -> R.string.media_downloads_off
+            MediaPolicy.Unavailable.TOO_LARGE -> R.string.chat_media_too_large
+            MediaPolicy.Unavailable.FILTERED -> R.string.chat_media_filtered
+            MediaPolicy.Unavailable.NOT_DOWNLOADED, null -> R.string.media_missing
+        },
+    )

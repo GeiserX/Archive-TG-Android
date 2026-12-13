@@ -20,6 +20,18 @@ class CellRulesTest {
         assertEquals(R.string.chat_media_not_downloaded, file.copy(downloaded = false).unavailable(false))
     }
 
+    @Test fun aServedFileBeatsAStaleSkipReason() {
+        // The server keeps an old "oversize" on a file it still has and serves (adapter.py).
+        val served = file.copy(url = "/media/ref/001")
+        assertNull(served.copy(skipReason = "oversize").unavailable(false))
+        assertNull(served.copy(skipReason = "filtered").unavailable(false))
+        // Downloads off still wins over a URL.
+        assertEquals(R.string.media_downloads_off, served.copy(skipReason = "oversize").unavailable(true))
+        assertEquals(R.string.media_downloads_off, served.copy(noDownload = true).unavailable(false))
+        // Without a URL the reason stands.
+        assertEquals(R.string.chat_media_too_large, file.copy(skipReason = "oversize").unavailable(false))
+    }
+
     @Test fun newestFinishedTranscriptOnlyForAllowedSessions() {
         val older = Transcript(status = "done", text = "a", completedAt = Instant.EPOCH)
         val latest = older.copy(text = " b ", completedAt = Instant.ofEpochSecond(5))
