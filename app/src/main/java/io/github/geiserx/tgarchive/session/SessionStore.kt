@@ -53,13 +53,15 @@ class SessionStore internal constructor(
         cleanup: suspend (generation: Long, ending: Boolean) -> Unit,
     ) : this(AndroidSessionVault(context), scope, demoFactory, cleanup, File(context.cacheDir, "archive-http"))
 
+    private enum class WarningSource { ROTATION, VERIFICATION }
+
     private val changes = Mutex()
     private val signingIn = AtomicBoolean()
     // Only the newest verification of a generation may commit its permissions.
     private val verification = AtomicLong()
     // The 429 cooldown belongs to the server that sent it.
-    private var cooldown: Job? = null
-    private var cooldownBase: String? = null
+    private val cooldowns = mutableMapOf<String, Job>()
+    private var warningSource: WarningSource? = null
     private var nextGeneration = 0L
     private var selected: ServerAddress? = null
     private var previous: Phase.SignIn? = null
@@ -82,7 +84,10 @@ class SessionStore internal constructor(
     val lastUsername: String? get() = hints.username
     val canCancel: Boolean get() = previous != null
 
-    fun dismissConnectionProblem() { warning.value = null }
+    fun dismissConnectionProblem() {
+        warning.value = null
+        warningSource = null
+    }
 
     private fun client(server: ServerAddress, generation: Long, cookie: Cookie? = null) =
         HttpArchiveApi(server, cacheDir, ViewerCookieJar(server, cookie, now)) {
@@ -132,7 +137,8 @@ class SessionStore internal constructor(
         // Do not unlock downloads until the server confirms its current policy.
         val session = Session(generation, api, server.host, record.username, role, true, false)
         publish(session)
-        scope.launch { verifyRestored(session, record, api) }
+        val ticket = verification.incrementAndGet()
+        scope.launch { verifyRestored(session, record, api, ticket) }
         Unit
     }
 
@@ -165,7 +171,7 @@ class SessionStore internal constructor(
 
     /** Retry from the connection banner without creating a new server session. */
     suspend fun retryVerification() {
-        val (session, record) = changes.withLock {
+        val (session, record, ticket) = changes.withLock {
             val session = ready() ?: return
             if (session.isDemo) return
             val record = try {
@@ -173,15 +179,21 @@ class SessionStore internal constructor(
             } catch (error: ArchiveException) {
                 // As in restore(): unreadable storage is a warning, and the check stays pending.
                 warning.value = error.error
+                warningSource = WarningSource.VERIFICATION
                 return
             }
-            session to (record ?: return)
+            val stored = record ?: return
+            Triple(session, stored, verification.incrementAndGet())
         }
-        verifyRestored(session, record, session.repository as HttpArchiveApi)
+        verifyRestored(session, record, session.repository as HttpArchiveApi, ticket)
     }
 
-    private suspend fun verifyRestored(session: Session, record: StoredSession, api: HttpArchiveApi) {
-        val ticket = verification.incrementAndGet()
+    private suspend fun verifyRestored(
+        session: Session,
+        record: StoredSession,
+        api: HttpArchiveApi,
+        ticket: Long,
+    ) {
         try {
             val check = api.authCheck()
             changes.withLock {
@@ -198,6 +210,7 @@ class SessionStore internal constructor(
                         noDownload = check.noDownload ?: record.noDownload,
                     )
                     save(refreshed, api)
+                    if (ready()?.generation != session.generation || ticket != verification.get()) return@withLock
                     publish(refreshed)
                 }
             }
@@ -208,6 +221,7 @@ class SessionStore internal constructor(
                         leave(logout = false)
                     } else {
                         warning.value = error.error
+                        warningSource = WarningSource.VERIFICATION
                         unchecked.value = true
                     }
                 }
@@ -241,7 +255,7 @@ class SessionStore internal constructor(
         val updated = Hints(server.base, hints.username.takeIf { hints.base == server.base })
         vault.remember(updated)
         hints = updated
-        limited.value = cooldown?.isActive == true && cooldownBase == server.base
+        limited.value = cooldowns[server.base]?.isActive == true
         if (check.authRequired) {
             selected = server
             previous = null
@@ -282,7 +296,7 @@ class SessionStore internal constructor(
         try {
             changes.withLock {
                 val server = (current.value as? Phase.SignIn)?.server ?: return@withLock
-                if (limited.value && cooldownBase == server.base) throw ArchiveException(ApiError.RateLimited)
+                if (cooldowns[server.base]?.isActive == true) throw ArchiveException(ApiError.RateLimited)
                 val generation = ++nextGeneration
                 val api = client(server, generation)
                 val rejected = if (username == null) ApiError.InvalidLink else ApiError.WrongCredentials
@@ -317,13 +331,20 @@ class SessionStore internal constructor(
                     }
                 } catch (error: ArchiveException) {
                     if (error.error == ApiError.RateLimited) {
-                        cooldownBase = server.base
+                        val base = server.base
                         limited.value = true
-                        cooldown?.cancel()
-                        cooldown = scope.launch {
+                        cooldowns.remove(base)?.cancel()
+                        lateinit var job: Job
+                        job = scope.launch {
                             delay(60_000)
-                            limited.value = false
+                            changes.withLock {
+                                if (cooldowns[base] === job) cooldowns.remove(base)
+                                if ((current.value as? Phase.SignIn)?.server?.base == base) {
+                                    limited.value = false
+                                }
+                            }
                         }
+                        cooldowns[base] = job
                     }
                     throw error
                 } finally {
@@ -364,7 +385,6 @@ class SessionStore internal constructor(
         (session.repository as? HttpArchiveApi)?.let { api ->
             api.noDownload = session.noDownload
             api.active = true
-            var rotationFailed = false
             api.jar.onChange = {
                 scope.launch {
                     changes.withLock {
@@ -376,10 +396,12 @@ class SessionStore internal constructor(
                             try {
                                 save(latest, api)
                                 // Persistence recovered: drop only the warning a failed rotation set.
-                                if (rotationFailed && warning.value == ApiError.Storage) warning.value = null
-                                rotationFailed = false
+                                if (warningSource == WarningSource.ROTATION && warning.value == ApiError.Storage) {
+                                    warning.value = null
+                                    warningSource = null
+                                }
                             } catch (error: ArchiveException) {
-                                rotationFailed = error.error == ApiError.Storage
+                                warningSource = WarningSource.ROTATION
                                 warning.value = error.error
                             }
                         }
@@ -388,6 +410,7 @@ class SessionStore internal constructor(
             }
         }
         warning.value = null
+        warningSource = null
         unchecked.value = false
         current.value = Phase.Ready(session)
     }

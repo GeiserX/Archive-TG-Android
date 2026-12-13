@@ -108,6 +108,8 @@ internal class AndroidSessionVault(
             val output = file.startWrite()
             try {
                 output.write(bytes)
+                output.flush()
+                output.fd.sync()
                 file.finishWrite(output)
             } catch (failure: Exception) {
                 file.failWrite(output)
