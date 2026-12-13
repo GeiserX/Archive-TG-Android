@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.media
 
+import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.api.ArchiveRepository
@@ -105,6 +106,50 @@ class MediaFileActionsTest {
         }
         // The cancelled pick was forgotten: the token opens nothing any more.
         assertNull(files.takeSave(token))
+        // Nor does its staged copy stay behind in the cache.
+        assertFalse(staged.file.exists())
+    }
+
+    @Test fun aSaveAsCopySurvivesTheScreenGoingAway() {
+        var opens = 0
+        val exporting = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val files = files { path ->
+            // The second read is the copy after the picker; hold it there.
+            if (++opens == 2) {
+                exporting.countDown()
+                release.await(10, TimeUnit.SECONDS)
+            }
+            instrumentation.context.assets.open(path)
+        }
+        val screen = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val launched = CompletableDeferred<String>()
+        lateinit var actions: MediaFileActions
+        instrumentation.runOnMainSync {
+            actions = MediaFileActions(context, screen, files, { session }) { token, _ -> launched.complete(token) }
+            actions.saveAs(target)
+        }
+        val token = runBlocking { withTimeout(5_000) { launched.await() } }
+        val destination = File(context.cacheDir, "saved-voice.ogg").apply { delete() }
+        try {
+            instrumentation.runOnMainSync { actions.saved(token, Uri.fromFile(destination)) }
+            assertTrue(exporting.await(5, TimeUnit.SECONDS))
+            // A rotation: the screen and its scope go, a new screen comes.
+            screen.cancel()
+            lateinit var again: MediaFileActions
+            instrumentation.runOnMainSync {
+                again = MediaFileActions(context, scope, files, { session }) { _, _ -> }
+                assertEquals(target, again.busy)
+            }
+            release.countDown()
+            waitFor { again.busy == null }
+            val expected = instrumentation.context.assets.open("media/voice.ogg").use { it.readBytes() }
+            assertTrue(destination.readBytes().contentEquals(expected))
+            instrumentation.runOnMainSync { assertNull(again.message) }
+        } finally {
+            release.countDown()
+            destination.delete()
+        }
     }
 
     @Test fun cancelBeforeStagingStartsClearsBusy() {

@@ -132,6 +132,25 @@ class MediaFilesTest {
         assertTrue(root.walk().none { it.isFile })
     }
 
+    @Test fun stagedOriginalsStayWithinTheBudgetOldestFirst() = runBlocking {
+        val small = MediaFiles(root, { path -> ByteArrayInputStream(assets[path] ?: throw FileNotFoundException(path)) },
+            { null }, Dispatchers.IO, budget = 10)
+        val demo = Session(1, AssetRepository, null, null, Role.ANONYMOUS, false, isDemo = true)
+        fun item(n: Int) = MediaTarget("chat", n.toLong(), media(id = "${n}_document", type = "document", fileName = "f$n.bin"))
+        val staged = (1..3).map { n ->
+            assets["DemoArchive/media/${n}_document"] = ByteArray(6) { n.toByte() }
+            small.stage(demo, item(n)) { demo }.file.also { it.setLastModified(1_000_000L * n) }
+        }
+        // 18 bytes against a 10-byte budget: the two oldest go, the newest stays.
+        assertFalse(staged[0].exists())
+        assertFalse(staged[1].exists())
+        assertTrue(staged[2].exists())
+        // One file larger than the whole budget still stages: the reader asked for it.
+        assets["DemoArchive/media/4_document"] = ByteArray(32)
+        assertTrue(small.stage(demo, item(4)) { demo }.file.exists())
+        assertFalse(staged[2].exists())
+    }
+
     @Test fun demoFilesCopyFromTheAssets() = runBlocking {
         assets["DemoArchive/media/3_document"] = byteArrayOf(1, 2, 3)
         val demo = Session(1, AssetRepository, null, null, Role.ANONYMOUS, false, isDemo = true)

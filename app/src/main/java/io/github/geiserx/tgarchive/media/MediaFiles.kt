@@ -23,6 +23,9 @@ import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Request
 
+/** Bytes of staged originals kept at most; the oldest go first (PRIVACY.md). */
+const val STAGING_BUDGET = 300L * 1024 * 1024
+
 /** A file staged in the app's private cache, ready for a content URI. */
 data class StagedFile(val file: File, val mimeType: String, val displayName: String)
 
@@ -64,6 +67,7 @@ class MediaFiles(
     private val assets: (String) -> InputStream,
     private val byExtension: (String) -> String?,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val budget: Long = STAGING_BUDGET,
 ) {
     private val running = mutableSetOf<Job>()
     private val saves = mutableMapOf<String, PendingSave>()
