@@ -67,6 +67,13 @@ class ChatListModelTest {
         )
     }
 
+    @Test fun combinedUntitledFoldersKeepTheirEmoticons() {
+        assertEquals(
+            listOf(Folder(2, null, "💼 + 🏠", null, null)),
+            listOf(Folder(2, null, "💼"), Folder(2, " ", "🏠")).sharedIdsCombined(),
+        )
+    }
+
     @Test fun aFailedSideRequestNeverHidesTheChats() = runTest {
         val repo = FakeListRepository(
             chats = { page("a") },

@@ -285,7 +285,9 @@ internal fun List<Folder>.sharedIdsCombined(): List<Folder> =
         else Folder(
             id = same.first().id,
             title = same.mapNotNull { it.title?.trim()?.ifEmpty { null } }.distinct().joinToString(" + ").ifEmpty { null },
-            emoticon = null,
+            // Untitled folders keep their emoticons, so the entry is never blank.
+            emoticon = same.takeIf { group -> group.all { it.title.isNullOrBlank() } }
+                ?.mapNotNull { it.emoticon?.trim()?.ifEmpty { null } }?.distinct()?.joinToString(" + ")?.ifEmpty { null },
             sortOrder = same.mapNotNull(Folder::sortOrder).minOrNull(),
             chatCount = null,
         )
