@@ -21,8 +21,28 @@ object MediaPolicy {
      * A row without an ID or a type cannot address a file (docs/API.md).
      */
     fun canDownload(session: Session, media: MessageMedia): Boolean =
-        !session.noDownload && media.noDownload != true && media.downloaded &&
-            !media.id.isNullOrBlank() && !media.type.isNullOrBlank()
+        unavailable(session.noDownload, media) == null && !media.type.isNullOrBlank()
+
+    /** Why the file of [media] may not be fetched, or null when it may. Cells, viewer, playback and exports share it. */
+    enum class Unavailable { DOWNLOADS_OFF, TOO_LARGE, FILTERED, NOT_DOWNLOADED }
+
+    /**
+     * Downloads off wins: such a login gets no URL for anything. Then a row
+     * the server still serves (it has a URL) is available, even when it keeps
+     * an old skip reason, as iOS decides (MessageContent.swift). Requests are
+     * still built from the trusted base and the opaque key, never from the URL.
+     */
+    fun unavailable(sessionNoDownload: Boolean, media: MessageMedia): Unavailable? {
+        val archived = media.downloaded && !media.id.isNullOrBlank()
+        return when {
+            sessionNoDownload || media.noDownload == true -> Unavailable.DOWNLOADS_OFF
+            media.url != null && archived -> null
+            media.skipReason == "oversize" -> Unavailable.TOO_LARGE
+            media.skipReason == "filtered" -> Unavailable.FILTERED
+            !archived -> Unavailable.NOT_DOWNLOADED
+            else -> null
+        }
+    }
 
     /** [target] may make a media request at all: the one check both the original and the thumbnail pass first. */
     fun canLoad(session: Session, target: MediaTarget): Boolean =

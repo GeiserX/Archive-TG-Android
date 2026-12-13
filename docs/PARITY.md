@@ -99,7 +99,7 @@ Status: Done, Partial (what is missing), or Not planned (why). Checked against `
 | iOS feature | iOS file(s) | Android screen or file | Lane | Status |
 |---|---|---|---|---|
 | Prefer media type. Recover polls, venues, live and static locations and contacts from raw data even without a media row. | `Features/Chat/MessageContent.swift` | `feature/thread/MessageContent.kt` | C | Done |
-| Keep placeholders for restricted, oversized, filtered, pending and unsupported media. Never fetch unavailable bytes. | `Features/Chat/Cells/MediaPlaceholder.swift`, `Features/Chat/MessageContent.swift` | `feature/thread/cells/MediaCell.kt` | C | Done |
+| Keep placeholders for restricted, oversized, filtered, pending and unsupported media. Never fetch unavailable bytes. A file the server still serves beats a stale skip reason; cells and viewer share one rule. | `Features/Chat/Cells/MediaPlaceholder.swift`, `Features/Chat/MessageContent.swift` | `feature/thread/cells/MediaCell.kt`, `media/MediaPolicy.kt` | C | Done |
 | Reserve aspect ratio within 0.5–2.2. Use 4:3 fallback. Round nonnegative duration to m:ss or h:mm:ss. | `Features/Chat/Cells/MediaPlaceholder.swift` | `feature/thread/cells/MediaCell.kt` | C | Done |
 | 400 thumbnail, crop and rounded bounds. Tap for original. Keep albums as consecutive photos. | `Features/Chat/Cells/PhotoCell.swift` | `feature/thread/cells/PictureCells.kt` | C | Done |
 | Video still, dark fallback, Play and duration. Preserve tap when server lacks thumbnail support. | `Features/Chat/Cells/VideoCell.swift` | `feature/thread/cells/PictureCells.kt` | C | Done |

@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.media.MediaPolicy
 import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.api.model.MessageMedia
@@ -59,12 +60,12 @@ internal fun MediaCell(content: MessageContent, id: Long, context: CellContext) 
 }
 
 @StringRes
-internal fun MessageMedia.unavailable(noDownload: Boolean): Int? = when {
-    noDownload || this.noDownload == true -> R.string.media_downloads_off
-    skipReason == "oversize" -> R.string.chat_media_too_large
-    skipReason == "filtered" -> R.string.chat_media_filtered
-    !downloaded || id.isNullOrBlank() -> R.string.chat_media_not_downloaded
-    else -> null
+internal fun MessageMedia.unavailable(noDownload: Boolean): Int? = when (MediaPolicy.unavailable(noDownload, this)) {
+    MediaPolicy.Unavailable.DOWNLOADS_OFF -> R.string.media_downloads_off
+    MediaPolicy.Unavailable.TOO_LARGE -> R.string.chat_media_too_large
+    MediaPolicy.Unavailable.FILTERED -> R.string.chat_media_filtered
+    MediaPolicy.Unavailable.NOT_DOWNLOADED -> R.string.chat_media_not_downloaded
+    null -> null
 }
 
 internal fun MessageMedia.ratio(): Float {
