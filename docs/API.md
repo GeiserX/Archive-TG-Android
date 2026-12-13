@@ -107,7 +107,7 @@ The server applies account and chat grants. Duplicate private names may represen
 |---|---|---|
 | GET `/api/chats` | `limit=50` (1–1000), `offset=0` or higher, optional `search` and `folder_id`, `archived=false` or `true` | `ChatsPage`. Omitting archived includes both sets. Search matches titles, names and usernames with or without @. |
 | GET `/api/chats/{ref}` | None | `Chat` without preview. Use its type and title in the thread. |
-| GET `/api/folders` | None | `{folders:[Folder]}` with visible counts. |
+| GET `/api/folders` | None | `{folders:[Folder]}` with visible counts. A folder id is unique only within one Telegram account, and a folder row does not name its account ([Telegram-Archive#719](https://github.com/GeiserX/Telegram-Archive/issues/719)). The app shows folders that share an id as one combined filter, because `folder_id` returns the chats of all of them. |
 | GET `/api/archived/count` | None | `{count:N}` for this login. |
 | GET `/api/chats/{ref}/topics` | None | `{topics:[Topic]}`. Hide hidden topics and put pinned ones first. |
 
@@ -149,7 +149,7 @@ Leave those four out. Pick exactly one cursor mode.
 | Newer | `after_id=maxLoadedId` only | Nearest greater IDs up to limit. Server reverses that slice to newest first. |
 
 Merge by ID within ref. Sort ascending by date then ID for display.
-The anchor and newer modes page by ID, and the older mode pages by date then ID. The window stays contiguous while IDs follow date order, which Telegram keeps within a chat. Imported history can break that order (an old date on a new ID), and then a search window can miss a message next to the hit. The server offers no date-based newer cursor, so we accept that gap, as the iOS app does.
+The anchor and newer modes page by ID, and the older mode pages by date then ID. The window stays contiguous while IDs follow date order, which Telegram keeps within a chat. Imported history can break that order (an old date on a new ID), and then a search window can miss a message next to the hit. The server offers no date-based newer cursor, so we accept that gap, as the iOS app does, until the server adds one ([Telegram-Archive#720](https://github.com/GeiserX/Telegram-Archive/issues/720)).
 A page is full if kept plus dropped reaches the requested limit. Stop and expose Retry if a full page cannot advance the cursor.
 
 ```text

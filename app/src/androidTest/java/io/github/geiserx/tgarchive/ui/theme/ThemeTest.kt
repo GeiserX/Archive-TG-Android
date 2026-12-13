@@ -1,10 +1,12 @@
 package io.github.geiserx.tgarchive.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -56,12 +58,20 @@ class ThemeTest {
     }
 
     @Test
-    fun theThemeProvidesTheIosCornerRadii() {
+    fun theThemeUsesTheDesignedCornerRadii() {
         var shapes: Shapes? = null
         compose.setContent {
             TGArchiveTheme(dynamicColor = false) { shapes = MaterialTheme.shapes }
         }
         compose.waitForIdle()
-        assertEquals(ArchiveShapes, shapes)
+        // Written out here, not read from Shape.kt, so a changed radius fails.
+        val expected = Shapes(
+            extraSmall = RoundedCornerShape(4.dp),
+            small = RoundedCornerShape(6.dp),
+            medium = RoundedCornerShape(12.dp),
+            large = RoundedCornerShape(18.dp),
+            extraLarge = RoundedCornerShape(28.dp),
+        )
+        assertEquals(expected, shapes)
     }
 }

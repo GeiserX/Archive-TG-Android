@@ -42,4 +42,21 @@ class MessageWindowTest {
         assertThrows(ArchiveException::class.java) { window.append(repeated) }
         assertThrows(ArchiveException::class.java) { MessageWindow.first(MessagePage(emptyList(), 50), false) }
     }
+
+    @Test fun aLongReadKeepsABoundedWindowAndCanFetchTheDroppedRowsAgain() {
+        fun rows(ids: LongRange) = ids.map { Message(it, Instant.ofEpochSecond(it)) }
+        val start = MessageWindow.first(MessagePage(rows(101L..110L), 0), anchored = true)
+        // Back in time past the limit: the newest rows go, the newer cursor starts after the kept ones.
+        val back = start.prepend(MessagePage(rows(91L..100L), 0), limit = 15)
+        assertEquals(rows(91L..105L), back.messages)
+        assertTrue(back.hasNewer)
+        assertEquals(Cursor.After(105), back.newer)
+        // Forward again past the limit: the oldest go, and the older cursor reaches them.
+        val forward = back.append(MessagePage(rows(106L..115L), 0), limit = 15)
+        assertEquals(rows(101L..115L), forward.messages)
+        assertTrue(forward.hasOlder)
+        assertEquals(Cursor.Before(Instant.ofEpochSecond(101), 101), forward.older)
+        // The default limit holds many pages.
+        assertEquals(1000, RetainedRows)
+    }
 }
