@@ -72,10 +72,36 @@ class MessageWindowTest {
         assertEquals(Cursor.After(105), back.newer)
     }
 
-    @Test fun aFullForwardPageWhoseRowsAllDropIsAnError() {
+    @Test fun aFullForwardPageWhoseRowsAllDropStillMovesTheNewerCursor() {
         val start = MessageWindow.first(MessagePage((101L..150L).map { Message(it, Instant.ofEpochSecond(it)) }, 0), false)
         // A full page of imported rows: new ids, but dates older than everything kept.
-        val old = MessagePage((1_000L until 1_000L + PageSize).map { Message(it, Instant.ofEpochSecond(1)) }, 0)
-        assertThrows(ArchiveException::class.java) { start.append(old, limit = 50) }
+        val ids = 1_000L until 1_000L + PageSize
+        val forward = start.append(MessagePage(ids.map { Message(it, Instant.ofEpochSecond(1)) }, 0), limit = 50)
+        assertEquals((101L..150L).toList(), forward.messages.map(Message::id))
+        // Not After(150): that would ask for the same page forever.
+        assertEquals(Cursor.After(ids.last), forward.newer)
+    }
+
+    // Ids 1..999 plus an imported row 5000 (old date), after the newest rows were trimmed.
+    private fun importedWindow(): MessageWindow {
+        val imported = Message(5_000, Instant.ofEpochSecond(0))
+        val start = MessageWindow.first(MessagePage((500L..1_100L).map { Message(it, Instant.ofEpochSecond(it)) }, 0), false)
+        val back = start.prepend(MessagePage((1L..499L).map { Message(it, Instant.ofEpochSecond(it)) } + imported, 0), limit = 1_000)
+        assertTrue(5_000L in back.messages.map(Message::id))
+        assertEquals(Cursor.After(999), back.newer)
+        return back
+    }
+
+    @Test fun anOlderPageWithNoRowsKeepsTheNewerCursor() {
+        assertEquals(Cursor.After(999), importedWindow().prepend(MessagePage(emptyList(), 0)).newer)
+    }
+
+    @Test fun theNewerCursorAdvancesFromTheFetchedPageNotAKeptImportedId() {
+        val page = MessagePage((1_000L..1_049L).map { Message(it, Instant.ofEpochSecond(it)) }, 0)
+        val forward = importedWindow().append(page, limit = 2_000)
+        // Not After(5000): that would skip 1050..1100.
+        assertEquals(Cursor.After(1_049), forward.newer)
+        val trimmed = importedWindow().append(page, limit = 1_000)
+        assertEquals(Cursor.After(1_049), trimmed.newer)
     }
 }

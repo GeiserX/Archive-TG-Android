@@ -69,8 +69,13 @@ class ChatListModelTest {
 
     @Test fun combinedUntitledFoldersKeepTheirEmoticons() {
         assertEquals(
-            listOf(Folder(2, null, "💼 + 🏠", null, null)),
+            listOf(Folder(2, "💼 + 🏠", null, null, null)),
             listOf(Folder(2, null, "💼"), Folder(2, " ", "🏠")).sharedIdsCombined(),
+        )
+        // An untitled member is still named by its emoticon next to a titled one.
+        assertEquals(
+            listOf(Folder(3, "Work + 🏠", null, null, null)),
+            listOf(Folder(3, "Work", "💼"), Folder(3, null, "🏠")).sharedIdsCombined(),
         )
     }
 

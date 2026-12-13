@@ -284,10 +284,10 @@ internal fun List<Folder>.sharedIdsCombined(): List<Folder> =
         if (same.size == 1) same.single()
         else Folder(
             id = same.first().id,
-            title = same.mapNotNull { it.title?.trim()?.ifEmpty { null } }.distinct().joinToString(" + ").ifEmpty { null },
-            // Untitled folders keep their emoticons, so the entry is never blank.
-            emoticon = same.takeIf { group -> group.all { it.title.isNullOrBlank() } }
-                ?.mapNotNull { it.emoticon?.trim()?.ifEmpty { null } }?.distinct()?.joinToString(" + ")?.ifEmpty { null },
+            // Each member shows its title, or its emoticon when it has none, so no member goes missing.
+            title = same.mapNotNull { (it.title?.trim()?.ifEmpty { null }) ?: it.emoticon?.trim()?.ifEmpty { null } }
+                .distinct().joinToString(" + ").ifEmpty { null },
+            emoticon = null,
             sortOrder = same.mapNotNull(Folder::sortOrder).minOrNull(),
             chatCount = null,
         )
