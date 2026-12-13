@@ -23,6 +23,8 @@ import androidx.compose.material3.adaptive.layout.calculateThreePaneScaffoldValu
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,11 +40,31 @@ import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
  * from the window size and any separating hinge. Compact and medium widths get
  * one pane, expanded and wider two (docs/DESIGN.md, "Adaptive layout and
  * input").
+ *
+ * The scaffold moves focus into the pane it shows. With a keyboard or D-pad
+ * that is what the person needs, so it stays. On touch it put the caret in the
+ * list's search field and raised the keyboard each time the list appeared
+ * (#57); the iOS app focuses nothing until the person taps a field.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-internal fun rememberPaneDirective(): PaneScaffoldDirective =
-    calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+internal fun rememberPaneDirective(): PaneScaffoldDirective {
+    val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+    val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
+    return if (touch) directive.withAutoFocus(false) else directive
+}
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+private fun PaneScaffoldDirective.withAutoFocus(autoFocus: Boolean) = PaneScaffoldDirective(
+    maxHorizontalPartitions = maxHorizontalPartitions,
+    horizontalPartitionSpacerSize = horizontalPartitionSpacerSize,
+    maxVerticalPartitions = maxVerticalPartitions,
+    verticalPartitionSpacerSize = verticalPartitionSpacerSize,
+    defaultPanePreferredWidth = defaultPanePreferredWidth,
+    defaultPanePreferredHeight = defaultPanePreferredHeight,
+    excludedBounds = excludedBounds,
+    shouldAutoFocusCurrentDestination = autoFocus,
+)
 
 internal val PaneScaffoldDirective.isTwoPane: Boolean
     get() = maxHorizontalPartitions > 1
