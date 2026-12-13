@@ -175,6 +175,13 @@ class MediaViewerTest {
         compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
     }
 
+    @Test fun aSkippedFileSaysWhyAsItsCellDoes() {
+        val big = MediaTarget("chat", 2, MessageMedia(id = "2_photo", type = "photo", downloaded = true, skipReason = "oversize"))
+        compose.setContent { Viewer(session(), listOf(big)) }
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true)
+            .assertTextEquals(string(R.string.chat_media_too_large))
+    }
+
     @Test fun aTapHidesAndShowsTheBars() {
         compose.setContent { Viewer(session(), listOf(photo(1, downloaded = false))) }
         compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).assertTextEquals(string(R.string.media_missing))

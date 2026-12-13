@@ -21,6 +21,17 @@ class MediaPolicyTest {
         assertFalse(MediaPolicy.canDownload(session(), MessageMedia(id = "7_voice", type = null, downloaded = true)))
     }
 
+    @Test fun theViewerAndTheCellAgreeOnSkippedFiles() {
+        // A skip reason without a URL blocks the original too, not only the cell.
+        assertFalse(MediaPolicy.canDownload(session(), media().copy(skipReason = "oversize")))
+        assertFalse(MediaPolicy.canDownload(session(), media().copy(skipReason = "filtered")))
+        // A URL means the server still serves it: a stale reason does not block.
+        assertTrue(MediaPolicy.canDownload(session(), media().copy(skipReason = "oversize", url = "/media/c/7_voice")))
+        assertFalse(MediaPolicy.canDownload(session(noDownload = true), media().copy(url = "/media/c/7_voice")))
+        // A blank URL is no URL: the reason still holds.
+        assertFalse(MediaPolicy.canDownload(session(), media().copy(skipReason = "oversize", url = " ")))
+    }
+
     @Test fun theOriginalUsesTheWholeMediaIdAsKey() {
         val repository = MediaRepository()
         val source = MediaPolicy.original(session(repository = repository), target(id = "7_video_note"))
