@@ -6,6 +6,12 @@ them here.
 
 ## Unreleased
 
+## [0.1.4] - 2026-12-13
+
+- Scrolling back in a thread opened from a search result no longer skips messages when you scroll forward again, even when an older page holds an imported message.
+- A failed Open, Share or Save As now shows its message on Chats, Search and Settings too, not only on the thread and the viewer. Dismissing it no longer hides a failed Save As behind it, and the message stays above the keyboard.
+- A Save As stopped before its picker opens now deletes its temporary copy at once.
+
 ## [0.1.3] - 2026-12-13
 
 - A message whose attachment has one malformed field now still shows its text, sender and replies; the attachment shows as unavailable.
