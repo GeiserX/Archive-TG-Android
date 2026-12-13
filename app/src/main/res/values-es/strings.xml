@@ -104,7 +104,7 @@
     <string name="settings_about">Acerca de</string>
     <string name="settings_sign_out">Cerrar sesión</string>
     <string name="settings_sign_out_confirm_title">¿Cerrar sesión en este servidor?</string>
-    <string name="settings_sign_out_confirm_message">TG Archive cierra su sesión en tu servidor y elimina todo lo que guardó en este dispositivo.</string>
+    <string name="settings_sign_out_confirm_message">TG Archive cierra su sesión en tu servidor y elimina de este dispositivo tu inicio de sesión, su caché y las copias temporales de archivos. La dirección del servidor y el usuario se quedan para rellenarlos la próxima vez. Los archivos que guardaste en otro sitio se quedan donde los guardaste.</string>
     <string name="settings_disconnect">Desconectar</string>
     <string name="settings_disconnect_confirm_title">¿Desconectar de este servidor?</string>
     <string name="settings_disconnect_confirm_message">TG Archive elimina todo lo que guardó en este dispositivo.</string>
