@@ -67,6 +67,7 @@ class HttpArchiveApi internal constructor(
             ) response.newBuilder().header("Cache-Control", "private, no-cache").build()
             else response
         }
+        TestTrust.apply(this)
     }.build()
 
     private fun isAvatar(url: HttpUrl) = url.encodedPath.startsWith("${server.prefix}/media/avatar/")
