@@ -15,8 +15,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.window.core.layout.WindowSizeClass
 import coil3.ImageLoader
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.session.Session
@@ -157,7 +159,7 @@ private fun ShellTabs(
     val labels = ShellTab.entries.associateWith { stringResource(it.label) }
     NavigationSuiteScaffold(
         modifier = modifier,
-        layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfoV2()),
+        layoutType = navigationType(currentWindowAdaptiveInfoV2()),
         navigationSuiteItems = {
             for (tab in ShellTab.entries) {
                 val label = labels.getValue(tab)
@@ -238,6 +240,19 @@ private fun ShellTabs(
         }
     }
 }
+
+/**
+ * A bottom bar on a compact width, a rail on anything wider (docs/DESIGN.md,
+ * "Adaptive layout and input"). Only the width decides: Material's default
+ * also picks the bar for a compact height, which on a phone in landscape
+ * leaves the list two rows under it.
+ */
+internal fun navigationType(info: WindowAdaptiveInfo): NavigationSuiteType =
+    if (info.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) {
+        NavigationSuiteType.NavigationRail
+    } else {
+        NavigationSuiteType.NavigationBar
+    }
 
 @Composable
 private fun ThreadPane(
