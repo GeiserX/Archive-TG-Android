@@ -226,7 +226,6 @@ class SessionStore internal constructor(
                         noDownload = check.noDownload ?: record.noDownload,
                     )
                     save(refreshed, api)
-                    if (ready()?.generation != session.generation || ticket != verification.get()) return@withLock
                     publish(refreshed)
                 }
             }
