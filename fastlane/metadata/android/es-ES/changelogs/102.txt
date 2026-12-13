@@ -1,0 +1,1 @@
+En horizontal, el móvil muestra Chats, Buscar y Ajustes en una barra lateral, así la lista de chats conserva toda su altura. La lista de chats ya no se abre con el teclado; solo aparece al tocar Buscar chats.

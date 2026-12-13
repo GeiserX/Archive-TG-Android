@@ -1,0 +1,1 @@
+Phones in landscape now show Chats, Search and Settings in a side rail, so the chat list keeps its full height. The chat list no longer opens with the keyboard up; it appears only when you tap Search chats.

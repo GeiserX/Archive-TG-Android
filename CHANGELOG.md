@@ -6,6 +6,12 @@ them here.
 
 ## Unreleased
 
+## [0.1.2] - 2026-12-13
+
+- A phone in landscape shows Chats, Search and Settings in a side rail instead of a bottom bar, so the chat list keeps its full height.
+- The chat list opens without the keyboard. The keyboard comes up only when you tap Search chats.
+- The store listing has dark phone screenshots in English and Spanish, and tablet screenshots in English.
+
 ## [0.1.1] - 2026-12-12
 
 - The app no longer closes when you tap Continue with an https server address.
