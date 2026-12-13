@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.message
+import io.github.geiserx.tgarchive.feature.settings.rememberLinkOpener
 import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.session.SessionStore
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
@@ -69,7 +70,9 @@ internal fun ConnectForm(
     cancel: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val uri = LocalUriHandler.current
+    // With no browser on the device, a bare openUri throws; this says so instead.
+    val snackbar = remember { SnackbarHostState() }
+    val open = rememberLinkOpener(snackbar)
     val keyboard = LocalSoftwareKeyboardController.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) model.submit(actions) else model.denied()
@@ -97,7 +100,7 @@ internal fun ConnectForm(
             Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(72.dp))
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
             Text(stringResource(R.string.connect_intro))
-            TextButton(onClick = { uri.openUri("https://github.com/GeiserX/Telegram-Archive") }) {
+            TextButton(onClick = { open("https://github.com/GeiserX/Telegram-Archive") }) {
                 Text(stringResource(R.string.connect_docs))
             }
             OutlinedTextField(
@@ -114,7 +117,7 @@ internal fun ConnectForm(
                 ErrorBanner(error.message(), onRetry = submit)
                 if (error == ApiError.SetupRequired) {
                     TextButton(onClick = {
-                        uri.openUri("https://github.com/GeiserX/Telegram-Archive/blob/main/docs/viewer/access.md")
+                        open("https://github.com/GeiserX/Telegram-Archive/blob/main/docs/viewer/access.md")
                     }) { Text(stringResource(R.string.connect_setup_docs)) }
                 }
             }
@@ -143,5 +146,6 @@ internal fun ConnectForm(
                 Text(stringResource(R.string.common_cancel))
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }

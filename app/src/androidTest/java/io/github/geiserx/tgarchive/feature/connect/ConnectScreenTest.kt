@@ -2,7 +2,12 @@ package io.github.geiserx.tgarchive.feature.connect
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.*
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.geiserx.tgarchive.R
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
@@ -27,6 +32,34 @@ internal open class FormActions : SessionActions {
 
 class ConnectScreenTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun bothHelpLinksSayWhenNoAppCanOpenThem() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        fun text(id: Int): String = context.getString(id)
+        val noBrowser = object : UriHandler {
+            override fun openUri(uri: String) = throw android.content.ActivityNotFoundException("no browser")
+        }
+        val model = ConnectViewModel(resolve = { listOf(InetAddress.getByAddress(byteArrayOf(203.toByte(), 0, 113, 10))) })
+        val actions = object : FormActions() {
+            override suspend fun connect(input: String) = throw ArchiveException(ApiError.SetupRequired)
+        }
+        compose.setContent {
+            TGArchiveTheme {
+                CompositionLocalProvider(LocalUriHandler provides noBrowser) { ConnectForm(model, actions) }
+            }
+        }
+        compose.onNodeWithText(text(R.string.connect_docs)).performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.settings_link_no_app)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(text(R.string.settings_link_no_app)).assertIsDisplayed()
+        // Let the first message go, so the second link has to show its own.
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.settings_link_no_app)).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("connect.address").performScrollTo().performTextInput("archive.example")
+        compose.onNodeWithTag("connect.submit").performScrollTo().performClick()
+        compose.waitUntil(5_000) { model.error == ApiError.SetupRequired }
+        compose.onNodeWithText(text(R.string.connect_setup_docs)).performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.settings_link_no_app)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(text(R.string.settings_link_no_app)).assertIsDisplayed()
+    }
 
     @Test fun emptyLoadingFailureRetryAndDemo() {
         // A public address, so no lookup or permission step depends on the test device.
