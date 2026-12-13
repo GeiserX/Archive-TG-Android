@@ -225,7 +225,7 @@ class SessionStore internal constructor(
         // Closing the probe evicts its idle TLS socket, which writes a close_notify record.
         // connect() runs on the main thread, and Android refuses network writes there.
         val check = try { probe.authCheck() } finally {
-            probe.close()
+            withContext(NonCancellable + Dispatchers.IO) { probe.close() }
         }
         check.available()
         val updated = Hints(server.base, hints.username.takeIf { hints.base == server.base })
