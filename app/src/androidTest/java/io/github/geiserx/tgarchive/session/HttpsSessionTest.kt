@@ -67,6 +67,8 @@ class HttpsSessionTest {
             .headersDelay(delaySeconds, TimeUnit.SECONDS).build())
     }
 
+    private fun next() = checkNotNull(server.takeRequest(10, TimeUnit.SECONDS)) { "no request reached the server" }
+
     /** Runs [block] on the main thread, as the screens do. */
     private fun <T> onMain(block: suspend () -> T): T = runBlocking { withContext(Dispatchers.Main) { block() } }
 
@@ -82,15 +84,21 @@ class HttpsSessionTest {
         reply(signedOut)
         onMain { store.connect(base) }
         assertTrue(store.phase.value is Phase.SignIn)
+        assertEquals("/archive/api/auth/check", next().url.encodedPath)
 
-        // A sign-in the reader abandons: its client is disposed while a TLS call is open.
-        reply("""{"success":true}""", cookie = true, delaySeconds = 5)
+        // A sign-in the reader abandons after the login set a cookie: cancelled on the main
+        // thread, it logs out over TLS and disposes a client whose pool holds a TLS socket.
+        reply("""{"success":true}""", cookie = true)
+        reply(signedIn, delaySeconds = 5)
+        reply("""{"success":true}""")
         val attempt = scope.launch {
             try { store.signIn("reader", "p") } catch (_: ArchiveException) { /* the cancel below ends it */ }
         }
         // Waits here, off the main thread, so the attempt can run there and reach the server.
-        checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
-        runBlocking { attempt.cancelAndJoin() }
+        assertEquals("/archive/api/login", next().url.encodedPath)
+        assertEquals("/archive/api/auth/check", next().url.encodedPath)
+        onMain { attempt.cancelAndJoin() }
+        assertEquals("/archive/api/logout", next().url.encodedPath)
         assertTrue(store.phase.value is Phase.SignIn)
         assertNull(vault.saved)
 
@@ -99,9 +107,12 @@ class HttpsSessionTest {
         reply(signedIn)
         onMain { store.signIn("reader", "p") }
         assertTrue(store.phase.value is Phase.Ready)
+        assertEquals("/archive/api/login", next().url.encodedPath)
+        assertEquals("/archive/api/auth/check", next().url.encodedPath)
         reply("""{"success":true}""")
         onMain { store.signOut() }
         assertTrue(store.phase.value is Phase.SignIn)
+        assertEquals("/archive/api/logout", next().url.encodedPath)
         assertNull(vault.saved)
     }
 
