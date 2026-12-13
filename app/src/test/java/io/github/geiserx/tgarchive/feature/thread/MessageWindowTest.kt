@@ -42,4 +42,66 @@ class MessageWindowTest {
         assertThrows(ArchiveException::class.java) { window.append(repeated) }
         assertThrows(ArchiveException::class.java) { MessageWindow.first(MessagePage(emptyList(), 50), false) }
     }
+
+    @Test fun aLongReadKeepsABoundedWindowAndCanFetchTheDroppedRowsAgain() {
+        fun rows(ids: LongRange) = ids.map { Message(it, Instant.ofEpochSecond(it)) }
+        val start = MessageWindow.first(MessagePage(rows(101L..110L), 0), anchored = false)
+        assertFalse(start.hasNewer)
+        // Back in time past the limit: the newest rows go, the newer cursor starts after the kept ones.
+        val back = start.prepend(MessagePage(rows(91L..100L), 0), limit = 15)
+        assertEquals(rows(91L..105L), back.messages)
+        assertTrue(back.hasNewer)
+        // Just below the lowest dropped id, 106.
+        assertEquals(Cursor.After(105), back.newer)
+        // Forward again past the limit: the oldest go, and the older cursor reaches them.
+        val forward = back.append(MessagePage(rows(106L..115L), 0), limit = 15)
+        assertEquals(rows(101L..115L), forward.messages)
+        assertTrue(forward.hasOlder)
+        assertEquals(Cursor.Before(Instant.ofEpochSecond(101), 101), forward.older)
+        // The default limit holds many pages.
+        assertEquals(1000, RetainedRows)
+    }
+
+    @Test fun aTrimmedNewerCursorStillReachesRowsBelowAnImportedHighId() {
+        // An imported row: a high id with an old date, so it stays when the newest rows drop.
+        val imported = Message(500, Instant.ofEpochSecond(95))
+        val start = MessageWindow.first(MessagePage((101L..110L).map { Message(it, Instant.ofEpochSecond(it)) }, 0), false)
+        val back = start.prepend(MessagePage((91L..99L).map { Message(it, Instant.ofEpochSecond(it)) } + imported, 0), limit = 15)
+        assertTrue(500L in back.messages.map(Message::id))
+        // Not After(500): that would never fetch 106..110 again.
+        assertEquals(Cursor.After(105), back.newer)
+    }
+
+    @Test fun aFullForwardPageWhoseRowsAllDropStillMovesTheNewerCursor() {
+        val start = MessageWindow.first(MessagePage((101L..150L).map { Message(it, Instant.ofEpochSecond(it)) }, 0), false)
+        // A full page of imported rows: new ids, but dates older than everything kept.
+        val ids = 1_000L until 1_000L + PageSize
+        val forward = start.append(MessagePage(ids.map { Message(it, Instant.ofEpochSecond(1)) }, 0), limit = 50)
+        assertEquals((101L..150L).toList(), forward.messages.map(Message::id))
+        // Not After(150): that would ask for the same page forever.
+        assertEquals(Cursor.After(ids.last), forward.newer)
+    }
+
+    // Ids 1..999 plus an imported row 5000 (old date), after the newest rows were trimmed.
+    private fun importedWindow(): MessageWindow {
+        val imported = Message(5_000, Instant.ofEpochSecond(0))
+        val start = MessageWindow.first(MessagePage((500L..1_100L).map { Message(it, Instant.ofEpochSecond(it)) }, 0), false)
+        val back = start.prepend(MessagePage((1L..499L).map { Message(it, Instant.ofEpochSecond(it)) } + imported, 0), limit = 1_000)
+        assertTrue(5_000L in back.messages.map(Message::id))
+        assertEquals(Cursor.After(999), back.newer)
+        return back
+    }
+
+    @Test fun anOlderPageWithNoRowsKeepsTheNewerCursor() {
+        assertEquals(Cursor.After(999), importedWindow().prepend(MessagePage(emptyList(), 0)).newer)
+    }
+
+    @Test fun theNewerCursorAdvancesFromTheFetchedPageNotAKeptImportedId() {
+        val page = MessagePage((1_000L..1_049L).map { Message(it, Instant.ofEpochSecond(it)) }, 0)
+        val forward = importedWindow().append(page, limit = 2_000)
+        // Not After(5000): that would skip 1050..1100.
+        assertEquals(Cursor.After(1_049), forward.newer)
+        val trimmed = importedWindow().append(page, limit = 1_000)
+        assertEquals(Cursor.After(1_049), trimmed.newer)
+    }
 }

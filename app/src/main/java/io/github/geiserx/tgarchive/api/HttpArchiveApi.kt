@@ -10,6 +10,9 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -22,6 +25,8 @@ class HttpArchiveApi internal constructor(
     private val server: ServerAddress,
     cacheDir: File? = null,
     internal val jar: ViewerCookieJar = ViewerCookieJar(server),
+    // JSON is parsed here, never on the caller's thread: a page of messages can be large.
+    private val decoding: CoroutineDispatcher = Dispatchers.Default,
     private val onUnauthorized: () -> Unit = {},
 ) : ArchiveApi, Closeable {
     private val endpoint = Endpoint(server)
@@ -79,22 +84,22 @@ class HttpArchiveApi internal constructor(
     override suspend fun health(): Health = get(endpoint.path("api", "health"))
 
     override suspend fun authCheck(): AuthCheck = try {
-        ArchiveDecoder.decode<AuthCheck>(request(endpoint.path("api", "auth", "check"), Operation.CHECK))
+        decoded<AuthCheck>(request(endpoint.path("api", "auth", "check"), Operation.CHECK))
     } catch (error: ArchiveException) {
         if (!active && error.error == ApiError.Decoding) throw ArchiveException(ApiError.WrongServer)
         throw error
     }
 
     override suspend fun login(username: String, password: String): LoginResponse =
-        ArchiveDecoder.decode(request(endpoint.path("api", "login"), Operation.PASSWORD,
+        decoded(request(endpoint.path("api", "login"), Operation.PASSWORD,
             buildJsonObject { put("username", username); put("password", password) }.toString()))
 
     override suspend fun tokenLogin(token: String): LoginResponse =
-        ArchiveDecoder.decode(request(endpoint.path("auth", "token"), Operation.TOKEN,
+        decoded(request(endpoint.path("auth", "token"), Operation.TOKEN,
             buildJsonObject { put("token", token) }.toString()))
 
     override suspend fun logout() {
-        val reply = ArchiveDecoder.decode<LogoutResponse>(
+        val reply = decoded<LogoutResponse>(
             request(endpoint.path("api", "logout"), Operation.LOGOUT, "{}")
         )
         if (!reply.success) throw ArchiveException(ApiError.AccessDenied)
@@ -118,7 +123,8 @@ class HttpArchiveApi internal constructor(
             is Cursor.BeforeId -> path.query("before_id" to cursor.id)
             is Cursor.After -> path.query("after_id" to cursor.id)
         }
-        return ArchiveDecoder.messages(request(url))
+        val body = request(url)
+        return withContext(decoding) { ArchiveDecoder.messages(body) }
     }
 
     override suspend fun search(query: String, limit: Int, offset: Int): SearchPage =
@@ -126,7 +132,9 @@ class HttpArchiveApi internal constructor(
 
     override suspend fun stats(): ArchiveStats = get(endpoint.path("api", "stats"))
 
-    private suspend inline fun <reified T> get(url: HttpUrl) = ArchiveDecoder.decode<T>(request(url))
+    private suspend inline fun <reified T> get(url: HttpUrl) = decoded<T>(request(url))
+
+    private suspend inline fun <reified T> decoded(body: String): T = withContext(decoding) { ArchiveDecoder.decode<T>(body) }
 
     private suspend fun request(url: HttpUrl, operation: Operation = Operation.GET, json: String? = null): String {
         if (stopped.get() && operation != Operation.LOGOUT) throw CancellationException("Session closed")

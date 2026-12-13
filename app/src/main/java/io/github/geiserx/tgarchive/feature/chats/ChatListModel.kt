@@ -208,7 +208,7 @@ class ChatListModel(
             }
             if (folders) launch {
                 val listed = optional { repository.folders() } ?: return@launch
-                if (side == sideGeneration) _state.update { it.copy(folders = listed) }
+                if (side == sideGeneration) _state.update { it.copy(folders = listed.sharedIdsCombined()) }
             }
         }
     }
@@ -271,3 +271,24 @@ internal fun ApiError.shown(): ApiError? = if (this == ApiError.SessionEnded) nu
 class ChatListViewModel(repository: ArchiveRepository, archived: Boolean) : ViewModel() {
     val model = ChatListModel(repository, archived, viewModelScope)
 }
+
+/**
+ * Folder ids belong to one Telegram account, and the server does not say which
+ * (Telegram-Archive issue 719), so two accounts can list the same id. The
+ * server answers a folder id with the chats of every folder that has it, so
+ * those folders are one filter: one menu entry named after all of them, with
+ * no count, since their chats can overlap.
+ */
+internal fun List<Folder>.sharedIdsCombined(): List<Folder> =
+    groupBy(Folder::id).values.map { same ->
+        if (same.size == 1) same.single()
+        else Folder(
+            id = same.first().id,
+            // Each member shows its title, or its emoticon when it has none, so no member goes missing.
+            title = same.mapNotNull { (it.title?.trim()?.ifEmpty { null }) ?: it.emoticon?.trim()?.ifEmpty { null } }
+                .distinct().joinToString(" + ").ifEmpty { null },
+            emoticon = null,
+            sortOrder = same.mapNotNull(Folder::sortOrder).minOrNull(),
+            chatCount = null,
+        )
+    }

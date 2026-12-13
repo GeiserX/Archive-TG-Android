@@ -7,6 +7,12 @@ import io.github.geiserx.tgarchive.api.MessagePage
 import io.github.geiserx.tgarchive.api.model.Message
 
 internal const val PageSize = 50
+
+/**
+ * Rows a thread keeps at most. A page past it drops rows at the far end, and
+ * that end's cursor fetches them again when the reader scrolls back.
+ */
+internal const val RetainedRows = 20 * PageSize
 private val order = compareBy(Message::date, Message::id)
 private val MessagePage.full get() = messages.size.toLong() + dropped >= PageSize
 
@@ -15,26 +21,50 @@ internal class MessageWindow private constructor(
     val messages: List<Message>,
     val hasOlder: Boolean,
     val hasNewer: Boolean,
+    // Where the newer cursor starts when that is not the highest kept id: below every dropped id
+    // after a trim, or the last id fetched when an imported high id is kept.
+    private val newerFrom: Long? = null,
 ) {
     val older = messages.firstOrNull()?.let { Cursor.Before(it.date, it.id) }
-    val newer = messages.maxOfOrNull(Message::id)?.let(Cursor::After)
+    val newer = (newerFrom ?: messages.maxOfOrNull(Message::id))?.let(Cursor::After)
 
     fun indexOf(id: Long) = messages.indexOfFirst { it.id == id }
 
-    fun prepend(page: MessagePage): MessageWindow {
+    fun prepend(page: MessagePage, limit: Int = RetainedRows): MessageWindow {
         val merged = merge(page)
         if (page.full && (messages.isEmpty() || order.compare(merged.first(), messages.first()) >= 0)) {
             throw ArchiveException(ApiError.Decoding)
         }
-        return MessageWindow(merged, page.full, hasNewer)
+        // Reading back in time: the newest rows go, and the newer cursor brings them back. The
+        // cursor starts below the lowest dropped id: in imported history a kept row can have a
+        // higher id than a dropped one. Rows fetched again that are still here merge by id.
+        if (merged.size > limit) {
+            val dropped = merged.subList(limit, merged.size)
+            val below = dropped.minOf(Message::id) - 1
+            return MessageWindow(merged.subList(0, limit).toList(), page.full, hasNewer = true,
+                newerFrom = minOf(newer?.id ?: below, below))
+        }
+        // An older page never moves the newer cursor.
+        return MessageWindow(merged, page.full, hasNewer, newerFrom)
     }
 
-    fun append(page: MessagePage): MessageWindow {
+    fun append(page: MessagePage, limit: Int = RetainedRows): MessageWindow {
         if (page.full && page.messages.none { newer == null || it.id > newer.id }) {
             throw ArchiveException(ApiError.Decoding)
         }
-        return MessageWindow(merge(page), hasOlder, page.full)
+        val merged = merge(page)
+        // The next newer page starts after the highest id fetched so far, never after a kept
+        // imported id above it: that would skip the rows between. Rows of this page that drop at
+        // once (imported, old dates) still move the cursor, and the check above makes a full page
+        // move it forward.
+        val frontier = listOfNotNull(newer?.id, page.messages.maxOfOrNull(Message::id)).maxOrNull()
+        if (merged.size <= limit) return MessageWindow(merged, hasOlder, page.full, frontier.unlessMaxOf(merged))
+        // Reading forward: the oldest rows go, and the older cursor brings them back.
+        val kept = merged.subList(merged.size - limit, merged.size).toList()
+        return MessageWindow(kept, true, page.full, frontier.unlessMaxOf(kept))
     }
+
+    private fun Long?.unlessMaxOf(rows: List<Message>) = takeIf { it != rows.maxOfOrNull(Message::id) }
 
     // Sort at most one page. Keep unchanged rows by reference and let the last copy win.
     private fun merge(page: MessagePage): List<Message> {

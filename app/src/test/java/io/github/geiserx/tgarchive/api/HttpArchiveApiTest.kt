@@ -42,6 +42,29 @@ class HttpArchiveApiTest {
         }
     }
 
+    @Test fun repliesAreParsedOnTheDecodingDispatcherNotTheCallers() = runBlocking {
+        // Counts every block it runs: a page parsed on the caller's thread never comes here.
+        val parsed = AtomicInteger()
+        val decoding = object : CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                parsed.incrementAndGet()
+                Dispatchers.Default.dispatch(context, block)
+            }
+        }
+        val counted = HttpArchiveApi(base, decoding = decoding)
+        try {
+            answer("""[{"id":1,"date":0}]""")
+            assertEquals(1, counted.messages("1").messages.size)
+            val afterMessages = parsed.get()
+            assertTrue("a page of messages is parsed off the caller", afterMessages > 0)
+            answer("""{"chats":[]}""")
+            counted.chats()
+            assertTrue("every other reply too", parsed.get() > afterMessages)
+        } finally {
+            counted.close()
+        }
+    }
+
     @Test fun endpointsKeepThePrefixAndEncodeOnlyOnce() = runBlocking {
         answer()
         api.health()

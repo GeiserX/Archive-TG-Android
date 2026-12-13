@@ -26,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +65,7 @@ class Media3PlaybackTest {
         return state
     }
 
+    /** The first state that satisfies [done]; a timeout fails the test, never returns a near miss. */
     private fun awaitState(timeoutMs: Long = 10_000, done: (PlaybackState) -> Boolean): PlaybackState {
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         while (SystemClock.uptimeMillis() < deadline) {
@@ -71,7 +73,7 @@ class Media3PlaybackTest {
             if (done(now)) return now
             SystemClock.sleep(25)
         }
-        return state()
+        throw AssertionError("timed out after $timeoutMs ms; last state ${state()}")
     }
 
     private fun bindAssets() = main { playback.bind(assetSession()) }
@@ -98,7 +100,8 @@ class Media3PlaybackTest {
         assertEquals(0L, ended.elapsedMs)
     }
 
-    @Test fun playsAnMp4VideoAndDrawsIntoTheSharedPlayer() {
+    // No surface is attached here, so this proves decoding and the shared player, not drawn frames.
+    @Test fun playsAnMp4VideoThroughTheSharedPlayer() {
         bindAssets()
         main { playback.toggle(target("clip.mp4", "video_note")) }
         val playing = awaitState { it.status == PlaybackStatus.PLAYING && it.elapsedMs >= 300 }
@@ -125,10 +128,12 @@ class Media3PlaybackTest {
         val voice = target("voice.ogg", "voice")
         val clip = target("clip.mp4", "video")
         main { playback.toggle(voice) }
-        awaitState { it.status == PlaybackStatus.PLAYING }
+        val first = awaitState { it.isFor(voice) && it.status == PlaybackStatus.PLAYING }
+        assertTrue(first.isFor(voice))
         main { playback.toggle(clip) }
         val now = awaitState { it.isFor(clip) && it.status == PlaybackStatus.PLAYING }
         assertTrue(now.isFor(clip))
+        assertFalse(now.isFor(voice))
         assertEquals(PlaybackStatus.PLAYING, now.status)
     }
 
