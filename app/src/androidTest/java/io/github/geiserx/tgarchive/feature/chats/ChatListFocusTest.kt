@@ -5,13 +5,17 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.geiserx.tgarchive.MainActivity
+import io.github.geiserx.tgarchive.feature.settings.SettingsTags
 import io.github.geiserx.tgarchive.ui.navigation.RootTags
+import io.github.geiserx.tgarchive.ui.navigation.ShellTags
+import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +46,21 @@ class ChatListFocusTest {
         waitFor(hasTestTag(ChatListTags.SEARCH))
         compose.waitForIdle()
         assertSearchNotFocused("after Back from a chat")
+    }
+
+    /** Leave the demo, so the next test starts on Connect like a fresh install. */
+    @After
+    fun exitTheDemo() {
+        if (compose.onAllNodes(hasTestTag(RootTags.READY)).fetchSemanticsNodes().isEmpty()) return
+        compose.onNodeWithTag(ShellTags.TAB_SETTINGS).performClick()
+        waitFor(hasTestTag(SettingsTags.LIST))
+        compose.onNodeWithTag(SettingsTags.LIST).performScrollToNode(hasTestTag(SettingsTags.EXIT))
+        compose.onNodeWithTag(SettingsTags.EXIT).performClick()
+        compose.waitForIdle()
+        if (compose.onAllNodesWithTag(SettingsTags.CONFIRM).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag(SettingsTags.CONFIRM).performClick()
+        }
+        waitFor(hasTestTag(RootTags.CONNECT))
     }
 
     private fun assertSearchNotFocused(moment: String) {
