@@ -1,14 +1,12 @@
 # Store images
 
-Empty on purpose until the proof lane captures them. The screenshots come from
-`scripts/capture-proof.sh`, which drives the bundled demo archive only, never
-real messages (docs/DESIGN.md, "Verification and distribution").
+Captured by hand from the built-in demo, in dark mode, on Android 16 emulators.
+docs/PROOF.md lists what each screenshot shows and how it was taken.
 
-Expected files, in the layout F-Droid and fastlane read:
+- `phoneScreenshots/1.png` ... `8.png`: phone, 1080 x 1920.
+- `tenInchScreenshots/1.png` ... `6.png`: tablet, 2560 x 1600 landscape and 1600 x 2560 portrait.
 
-- `icon.png`: 512 x 512, the open-ring mark.
-- `featureGraphic.png`: 1024 x 500.
-- `phoneScreenshots/1.png` ... : phone, portrait and landscape.
-- `sevenInchScreenshots/`, `tenInchScreenshots/`: tablet captures.
+Still missing: `icon.png` (512 x 512), `featureGraphic.png` (1024 x 500) and `sevenInchScreenshots/`.
 
-es-ES has no images folder of its own: stores fall back to these.
+`es-ES/images/phoneScreenshots/` holds the same phone screenshots with the app in Spanish.
+es-ES has no tablet screenshots.
