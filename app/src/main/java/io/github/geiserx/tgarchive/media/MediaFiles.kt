@@ -107,6 +107,28 @@ class MediaFiles(
     var exporting by mutableStateOf<ExportStatus?>(null)
         private set
 
+    // A failed Open, Share or Save As staging, with its session's generation.
+    private var stagingFailure by mutableStateOf<Pair<Long, FileFailure>?>(null)
+
+    /**
+     * The file failure of session [generation] to show, on whichever screen is open: a failed
+     * Open, Share or Save As staging, else a failed Save As copy.
+     */
+    fun failure(generation: Long?): FileFailure? =
+        stagingFailure?.takeIf { it.first == generation }?.second
+            ?: exporting?.takeIf { it.generation == generation }?.failure
+
+    /** Shows [failure] of session [generation] until [dismissFailures] or the next action. */
+    fun fail(generation: Long, failure: FileFailure) {
+        stagingFailure = generation to failure
+    }
+
+    /** The reader saw the failure, or a new Open, Share or Save As starts. */
+    fun dismissFailures() {
+        stagingFailure = null
+        dismissExportFailure()
+    }
+
     /** A Save As copy is running. One runs at a time, so its failure always reaches the screen. */
     val exportBusy: Boolean
         get() = exporting?.let { it.failure == null } == true
@@ -116,8 +138,13 @@ class MediaFiles(
      * active session again before and after the transfer: a session that
      * ended or lost download rights in between gets nothing.
      */
-    suspend fun stage(session: Session, target: MediaTarget, own: Boolean = false, current: () -> Session?): StagedFile =
-        stage(session, target, current, pin = false, own = own)
+    suspend fun stage(
+        session: Session,
+        target: MediaTarget,
+        own: Boolean = false,
+        onStaged: (StagedFile) -> Unit = {},
+        current: () -> Session?,
+    ): StagedFile = stage(session, target, current, pin = false, own = own, onStaged = onStaged)
 
     /**
      * [own] stages into a directory of its own, for a Save As: its cleanup can then delete the
@@ -209,8 +236,11 @@ class MediaFiles(
      */
     fun dropSave(token: String?): Job? {
         val staged = takeSave(token)?.staged ?: return null
-        return exports.launch(io) { deleteUnpinned(staged) }
+        return discard(staged)
     }
+
+    /** Deletes a Save As copy nothing holds, off the caller's thread, unless an export reads it. */
+    fun discard(staged: File): Job = exports.launch(io) { deleteUnpinned(staged) }
 
     /** Deletes [file] unless an export still reads it. */
     private fun deleteUnpinned(file: File) = synchronized(staging) {
@@ -352,6 +382,7 @@ class MediaFiles(
         synchronized(saves) { saves.clear() }
         val jobs = synchronized(running) {
             exporting = null
+            stagingFailure = null
             running.toList()
         }
         jobs.forEach { it.cancel() }

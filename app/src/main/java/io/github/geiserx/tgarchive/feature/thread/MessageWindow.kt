@@ -22,7 +22,8 @@ internal class MessageWindow private constructor(
     val hasOlder: Boolean,
     val hasNewer: Boolean,
     // Where the newer cursor starts when that is not the highest kept id: below every dropped id
-    // after a trim, or the last id fetched when an imported high id is kept.
+    // after a trim, the last id fetched when an imported high id is kept, or the cursor an older
+    // page found.
     private val newerFrom: Long? = null,
 ) {
     val older = messages.firstOrNull()?.let { Cursor.Before(it.date, it.id) }
@@ -44,8 +45,9 @@ internal class MessageWindow private constructor(
             return MessageWindow(merged.subList(0, limit).toList(), page.full, hasNewer = true,
                 newerFrom = minOf(newer?.id ?: below, below))
         }
-        // An older page never moves the newer cursor.
-        return MessageWindow(merged, page.full, hasNewer, newerFrom)
+        // An older page never moves the newer cursor, even when it brings an imported row with a
+        // higher id than every kept one.
+        return MessageWindow(merged, page.full, hasNewer, newer?.id.unlessMaxOf(merged))
     }
 
     fun append(page: MessagePage, limit: Int = RetainedRows): MessageWindow {

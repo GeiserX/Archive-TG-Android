@@ -116,9 +116,8 @@ class MediaFileActions internal constructor(
     private val session: () -> Session?,
     private val launchSave: (token: String, file: StagedFile) -> Unit,
 ) {
-    // The item this screen is staging, and its failure.
+    // The item this screen is staging.
     private var staging by mutableStateOf<MediaTarget?>(null)
-    private var failed by mutableStateOf<FileFailure?>(null)
 
     // A Save As copy of this session, which may have started on an earlier screen.
     private val export: ExportStatus?
@@ -128,9 +127,9 @@ class MediaFileActions internal constructor(
     val busy: MediaTarget?
         get() = staging ?: export?.takeIf { it.failure == null }?.target
 
-    /** The failure to show, or null. */
+    /** The failure to show, or null. It lives in [files], so every screen of the session shows it. */
     val message: FileFailure?
-        get() = failed ?: export?.failure
+        get() = files.failure(session()?.generation)
 
     private var job: Job? = null
 
@@ -159,10 +158,7 @@ class MediaFileActions internal constructor(
         }
     }
 
-    fun dismissMessage() {
-        failed = null
-        files.dismissExportFailure()
-    }
+    fun dismissMessage() = files.dismissFailures()
 
     /**
      * Stops the Open, Share or Save As still staging its file, as when its
@@ -193,7 +189,7 @@ class MediaFileActions internal constructor(
             files.detached { MediaIntents.discard(app, destination) }
             return
         }
-        failed = null
+        files.dismissFailures()
         files.startExport(
             save = save,
             current = session,
@@ -205,21 +201,24 @@ class MediaFileActions internal constructor(
     private fun stageThen(target: MediaTarget, own: Boolean = false, action: (StagedFile) -> Unit) {
         val active = session() ?: return
         job?.cancel()
-        failed = null
-        files.dismissExportFailure()
+        files.dismissFailures()
         staging = target
         job = scope.launch {
+            // A Save As copy the picker does not hold yet: a cancel or an ended session deletes it here.
+            var loose: StagedFile? = null
             try {
-                val file = files.stage(active, target, own, session)
+                val file = files.stage(active, target, own, onStaged = { if (own) loose = it }, current = session)
                 action(file)
+                loose = null
             } catch (e: MediaFileException) {
-                failed = e.failure
+                files.fail(active.generation, e.failure)
             } catch (_: ActivityNotFoundException) {
-                failed = FileFailure.NO_APP
+                files.fail(active.generation, FileFailure.NO_APP)
             } catch (_: IllegalArgumentException) {
                 // The provider is not declared, or the file left its directory.
-                failed = FileFailure.FAILED
+                files.fail(active.generation, FileFailure.FAILED)
             } finally {
+                loose?.let { files.discard(it.file) }
                 if (staging == target) staging = null
             }
         }

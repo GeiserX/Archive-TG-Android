@@ -1,0 +1,3 @@
+- Scrolling back in a thread opened from a search result no longer skips messages when you scroll forward again, even when an older page holds an imported message.
+- A failed Open, Share or Save As now shows its message on Chats, Search and Settings too, not only on the thread and the viewer.
+- A Save As stopped before its picker opens now deletes its temporary copy at once.

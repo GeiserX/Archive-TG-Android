@@ -21,7 +21,6 @@ import io.github.geiserx.tgarchive.feature.search.SearchScreen
 import io.github.geiserx.tgarchive.feature.settings.SettingsScreen
 import io.github.geiserx.tgarchive.feature.thread.ThreadScreen
 import io.github.geiserx.tgarchive.feature.topics.Topics as TopicsScreen
-import io.github.geiserx.tgarchive.media.MediaFileActions
 import io.github.geiserx.tgarchive.media.MediaFiles
 import io.github.geiserx.tgarchive.media.PlaybackVideoSurface
 import io.github.geiserx.tgarchive.media.SharedPlayback
@@ -116,51 +115,47 @@ class AppScreens(
         val fileActions = rememberMediaFileActions(session, files)
         val targets = viewerTargets(session)
         StopPlaybackOnLeave(playback)
-        WithFileFailure(fileActions) {
-            ThreadScreen(
-                session = session,
-                route = route,
-                onOpen = onOpen,
-                onBack = onBack,
-                onClose = onClose,
-                playback = playback,
-                onMedia = { target, loaded ->
-                    val key = target.key
-                    if (target.isViewable() && key != null) {
-                        playback.pause()
-                        targets.open(target, loaded)
-                        onOpen(Route.Viewer(target.ref, target.messageId, key))
-                    } else {
-                        fileActions.open(target)
-                    }
-                },
-                onSaveAs = fileActions::saveAs,
-                onUnavailable = { changed.value += 1 },
-                onSessionEnded = actions::sessionEnded,
-                openingDocument = fileActions.busy,
-                // The cell that was staging left the screen: stop, as iOS does on disappear.
-                onDocumentDismiss = { fileActions.cancel() },
-                videoSurface = { target ->
-                    PlaybackVideoSurface(playback, target, Modifier.fillMaxSize())
-                },
-            )
-        }
+        ThreadScreen(
+            session = session,
+            route = route,
+            onOpen = onOpen,
+            onBack = onBack,
+            onClose = onClose,
+            playback = playback,
+            onMedia = { target, loaded ->
+                val key = target.key
+                if (target.isViewable() && key != null) {
+                    playback.pause()
+                    targets.open(target, loaded)
+                    onOpen(Route.Viewer(target.ref, target.messageId, key))
+                } else {
+                    fileActions.open(target)
+                }
+            },
+            onSaveAs = fileActions::saveAs,
+            onUnavailable = { changed.value += 1 },
+            onSessionEnded = actions::sessionEnded,
+            openingDocument = fileActions.busy,
+            // The cell that was staging left the screen: stop, as iOS does on disappear.
+            onDocumentDismiss = { fileActions.cancel() },
+            videoSurface = { target ->
+                PlaybackVideoSurface(playback, target, Modifier.fillMaxSize())
+            },
+        )
     }
 
     @Composable
     override fun Viewer(session: Session, route: Route.Viewer, onBack: () -> Unit) {
         val fileActions = rememberMediaFileActions(session, files)
-        WithFileFailure(fileActions) {
-            MediaViewerScreen(
-                session = session,
-                route = route,
-                targets = viewerTargets(session),
-                playback = playback,
-                onShare = fileActions::share,
-                onBack = onBack,
-                onSaveAs = fileActions::saveAs,
-            )
-        }
+        MediaViewerScreen(
+            session = session,
+            route = route,
+            targets = viewerTargets(session),
+            playback = playback,
+            onShare = fileActions::share,
+            onBack = onBack,
+            onSaveAs = fileActions::saveAs,
+        )
     }
 
     @Composable
@@ -173,17 +168,15 @@ class AppScreens(
 
     @Composable
     override fun About(session: Session, onBack: () -> Unit) = AboutScreen(onBack)
-}
 
-/** [content], with a failed Open, Share or Save As reported in a banner at the bottom. */
-@Composable
-private fun WithFileFailure(actions: MediaFileActions, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
-        content()
-        actions.message?.let { failure ->
+    /** A failed Open, Share or Save As of this session, on whichever screen is open. */
+    @Composable
+    override fun Overlay(session: Session) {
+        val failure = files.failure(session.generation) ?: return
+        Box(Modifier.fillMaxSize()) {
             ErrorBanner(
                 message = failure.text(),
-                onDismiss = actions::dismissMessage,
+                onDismiss = files::dismissFailures,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.navigationBars)
