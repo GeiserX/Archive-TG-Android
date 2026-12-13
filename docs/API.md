@@ -41,6 +41,7 @@ Apply these rules at **each** occurrence, including nested lists and search summ
 Require both auth flags. Reject malformed access flags. A bad `no_download` must never enable a file action.
 Unknown roles have viewer privileges. Unknown media types map to Unsupported and keep the raw kind.
 Treat a malformed preview, optional date, transcript, reaction, entity, snapshot or raw subtree as absent locally.
+A malformed media subtree keeps its message: only its string `type` and `file_name` stay, with no key and not downloaded, so it shows as unavailable.
 Keep its siblings. For a non-array messages response report a decoding error.
 For an array decode each element separately. Count bad required rows in `MessagePage.dropped`.
 Never log the payload, names, queries, headers or values in a decoding error. Report only schema paths and types.

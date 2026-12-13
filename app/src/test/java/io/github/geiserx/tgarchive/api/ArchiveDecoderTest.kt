@@ -144,10 +144,13 @@ class ArchiveDecoderTest {
              "media":{"id":"k1","type":"photo","downloaded":true,"width":"wide","file_name":"a.jpg"}},
             {"id":2,"date":1,"text":"also","media":{"id":"k2","type":"video","downloaded":true,"duration":"long"}},
             {"id":3,"date":1,"text":"flag","media":{"id":"k3","type":"document","downloaded":"maybe"}},
-            {"id":4,"date":1,"text":"junk","media":[]}
+            {"id":4,"date":1,"text":"junk","media":[]},
+            {"id":5,"date":1,"text":"restricted","media":{"id":"k5","type":"photo","downloaded":true,"no_download":"maybe"}},
+            {"id":6,"date":1,"text":"poll","media":{"type":7,"width":"wide"},"raw_data":{"poll":{"question":"Q"}}}
         ]""")
         assertEquals(0, page.dropped)
-        val (photo, video, document, junk) = page.messages
+        val (photo, video, document, junk, restricted) = page.messages
+        val poll = page.messages[5]
         assertEquals("keep", photo.text)
         assertEquals("Ann", photo.senderName)
         assertEquals(7L, photo.replyToMsgId)
@@ -162,5 +165,12 @@ class ArchiveDecoderTest {
         assertNull(document.media?.id)
         assertEquals("junk", junk.text)
         assertNull(junk.media)
+        // A bad no_download must never enable a file action (docs/API.md).
+        assertEquals("restricted", restricted.text)
+        assertNull(restricted.media?.id)
+        assertFalse(restricted.media!!.downloaded)
+        // Nothing usable left: no attachment, so the raw_data card shows, as on iOS.
+        assertNull(poll.media)
+        assertEquals("Q", poll.rawData?.poll?.question)
     }
 }

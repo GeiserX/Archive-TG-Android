@@ -75,6 +75,10 @@ internal object OptionalMedia : KSerializer<MessageMedia?> by MessageMedia.seria
         input.json.tryDecode(MessageMedia.serializer(), value)?.let { return it }
         val row = value as? JsonObject ?: return null
         fun text(name: String) = (row[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        return MessageMedia(type = text("type"), fileName = text("file_name"))
+        val type = text("type")
+        val name = text("file_name")
+        // Nothing to show: no attachment at all, so a raw_data card (poll, place, contact) can draw instead.
+        if (type == null && name == null) return null
+        return MessageMedia(type = type, fileName = name)
     }
 }
