@@ -143,7 +143,12 @@ class MediaFileActions internal constructor(
         context.startActivity(MediaIntents.share(context, file).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    fun saveAs(target: MediaTarget) = stageThen(target) { file ->
+    /** Does nothing while a Save As copy runs: one at a time, so its result always shows. */
+    fun saveAs(target: MediaTarget) {
+        if (!files.exportBusy) saveAsNow(target)
+    }
+
+    private fun saveAsNow(target: MediaTarget) = stageThen(target, own = true) { file ->
         val active = session() ?: throw MediaFileException(FileFailure.SESSION_ENDED)
         val token = files.holdSave(active.generation, target, file.file)
         try {
@@ -197,7 +202,7 @@ class MediaFileActions internal constructor(
         )
     }
 
-    private fun stageThen(target: MediaTarget, action: (StagedFile) -> Unit) {
+    private fun stageThen(target: MediaTarget, own: Boolean = false, action: (StagedFile) -> Unit) {
         val active = session() ?: return
         job?.cancel()
         failed = null
@@ -205,7 +210,7 @@ class MediaFileActions internal constructor(
         staging = target
         job = scope.launch {
             try {
-                val file = files.stage(active, target, session)
+                val file = files.stage(active, target, own, session)
                 action(file)
             } catch (e: MediaFileException) {
                 failed = e.failure

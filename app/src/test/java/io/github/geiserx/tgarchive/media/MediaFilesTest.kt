@@ -217,7 +217,7 @@ class MediaFilesTest {
         val checked = MediaFiles(root, { throw FileNotFoundException(it) }, { null }, Dispatchers.IO, live = { null })
         val save = checked.takeSave(checked.holdSave(session.generation, document))!!
         val to = Destination()
-        checked.startExport(save, { session }, output = { to.opened++; to }, discard = { to.discarded++ }).join()
+        checked.startExport(save, { session }, output = { to.opened++; to }, discard = { to.discarded++ })!!.join()
         assertEquals(FileFailure.SESSION_ENDED, checked.exporting?.failure)
         assertEquals(0, to.opened)
         assertEquals(1, to.discarded)
@@ -236,7 +236,7 @@ class MediaFilesTest {
                 exports = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher()))
             val save = queued.takeSave(queued.holdSave(session.generation, document))!!
             val to = Destination()
-            val job = queued.startExport(save, { session }, output = { to.opened++; to }, discard = { to.discarded++ })
+            val job = queued.startExport(save, { session }, output = { to.opened++; to }, discard = { to.discarded++ })!!
             withTimeout(5_000) {
                 // Unconfined: cancelAll cancels what it knows of before this line returns.
                 val cancelling = async(Dispatchers.Unconfined) { queued.cancelAll() }
@@ -255,6 +255,62 @@ class MediaFilesTest {
             hold.countDown()
             thread.shutdown()
         }
+    }
+
+    @Test fun aSecondSaveAsStartsNothingWhileTheFirstRuns() = runBlocking {
+        repeat(2) { server.enqueue(MockResponse(200, headersOf(), "first")) }
+        val session = remote()
+        val release = CountDownLatch(1)
+        val first = Destination()
+        val running = files.startExport(files.takeSave(files.holdSave(session.generation, document))!!, { session },
+            output = { release.await(5, TimeUnit.SECONDS); first.opened++; first }, discard = { first.discarded++ })!!
+        assertTrue(files.exportBusy)
+        val picked = files.stage(session, document, own = true) { session }
+        val second = Destination()
+        val refused = files.startExport(files.takeSave(files.holdSave(session.generation, document, picked.file))!!,
+            { session }, output = { second.opened++; second }, discard = { second.discarded++ })
+        assertNull(refused)
+        // The refused copy's document and staged file go; the first copy keeps its status.
+        withTimeout(5_000) { while (second.discarded == 0 || picked.file.exists()) delay(10) }
+        assertEquals(0, second.opened)
+        assertNull(files.exporting?.failure)
+        release.countDown()
+        running.join()
+        assertEquals("first", first.bytes.toString())
+        assertFalse(files.exportBusy)
+    }
+
+    @Test fun aSaveAsCancelledAsItsFileStagesStillReleasesIt() = runBlocking {
+        server.enqueue(MockResponse(200, headersOf(), "bytes"))
+        val session = remote()
+        val save = files.takeSave(files.holdSave(session.generation, document))!!
+        val to = Destination()
+        val job = launch(Dispatchers.IO) {
+            val self = coroutineContext[kotlinx.coroutines.Job]!!
+            var checks = 0
+            // The third check runs after the transfer, before the rename: the stage then
+            // completes, but its result never reaches the export.
+            export(save, to) { if (++checks == 3) self.cancel(); session }
+        }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals(0, to.opened)
+        assertEquals(emptyList<File>(), root.walkTopDown().filter { it.isFile }.toList())
+    }
+
+    @Test fun aFinishedSaveAsLeavesAShareOfTheSameItemInPlace() = runBlocking {
+        repeat(3) { server.enqueue(MockResponse(200, headersOf(), "PDF bytes")) }
+        val session = remote()
+        val shared = files.stage(session, document) { session }
+        // A Save As picker that closed, then one that copied: neither touches the shared file.
+        val picked = files.stage(session, document, own = true) { session }
+        files.dropSave(files.holdSave(session.generation, document, picked.file))!!.join()
+        assertFalse(picked.file.exists())
+        val to = Destination()
+        export(files.takeSave(files.holdSave(session.generation, document))!!, to) { session }
+        assertEquals("PDF bytes", to.bytes.toString())
+        assertTrue(shared.file.exists())
+        assertEquals(listOf(shared.file), root.walkTopDown().filter { it.isFile }.toList())
     }
 
     @Test fun aSaveAsCopiesAfterRevalidatingWithTheSameSession() = runBlocking {
