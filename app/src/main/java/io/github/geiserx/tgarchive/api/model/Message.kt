@@ -53,6 +53,7 @@ data class Message(
     @SerialName("forward_from_id") val forwardFromId: Long? = null,
     @Serializable(with = OptionalRaw::class)
     @SerialName("raw_data") val rawData: RawData? = null,
+    @Serializable(with = OptionalMedia::class)
     @SerialName("media") val media: MessageMedia? = null,
     @Serializable(with = Reactions::class)
     @SerialName("reactions") val reactions: List<Reaction>? = null,
