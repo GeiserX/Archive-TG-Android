@@ -104,4 +104,17 @@ class MessageWindowTest {
         val trimmed = importedWindow().append(page, limit = 1_000)
         assertEquals(Cursor.After(1_049), trimmed.newer)
     }
+
+    @Test fun anOlderPageWithAnImportedHighIdKeepsTheNewerCursorOfAnAnchoredWindow() {
+        // Opened at a search hit: 101..110, with newer rows still to fetch.
+        val start = MessageWindow.first(MessagePage((101L..110L).map { Message(it, Instant.ofEpochSecond(it)) }, 0), true)
+        assertEquals(Cursor.After(110), start.newer)
+        // Back in time, with no trim: 51..100 and an imported row, a high id with an old date.
+        val older = (51L..100L).map { Message(it, Instant.ofEpochSecond(it)) } + Message(5_000, Instant.ofEpochSecond(50))
+        val back = start.prepend(MessagePage(older, 0))
+        assertTrue(5_000L in back.messages.map(Message::id))
+        assertTrue(back.hasNewer)
+        // Not After(5000): scrolling down would then skip 111..4999.
+        assertEquals(Cursor.After(110), back.newer)
+    }
 }

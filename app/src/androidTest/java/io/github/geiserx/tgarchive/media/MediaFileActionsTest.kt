@@ -194,4 +194,39 @@ class MediaFileActionsTest {
             assertNull(actions.message)
         }
     }
+
+    @Test fun aSaveAsCancelledAfterItsCopyStagedDeletesTheCopyAtOnce() {
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val files = files { path ->
+            reading.countDown()
+            release.await(5, TimeUnit.SECONDS)
+            instrumentation.context.assets.open(path)
+        }
+        // Dispatchers.Main (not immediate): the job resumes from staging only once the main thread is free.
+        val queued = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        fun staged() = root.walkTopDown().filter { it.isFile && it.name == "voice.ogg" }.toList()
+        var launched = false
+        try {
+            lateinit var actions: MediaFileActions
+            instrumentation.runOnMainSync {
+                actions = MediaFileActions(context, queued, files, { session }) { _, _ -> launched = true }
+                actions.saveAs(target)
+            }
+            assertTrue(reading.await(5, TimeUnit.SECONDS))
+            instrumentation.runOnMainSync {
+                // Hold the main thread until the copy is staged, then cancel before the job resumes.
+                release.countDown()
+                val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (staged().isEmpty() && System.nanoTime() < end) Thread.sleep(10)
+                assertEquals(1, staged().size)
+                actions.cancel()
+            }
+            // Deleted off the main thread, without waiting for a later trim.
+            waitFor { staged().isEmpty() }
+            assertFalse(launched)
+        } finally {
+            queued.cancel()
+        }
+    }
 }
