@@ -31,8 +31,14 @@ import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Request
 
-/** Bytes of staged originals kept at most; the oldest go first (PRIVACY.md). */
+/**
+ * Bytes of staged originals to keep; the oldest go first (PRIVACY.md). A target: the newest
+ * file stays even when it alone is larger, and so do files a Save As still reads.
+ */
 const val STAGING_BUDGET = 300L * 1024 * 1024
+
+// The directory of its own each Save As stages into.
+private const val OWN = ".own-"
 
 /** A file staged in the app's private cache, ready for a content URI. */
 data class StagedFile(val file: File, val mimeType: String, val displayName: String)
@@ -63,7 +69,8 @@ data class ExportStatus(val generation: Long, val target: MediaTarget, val failu
 
 /**
  * Original files staged for Open, Share and Save As (docs/DESIGN.md
- * "Documents and export"), under `<root>/g<generation>/<ref hash>/<key hash>/<name>`.
+ * "Documents and export"), under `<root>/g<generation>/<ref hash>/<key hash>/<name>`;
+ * a Save As copy sits one directory deeper, in a directory of its own.
  *
  * Each request fetches the original again through the session's own client,
  * so the server checks access every time; its HTTP cache only revalidates.
@@ -100,15 +107,32 @@ class MediaFiles(
     var exporting by mutableStateOf<ExportStatus?>(null)
         private set
 
+    /** A Save As copy is running. One runs at a time, so its failure always reaches the screen. */
+    val exportBusy: Boolean
+        get() = exporting?.let { it.failure == null } == true
+
     /**
      * Stages the original of [target] for [session]. [current] reads the
      * active session again before and after the transfer: a session that
      * ended or lost download rights in between gets nothing.
      */
-    suspend fun stage(session: Session, target: MediaTarget, current: () -> Session?): StagedFile =
-        stage(session, target, current, pin = false)
+    suspend fun stage(session: Session, target: MediaTarget, own: Boolean = false, current: () -> Session?): StagedFile =
+        stage(session, target, current, pin = false, own = own)
 
-    private suspend fun stage(session: Session, target: MediaTarget, current: () -> Session?, pin: Boolean): StagedFile = tracked {
+    /**
+     * [own] stages into a directory of its own, for a Save As: its cleanup can then delete the
+     * file without touching the copy an Open or Share of the same item staged. [onStaged] sees
+     * the file under the lock, right after the pin, so a caller cancelled before this returns
+     * can still release it.
+     */
+    private suspend fun stage(
+        session: Session,
+        target: MediaTarget,
+        current: () -> Session?,
+        pin: Boolean,
+        own: Boolean,
+        onStaged: (StagedFile) -> Unit = {},
+    ): StagedFile = tracked {
         check(session, target, current)
         val source = MediaPolicy.original(session, target)
         if (source == MediaSource.Missing) throw MediaFileException(FileFailure.MISSING)
@@ -118,6 +142,7 @@ class MediaFiles(
             val directory = File(root, "g${session.generation}")
                 .resolve(MediaFileNames.directory(target.ref))
                 .resolve(MediaFileNames.directory(target.key.orEmpty()))
+                .let { if (own) it.resolve("$OWN${UUID.randomUUID()}") else it }
             // A generated name of its own: another transfer of the same item never deletes it.
             val partial = local {
                 if (!directory.isDirectory && !directory.mkdirs()) throw MediaFileException(FileFailure.FAILED)
@@ -128,16 +153,19 @@ class MediaFiles(
                 check(session, target, current)
                 // rename(2) replaces an older copy in one step; readers of it keep their bytes.
                 val destination = File(directory, name)
+                // The shown name is the cleaned one: a share target sees no path.
+                val staged = StagedFile(destination, mime, name)
                 synchronized(staging) {
                     if (!partial.renameTo(destination)) throw MediaFileException(FileFailure.FAILED)
                     destination.setLastModified(System.currentTimeMillis())
                     if (pin) pinned[destination] = (pinned[destination] ?: 0) + 1
+                    onStaged(staged)
                     trim(keep = destination)
                 }
-                // The shown name is the cleaned one: a share target sees no path.
-                StagedFile(destination, mime, name)
+                staged
             } finally {
                 partial.delete()
+                if (own) directory.delete() // Only when empty: nothing staged.
             }
         }
     }
@@ -156,8 +184,15 @@ class MediaFiles(
             if (total <= budget) break
             if (file == keep || file in pinned) continue
             val size = file.length()
-            if (file.delete()) total -= size
+            if (delete(file)) total -= size
         }
+    }
+
+    /** Deletes [file], and the directory of its own a Save As staged it in once empty. */
+    private fun delete(file: File): Boolean {
+        val deleted = file.delete()
+        file.parentFile?.takeIf { it.name.startsWith(OWN) }?.delete()
+        return deleted
     }
 
     /** Remembers a Save As until the picker returns; the token is all the screen keeps. */
@@ -179,14 +214,14 @@ class MediaFiles(
 
     /** Deletes [file] unless an export still reads it. */
     private fun deleteUnpinned(file: File) = synchronized(staging) {
-        if (file !in pinned) file.delete()
+        if (file !in pinned) delete(file)
     }
 
     /** Drops one export's hold on [file], then deletes it if nobody else reads it. */
     private fun unpinAndDelete(file: File) = synchronized(staging) {
         val left = (pinned[file] ?: 1) - 1
         if (left > 0) pinned[file] = left else pinned -= file
-        if (left <= 0) file.delete()
+        if (left <= 0) delete(file)
     }
 
     /** Runs [block] outside any screen, as a document the picker created but nothing may fill is deleted. */
@@ -196,16 +231,28 @@ class MediaFiles(
      * Runs [export] outside the calling screen, so a rotation or leaving the
      * screen does not stop it. [exporting] shows it while it runs and keeps a
      * failure until [dismissExportFailure]. [cancelAll] stops it as before.
+     * While another copy runs it starts nothing, deletes the document and
+     * returns null: a second copy would hide the first one's result.
      */
     fun startExport(
         save: PendingSave,
         current: () -> Session?,
         output: () -> OutputStream?,
         discard: () -> Unit,
-    ): Job {
+    ): Job? {
         val reader = live ?: current
         val status = ExportStatus(save.generation, save.target, id = exportIds.incrementAndGet())
         val entered = AtomicBoolean()
+        fun cleanup() {
+            detached {
+                try {
+                    discard()
+                } catch (_: Exception) {
+                    // Best effort, as in export().
+                }
+                save.staged?.let(::deleteUnpinned)
+            }
+        }
         val job = exports.launch(start = CoroutineStart.LAZY) {
             entered.set(true)
             val failure = try {
@@ -223,23 +270,21 @@ class MediaFiles(
             replaceExporting(status, failure?.let { status.copy(failure = it) })
         }
         // Shown and registered together, before it starts, so a [cancelAll] at any point stops it.
-        synchronized(running) {
+        val started = synchronized(running) {
+            if (exportBusy) return@synchronized false
             exporting = status
             running += job
+            true
+        }
+        if (!started) {
+            job.cancel()
+            cleanup()
+            return null
         }
         job.invokeOnCompletion {
             synchronized(running) { running -= job }
             // Cancelled before its body ran: export() never cleaned up, so do it here.
-            if (!entered.get()) {
-                detached {
-                    try {
-                        discard()
-                    } catch (_: Exception) {
-                        // Best effort, as in export().
-                    }
-                    save.staged?.let(::deleteUnpinned)
-                }
-            }
+            if (!entered.get()) cleanup()
         }
         job.start()
         return job
@@ -276,11 +321,11 @@ class MediaFiles(
         try {
             val session = current()
             if (session == null || session.generation != save.generation) throw MediaFileException(FileFailure.SESSION_ENDED)
-            staged = stage(session, save.target, current, pin = true)
+            val file = stage(session, save.target, current, pin = true, own = true) { staged = it }
             withContext(io) {
                 local {
                     (output() ?: throw MediaFileException(FileFailure.FAILED)).use { out ->
-                        staged.file.inputStream().use { copy(it, out) }
+                        file.file.inputStream().use { copy(it, out) }
                     }
                 }
             }
