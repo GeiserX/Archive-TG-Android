@@ -91,7 +91,7 @@ fun AppRoot(
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (val current = phase) {
-            Phase.Restoring -> Box(Modifier.fillMaxSize().testTag(RootTags.RESTORING)) {
+            Phase.Restoring, Phase.Leaving -> Box(Modifier.fillMaxSize().testTag(RootTags.RESTORING)) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             }
             Phase.Connect -> WithWarning(problem?.message(), store::dismissConnectionProblem) {

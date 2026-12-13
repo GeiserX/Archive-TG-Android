@@ -20,6 +20,8 @@ enum class EndReason { EXPIRED, ENDED, LOCAL_ONLY }
 sealed interface Phase {
     data object Restoring : Phase
     data object Connect : Phase
+    /** Leaving the archive: it is hidden while the saved login is deleted. */
+    data object Leaving : Phase
     class SignIn(
         val server: ServerAddress,
         val prefilledToken: String? = null,
@@ -433,9 +435,10 @@ class SessionStore internal constructor(
         val next = if (server == null) Phase.Connect
             else Phase.SignIn(server, reason = if (logout) null else EndReason.ENDED)
         withContext(NonCancellable) {
-            // Delete the saved login before leaving the archive: if that fails, the
-            // reader sees it and can retry, instead of a Sign In form that a
-            // relaunch would skip by restoring the login.
+            // The archive goes at once, but no form shows yet: delete the saved login
+            // first. If that fails, the reader sees it and can retry, instead of a
+            // Sign In form that a relaunch would skip by restoring the login.
+            current.value = Phase.Leaving
             current.value = if (clearRecord()) next else Phase.ClearFailed(next)
             val release = async { !logout || server == null || api == null || release(api) }
             try {
