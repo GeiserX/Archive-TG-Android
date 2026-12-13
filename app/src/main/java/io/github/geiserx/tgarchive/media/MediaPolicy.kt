@@ -36,7 +36,7 @@ object MediaPolicy {
         val archived = media.downloaded && !media.id.isNullOrBlank()
         return when {
             sessionNoDownload || media.noDownload == true -> Unavailable.DOWNLOADS_OFF
-            media.url != null && archived -> null
+            !media.url.isNullOrBlank() && archived -> null
             media.skipReason == "oversize" -> Unavailable.TOO_LARGE
             media.skipReason == "filtered" -> Unavailable.FILTERED
             !archived -> Unavailable.NOT_DOWNLOADED
