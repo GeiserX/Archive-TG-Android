@@ -1,1 +1,0 @@
-- The store listing has dark phone screenshots in English and Spanish, and tablet screenshots in English.
