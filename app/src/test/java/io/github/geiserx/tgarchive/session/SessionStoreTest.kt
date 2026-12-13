@@ -408,6 +408,22 @@ class SessionStoreTest {
         assertTrue(store.phase.value is Phase.SignIn)
     }
 
+    @Test fun theArchiveIsHiddenWhileTheSavedLoginIsDeleted() = runBlocking {
+        val store = store(this)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        var during: Phase? = null
+        vault.onClear = { during = store.phase.value }
+        reply("""{"success":true}""")
+        store.signOut()
+        // Neither the archive nor a sign-in form while the deletion runs.
+        assertEquals(Phase.Leaving, during)
+        assertTrue(store.phase.value is Phase.SignIn)
+    }
+
     @Test fun aSignOutWhoseLocalClearFailsNeverLooksSignedOut() = runBlocking {
         val store = store(this)
         reply(signedOut)
@@ -477,12 +493,14 @@ class SessionStoreTest {
         var last = Hints()
         var failClear = false
         var failLoad = false
+        var onClear: () -> Unit = {}
         override suspend fun load(): StoredSession? {
             if (failLoad) throw ArchiveException(ApiError.Storage)
             return saved
         }
         override suspend fun save(session: StoredSession) { saved = session }
         override suspend fun clear() {
+            onClear()
             if (failClear) throw ArchiveException(ApiError.Storage)
             saved = null
         }
