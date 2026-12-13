@@ -11,6 +11,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -92,8 +93,8 @@ class MediaFiles(
     private val exportIds = AtomicLong()
     // Renames, trims and pins of staged files happen one at a time.
     private val staging = Any()
-    // Staged files an export still reads; trimming never deletes them.
-    private val pinned = mutableSetOf<File>()
+    // Staged files exports still read, with how many read each; trimming and deletes skip them.
+    private val pinned = mutableMapOf<File, Int>()
 
     /** The Save As copy running or last failed, for whichever screen shows now. */
     var exporting by mutableStateOf<ExportStatus?>(null)
@@ -130,7 +131,7 @@ class MediaFiles(
                 synchronized(staging) {
                     if (!partial.renameTo(destination)) throw MediaFileException(FileFailure.FAILED)
                     destination.setLastModified(System.currentTimeMillis())
-                    if (pin) pinned += destination
+                    if (pin) pinned[destination] = (pinned[destination] ?: 0) + 1
                     trim(keep = destination)
                 }
                 // The shown name is the cleaned one: a share target sees no path.
@@ -173,7 +174,19 @@ class MediaFiles(
      */
     fun dropSave(token: String?): Job? {
         val staged = takeSave(token)?.staged ?: return null
-        return exports.launch(io) { staged.delete() }
+        return exports.launch(io) { deleteUnpinned(staged) }
+    }
+
+    /** Deletes [file] unless an export still reads it. */
+    private fun deleteUnpinned(file: File) = synchronized(staging) {
+        if (file !in pinned) file.delete()
+    }
+
+    /** Drops one export's hold on [file], then deletes it if nobody else reads it. */
+    private fun unpinAndDelete(file: File) = synchronized(staging) {
+        val left = (pinned[file] ?: 1) - 1
+        if (left > 0) pinned[file] = left else pinned -= file
+        if (left <= 0) file.delete()
     }
 
     /** Runs [block] outside any screen, as a document the picker created but nothing may fill is deleted. */
@@ -192,9 +205,9 @@ class MediaFiles(
     ): Job {
         val reader = live ?: current
         val status = ExportStatus(save.generation, save.target, id = exportIds.incrementAndGet())
-        showExport(status)
-        // Registered before it starts, so a [cancelAll] in between still stops it.
+        val entered = AtomicBoolean()
         val job = exports.launch(start = CoroutineStart.LAZY) {
+            entered.set(true)
             val failure = try {
                 export(save, reader, output, discard)
                 null
@@ -209,13 +222,28 @@ class MediaFiles(
             }
             replaceExporting(status, failure?.let { status.copy(failure = it) })
         }
-        synchronized(running) { running += job }
-        job.invokeOnCompletion { synchronized(running) { running -= job } }
+        // Shown and registered together, before it starts, so a [cancelAll] at any point stops it.
+        synchronized(running) {
+            exporting = status
+            running += job
+        }
+        job.invokeOnCompletion {
+            synchronized(running) { running -= job }
+            // Cancelled before its body ran: export() never cleaned up, so do it here.
+            if (!entered.get()) {
+                detached {
+                    try {
+                        discard()
+                    } catch (_: Exception) {
+                        // Best effort, as in export().
+                    }
+                    save.staged?.let(::deleteUnpinned)
+                }
+            }
+        }
         job.start()
         return job
     }
-
-    private fun showExport(status: ExportStatus?) = synchronized(running) { exporting = status }
 
     /** Changes [exporting] only while it still shows [expected]: a newer copy keeps its own status. */
     private fun replaceExporting(expected: ExportStatus, next: ExportStatus?) = synchronized(running) {
@@ -268,11 +296,8 @@ class MediaFiles(
                     }
                 }
                 // The saved copy is the reader's now; the staged one is no longer needed.
-                staged?.file?.let { file ->
-                    synchronized(staging) { pinned -= file }
-                    file.delete()
-                }
-                save.staged?.delete()
+                staged?.file?.let(::unpinAndDelete)
+                save.staged?.let(::deleteUnpinned)
             }
         }
     }
@@ -280,8 +305,10 @@ class MediaFiles(
     /** Cancels every transfer in flight, forgets every pending Save As, and waits for the transfers to clean up. */
     suspend fun cancelAll() {
         synchronized(saves) { saves.clear() }
-        showExport(null)
-        val jobs = synchronized(running) { running.toList() }
+        val jobs = synchronized(running) {
+            exporting = null
+            running.toList()
+        }
         jobs.forEach { it.cancel() }
         jobs.forEach { it.join() }
     }

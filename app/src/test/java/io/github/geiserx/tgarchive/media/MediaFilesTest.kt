@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -198,7 +199,7 @@ class MediaFilesTest {
     private class Destination : OutputStream() {
         val bytes = ByteArrayOutputStream()
         var opened = 0
-        var discarded = 0
+        @Volatile var discarded = 0
         var failWrites = false
         override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
         override fun write(b: ByteArray, off: Int, len: Int) {
@@ -247,6 +248,9 @@ class MediaFilesTest {
             assertEquals(0, to.opened)
             assertEquals(0, server.requestCount)
             assertNull(queued.exporting)
+            // The document the picker created is deleted even though the copy never began.
+            withTimeout(5_000) { while (to.discarded == 0) delay(10) }
+            assertEquals(1, to.discarded)
         } finally {
             hold.countDown()
             thread.shutdown()

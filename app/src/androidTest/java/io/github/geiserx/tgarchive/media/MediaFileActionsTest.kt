@@ -86,7 +86,8 @@ class MediaFileActionsTest {
         throw AssertionError("timed out")
     }
 
-    @Test fun saveAsReachesThePickerAndACancelledPickerShowsNoError() {
+    // The system picker is replaced by the launch callback; this covers our side of it.
+    @Test fun saveAsHandsTheStagedFileToThePickerAndACancelShowsNoError() {
         val files = files()
         val launched = CompletableDeferred<Pair<String, StagedFile>>()
         lateinit var actions: MediaFileActions
