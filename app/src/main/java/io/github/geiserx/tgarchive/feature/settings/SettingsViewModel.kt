@@ -120,7 +120,7 @@ class SettingsViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: ArchiveException) {
-                // The session store has already left; only deleting the saved login failed.
+                // SessionStore shows a failed deletion itself (Phase.ClearFailed); this guards other SessionActions.
                 current.update { it.copy(error = error.error, failed = null) }
             } finally {
                 current.update { it.copy(leaving = false) }

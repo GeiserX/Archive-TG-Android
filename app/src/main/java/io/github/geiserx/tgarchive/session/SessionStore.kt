@@ -405,7 +405,8 @@ class SessionStore internal constructor(
     /** Sign Out, Disconnect or Exit Demo; from [Phase.ClearFailed], the retry of the deletion. */
     override suspend fun signOut() = changes.withLock {
         when (val phase = current.value) {
-            is Phase.ClearFailed -> if (clearRecord()) current.value = phase.next
+            // A rotation must not cancel between a deletion that worked and the move on.
+            is Phase.ClearFailed -> withContext(NonCancellable) { if (clearRecord()) current.value = phase.next }
             else -> leave(logout = true)
         }
     }

@@ -125,7 +125,9 @@ internal class AndroidSessionVault(
     override suspend fun save(session: StoredSession) = write(this.session, session)
     override suspend fun clear() = withContext(Dispatchers.IO) {
         deleteRecord(session)
-        if (!session.baseFile.exists()) return@withContext
+        // AtomicFile on older Android keeps a .bak during a write and restores it on read.
+        val backup = File("${session.baseFile.path}.bak")
+        if (!session.baseFile.exists() && !backup.exists()) return@withContext
         // The file stays: erase it by deleting its key instead, so no launch can
         // decrypt it again. The hints share that key and are lost with it.
         try {
