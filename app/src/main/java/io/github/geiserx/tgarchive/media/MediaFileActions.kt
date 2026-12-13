@@ -26,7 +26,6 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.session.Session
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -44,13 +43,14 @@ object MediaIntents {
 
     fun authority(context: Context) = "${context.packageName}.media"
 
-    /** The app's staged files, under its private cache. */
-    fun files(context: Context): MediaFiles {
+    /** The app's staged files, under its private cache; [live] reads the active session. */
+    fun files(context: Context, live: () -> Session?): MediaFiles {
         val app = context.applicationContext
         return MediaFiles(
             root = File(app.cacheDir, DIRECTORY),
             assets = { path -> app.assets.open(path) },
             byExtension = { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) },
+            live = live,
         )
     }
 
@@ -149,7 +149,7 @@ class MediaFileActions internal constructor(
         try {
             launchSave(token, file)
         } catch (e: RuntimeException) {
-            files.takeSave(token)
+            files.dropSave(token)
             throw e
         }
     }
@@ -178,14 +178,14 @@ class MediaFileActions internal constructor(
      */
     internal fun saved(token: String?, destination: Uri?) {
         if (destination == null) {
-            scope.launch { files.dropSave(token) }
+            files.dropSave(token)
             return
         }
         val save = files.takeSave(token)
         // The copy outlives this screen, so it holds the application, never the activity.
         val app = context.applicationContext
         if (save == null) {
-            scope.launch(Dispatchers.IO) { MediaIntents.discard(app, destination) }
+            files.detached { MediaIntents.discard(app, destination) }
             return
         }
         failed = null
@@ -201,6 +201,7 @@ class MediaFileActions internal constructor(
         val active = session() ?: return
         job?.cancel()
         failed = null
+        files.dismissExportFailure()
         staging = target
         job = scope.launch {
             try {

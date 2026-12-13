@@ -30,7 +30,7 @@ server.
 | Password or share-link token | Only to that server, at sign-in. | **Never.** | Not stored. |
 | Session cookie | Only to that server, on each request. | Yes, encrypted (AES-GCM, Android Keystore key, `session/SessionVault.kt`). | Sign out, session end, uninstall. |
 | Chats, messages, search results | From the server, shown on screen. | Only in memory while shown. | When the screen closes. |
-| Photos and thumbnails | From the server. | In the HTTP cache, 300 MB at most, rechecked with the server before reuse (`api/HttpArchiveApi.kt`). | Sign out, Clear Cache, uninstall. |
+| Photos, thumbnails and files | From the server. | In the HTTP cache, 300 MB at most, originals included, rechecked with the server before reuse (`api/HttpArchiveApi.kt`). | Sign out, Clear Cache, uninstall. |
 | Originals opened, shared or saved | From the server, then to the app the user picks. | Temporary copies in `cacheDir/media-files`, 300 MB at most, oldest first; a Save As copy goes once saved or cancelled (`media/MediaFiles.kt`). | Sign out, Clear Cache, next launch, uninstall. |
 | Files saved with Save As | To the place the user picks in the system picker. | Outside the app, in the user's chosen location. | Only by the user; not on sign-out or uninstall. |
 

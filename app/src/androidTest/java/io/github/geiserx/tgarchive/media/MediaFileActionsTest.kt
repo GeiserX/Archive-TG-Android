@@ -107,8 +107,8 @@ class MediaFileActionsTest {
         }
         // The cancelled pick was forgotten: the token opens nothing any more.
         assertNull(files.takeSave(token))
-        // Nor does its staged copy stay behind in the cache.
-        assertFalse(staged.file.exists())
+        // Nor does its staged copy stay behind in the cache (deleted off the main thread).
+        waitFor { !staged.file.exists() }
     }
 
     @Test fun aSaveAsCopySurvivesTheScreenGoingAway() {

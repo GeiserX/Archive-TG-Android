@@ -33,7 +33,10 @@ class AppContainer(
     val playback: SharedPlayback by lazy { ExoPlayerEngine.playback(context) }
 
     /** Archive files staged for Open, Share and Save As. */
-    val mediaFiles: MediaFiles by lazy { MediaIntents.files(context) }
+    // Save As copies check the session the app has now, not the one a closed screen last saw.
+    val mediaFiles: MediaFiles by lazy {
+        MediaIntents.files(context) { (sessionStore.phase.value as? Phase.Ready)?.session }
+    }
 
     /** The image loader of the active session. */
     val images: SessionImages by lazy { SessionImages(context) }
