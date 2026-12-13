@@ -11,7 +11,7 @@ TG Archive es el lector de la copia de tus chats que guarda Telegram-Archive, el
 <b>Privado por diseño</b>
 • La app solo habla con el servidor que escribes. No envía nada al desarrollador ni a nadie más.
 • Sin cuentas propias, sin anuncios, sin analíticas, sin seguimiento y sin Google Play Services.
-• Tu sesión se guarda cifrada en este dispositivo con el Android Keystore. Al cerrar sesión, se borran la sesión y la caché del dispositivo, y la sesión termina en tu servidor cuando el servidor está disponible.
+• Tu sesión se guarda cifrada en este dispositivo con el Android Keystore. Al cerrar sesión, se borran la sesión y la caché del dispositivo y se solicita el cierre en tu servidor; si el servidor no está disponible o falla el cierre, la sesión del servidor puede seguir activa.
 • Solo lectura: la app nunca modifica tu archivo.
 
 <b>Qué necesitas</b>

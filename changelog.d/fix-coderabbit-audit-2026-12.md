@@ -1,0 +1,1 @@
+- Tighten restored-session verification tickets, keep per-server 429 cooldowns independent, preserve verification storage warnings across cookie rotations, explicitly `fsync` session vault writes, and clarify server logout wording in store descriptions.
