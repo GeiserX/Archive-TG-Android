@@ -51,6 +51,29 @@ class ChatListModelTest {
         assertFalse(state.loading)
     }
 
+    @Test fun foldersOfTwoAccountsWithOneIdAreOneCombinedFilter() = runTest {
+        val repo = FakeListRepository(
+            chats = { page("a") },
+            folders = {
+                listOf(Folder(2, "Work", "💼", 1, 4), Folder(3, "News", null, 2, 7), Folder(2, "Family", "🏠", 5, 9))
+            },
+        )
+        val model = model(repo)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertEquals(
+            listOf(Folder(2, "Work + Family", null, 1, null), Folder(3, "News", null, 2, 7)),
+            model.state.value.folders,
+        )
+    }
+
+    @Test fun combinedUntitledFoldersKeepTheirEmoticons() {
+        assertEquals(
+            listOf(Folder(2, null, "💼 + 🏠", null, null)),
+            listOf(Folder(2, null, "💼"), Folder(2, " ", "🏠")).sharedIdsCombined(),
+        )
+    }
+
     @Test fun aFailedSideRequestNeverHidesTheChats() = runTest {
         val repo = FakeListRepository(
             chats = { page("a") },

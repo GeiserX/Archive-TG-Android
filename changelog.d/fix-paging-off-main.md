@@ -1,0 +1,2 @@
+- Long threads keep at most 1,000 messages in memory and fetch the rest again as you scroll back, and server replies are read off the main thread, so scrolling stays smooth.
+- When two archived accounts have a folder with the same number, the folder menu shows one combined entry for both, since the server returns the chats of both.
