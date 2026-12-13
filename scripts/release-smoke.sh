@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke test of the minified release APK on a running emulator.
-#   scripts/release-smoke.sh <apk> <https-url>
+#   scripts/release-smoke.sh <apk> <https-url> [attempt]
 #
 # Unit and UI tests run the debug build. R8 only shrinks the release build, so
 # a crash that only minified code has (issue #55 shipped that way) passes them.
@@ -8,15 +8,19 @@
 # Continue and expects the app to say the server is not an archive: proof the
 # TLS connection ran and closed without the app dying.
 #
-# build/release-smoke/verdict says how it ended, for the retry in ci.yml:
+# build/release-smoke/attempt-<n>/verdict says how it ended, for the retry in ci.yml.
+# Each attempt writes its own directory, so a retry never mixes in the first one's evidence:
 #   pass   the app connected and stayed up
 #   infra  the emulator or adb failed before the app ran; worth one retry
 #   fail   the app misbehaved; never retried
 set -euo pipefail
-apk=${1:?usage: $0 <apk> <https-url>}
-url=${2:?usage: $0 <apk> <https-url>}
+apk=${1:?usage: $0 <apk> <https-url> [attempt]}
+url=${2:?usage: $0 <apk> <https-url> [attempt]}
+attempt=${3:-1}
+[[ "$attempt" =~ ^[0-9]+$ ]] || { echo "release-smoke: attempt must be a number" >&2; exit 2; }
 package=io.github.geiserx.tgarchive
-out=build/release-smoke
+out=build/release-smoke/attempt-$attempt
+rm -rf "$out"
 mkdir -p "$out"
 verdict=infra
 echo "$verdict" > "$out/verdict"
