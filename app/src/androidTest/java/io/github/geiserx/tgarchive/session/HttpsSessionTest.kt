@@ -45,7 +45,9 @@ class HttpsSessionTest {
     @Before fun startHttps() {
         val root = HeldCertificate.Builder().certificateAuthority(0).build()
         val leaf = HeldCertificate.Builder().signedBy(root)
-            .addSubjectAlternativeName(server.hostName).addSubjectAlternativeName("localhost").build()
+            // The server is not started yet, so name every way a local URL can reach it.
+            .addSubjectAlternativeName("localhost").addSubjectAlternativeName("127.0.0.1")
+            .addSubjectAlternativeName("::1").build()
         val serving = HandshakeCertificates.Builder().heldCertificate(leaf, root.certificate).build()
         val trusting = HandshakeCertificates.Builder().addTrustedCertificate(root.certificate).build()
         server.useHttps(serving.sslSocketFactory())
