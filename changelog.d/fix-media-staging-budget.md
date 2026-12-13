@@ -1,0 +1,3 @@
+- A Save As copy now keeps going when you rotate the phone or leave the screen, and its result shows on whichever screen is open.
+- Temporary copies of files you open, share or save are now trimmed to about 300 MB, oldest first. The newest copy stays even when it alone is larger, and so does a copy a Save As is still writing out. A Save As copy is deleted once saved or cancelled, and one Save As runs at a time.
+- The privacy policy and the sign-out message now say exactly what sign-out removes and what stays.

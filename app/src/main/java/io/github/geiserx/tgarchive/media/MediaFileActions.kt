@@ -25,9 +25,7 @@ import androidx.core.content.FileProvider
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.session.Session
 import java.io.File
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -45,13 +43,14 @@ object MediaIntents {
 
     fun authority(context: Context) = "${context.packageName}.media"
 
-    /** The app's staged files, under its private cache. */
-    fun files(context: Context): MediaFiles {
+    /** The app's staged files, under its private cache; [live] reads the active session. */
+    fun files(context: Context, live: () -> Session?): MediaFiles {
         val app = context.applicationContext
         return MediaFiles(
             root = File(app.cacheDir, DIRECTORY),
             assets = { path -> app.assets.open(path) },
             byExtension = { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) },
+            live = live,
         )
     }
 
@@ -117,18 +116,24 @@ class MediaFileActions internal constructor(
     private val session: () -> Session?,
     private val launchSave: (token: String, file: StagedFile) -> Unit,
 ) {
-    /** The item being staged, or null. */
-    var busy by mutableStateOf<MediaTarget?>(null)
-        private set
+    // The item this screen is staging, and its failure.
+    private var staging by mutableStateOf<MediaTarget?>(null)
+    private var failed by mutableStateOf<FileFailure?>(null)
+
+    // A Save As copy of this session, which may have started on an earlier screen.
+    private val export: ExportStatus?
+        get() = files.exporting?.takeIf { it.generation == session()?.generation }
+
+    /** The item being staged or copied, or null. */
+    val busy: MediaTarget?
+        get() = staging ?: export?.takeIf { it.failure == null }?.target
 
     /** The failure to show, or null. */
-    var message by mutableStateOf<FileFailure?>(null)
-        private set
+    val message: FileFailure?
+        get() = failed ?: export?.failure
 
     private var job: Job? = null
 
-    // The item the running Open, Share or Save As staging set as busy.
-    private var staging: MediaTarget? = null
 
     fun open(target: MediaTarget) = stageThen(target) { file ->
         context.startActivity(MediaIntents.view(context, file).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -138,19 +143,25 @@ class MediaFileActions internal constructor(
         context.startActivity(MediaIntents.share(context, file).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    fun saveAs(target: MediaTarget) = stageThen(target) { file ->
+    /** Does nothing while a Save As copy runs: one at a time, so its result always shows. */
+    fun saveAs(target: MediaTarget) {
+        if (!files.exportBusy) saveAsNow(target)
+    }
+
+    private fun saveAsNow(target: MediaTarget) = stageThen(target, own = true) { file ->
         val active = session() ?: throw MediaFileException(FileFailure.SESSION_ENDED)
-        val token = files.holdSave(active.generation, target)
+        val token = files.holdSave(active.generation, target, file.file)
         try {
             launchSave(token, file)
         } catch (e: RuntimeException) {
-            files.takeSave(token)
+            files.dropSave(token)
             throw e
         }
     }
 
     fun dismissMessage() {
-        message = null
+        failed = null
+        files.dismissExportFailure()
     }
 
     /**
@@ -162,7 +173,6 @@ class MediaFileActions internal constructor(
         job?.cancel()
         job = null
         // A job cancelled before its body ran never reaches its finally block.
-        staging?.let { if (busy == it) busy = null }
         staging = null
     }
 
@@ -172,54 +182,44 @@ class MediaFileActions internal constructor(
      * Cache) writes nothing, and the document the picker created is deleted.
      */
     internal fun saved(token: String?, destination: Uri?) {
-        val save = files.takeSave(token)
-        if (destination == null) return
-        if (save == null) {
-            scope.launch(Dispatchers.IO) { MediaIntents.discard(context, destination) }
+        if (destination == null) {
+            files.dropSave(token)
             return
         }
-        message = null
-        busy = save.target
-        scope.launch {
-            try {
-                files.export(
-                    save = save,
-                    current = session,
-                    output = { context.contentResolver.openOutputStream(destination) },
-                    discard = { MediaIntents.discard(context, destination) },
-                )
-            } catch (e: MediaFileException) {
-                message = e.failure
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // The provider refused the document (SecurityException and the like).
-                message = FileFailure.FAILED
-            } finally {
-                if (busy == save.target) busy = null
-            }
+        val save = files.takeSave(token)
+        // The copy outlives this screen, so it holds the application, never the activity.
+        val app = context.applicationContext
+        if (save == null) {
+            files.detached { MediaIntents.discard(app, destination) }
+            return
         }
+        failed = null
+        files.startExport(
+            save = save,
+            current = session,
+            output = { app.contentResolver.openOutputStream(destination) },
+            discard = { MediaIntents.discard(app, destination) },
+        )
     }
 
-    private fun stageThen(target: MediaTarget, action: (StagedFile) -> Unit) {
+    private fun stageThen(target: MediaTarget, own: Boolean = false, action: (StagedFile) -> Unit) {
         val active = session() ?: return
         job?.cancel()
-        message = null
-        busy = target
+        failed = null
+        files.dismissExportFailure()
         staging = target
         job = scope.launch {
             try {
-                val file = files.stage(active, target, session)
+                val file = files.stage(active, target, own, session)
                 action(file)
             } catch (e: MediaFileException) {
-                message = e.failure
+                failed = e.failure
             } catch (_: ActivityNotFoundException) {
-                message = FileFailure.NO_APP
+                failed = FileFailure.NO_APP
             } catch (_: IllegalArgumentException) {
                 // The provider is not declared, or the file left its directory.
-                message = FileFailure.FAILED
+                failed = FileFailure.FAILED
             } finally {
-                if (busy == target) busy = null
                 if (staging == target) staging = null
             }
         }
