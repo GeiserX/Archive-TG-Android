@@ -229,9 +229,97 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The tests above run the debug build; only the release build is minified.
+  # Issue #55 crashed minified code alone, so this runs the release APK itself.
+  release-smoke:
+    name: Release smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      EMULATOR_API: 36
+      EMULATOR_TARGET: aosp_atd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - *java
+      - *gradle
+      - *android
+
+      # A key made for this run only: the APK must install, not ship.
+      - name: Build the minified release APK with a throwaway key
+        run: |
+          pass=$(openssl rand -hex 16)
+          trap 'rm -f "$RUNNER_TEMP/smoke.jks"' EXIT
+          keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -alias smoke -keyalg RSA -keysize 2048 \
+            -validity 1 -dname "CN=release smoke" -storepass "$pass" -keypass "$pass" -noprompt
+          TGA_KEYSTORE_PATH="$RUNNER_TEMP/smoke.jks" TGA_KEYSTORE_PASSWORD="$pass" TGA_KEY_ALIAS=smoke TGA_KEY_PASSWORD="$pass" \
+            ./scripts/gradle-retry.sh ./gradlew assembleRelease
+
+      # github.com answers /api/auth/check with a page that is not an archive,
+      # over a real TLS connection. Attempt 1 may fail without failing the job.
+      - name: Connect over https with the release APK, attempt 1
+        id: smoke1
+        continue-on-error: true
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ env.EMULATOR_API }}
+          target: ${{ env.EMULATOR_TARGET }}
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: ./scripts/release-smoke.sh app/build/outputs/apk/release/app-release.apk https://github.com 1
+
+      # A missing verdict means the emulator never ran the script.
+      - name: Classify attempt 1
+        id: smokeverdict
+        if: ${{ !cancelled() }}
+        run: echo "verdict=$(cat build/release-smoke/attempt-1/verdict 2>/dev/null || echo infra)" >> "$GITHUB_OUTPUT"
+
+      # Only when the emulator or adb failed before the app ran. An app failure is never retried.
+      - name: Connect over https with the release APK, attempt 2 (after an emulator stall only)
+        if: ${{ !cancelled() && steps.smokeverdict.outputs.verdict == 'infra' }}
+        continue-on-error: true
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ env.EMULATOR_API }}
+          target: ${{ env.EMULATOR_TARGET }}
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: ./scripts/release-smoke.sh app/build/outputs/apk/release/app-release.apk https://github.com 2
+
+      - name: Gate on the smoke test
+        if: ${{ !cancelled() }}
+        # The last attempt decides: attempt 2 when it ran, else attempt 1.
+        run: |
+          last=build/release-smoke/attempt-1
+          [ -d build/release-smoke/attempt-2 ] && last=build/release-smoke/attempt-2
+          verdict=$(cat "$last/verdict" 2>/dev/null || echo missing)
+          echo "release smoke verdict ($last): $verdict"
+          [ "$verdict" = pass ]
+
+      - name: Keep the smoke test evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-smoke
+          path: build/release-smoke/
+          if-no-files-found: ignore
+          retention-days: 7
+
   ci-ok:
     name: ci-ok
-    needs: [lint-unit, build, ui-tests]
+    needs: [lint-unit, build, ui-tests, release-smoke]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -241,15 +329,20 @@ jobs:
           LINT_UNIT: ${{ needs.lint-unit.result }}
           BUILD: ${{ needs.build.result }}
           UI_TESTS: ${{ needs.ui-tests.result }}
+          RELEASE_SMOKE: ${{ needs.release-smoke.result }}
         run: |
           all_passed() { for r in "$@"; do [[ "$r" == success ]] || return 1; done; }
           # Negative controls first: the check must fail whenever any job did not succeed.
-          all_passed success success success || { echo "self-test: all success must pass" >&2; exit 2; }
+          all_passed success success success success || { echo "self-test: all success must pass" >&2; exit 2; }
           for other in failure cancelled skipped ""; do
-            if all_passed "$other" success success || all_passed success "$other" success || all_passed success success "$other"; then
-              echo "self-test: '$other' must fail the check" >&2
-              exit 2
-            fi
+            for slot in 0 1 2 3; do
+              results=(success success success success)
+              results[slot]=$other
+              if all_passed "${results[@]}"; then
+                echo "self-test: '$other' in job $slot must fail the check" >&2
+                exit 2
+              fi
+            done
           done
-          echo "lint-unit: $LINT_UNIT, build: $BUILD, ui-tests: $UI_TESTS"
-          all_passed "$LINT_UNIT" "$BUILD" "$UI_TESTS"
+          echo "lint-unit: $LINT_UNIT, build: $BUILD, ui-tests: $UI_TESTS, release-smoke: $RELEASE_SMOKE"
+          all_passed "$LINT_UNIT" "$BUILD" "$UI_TESTS" "$RELEASE_SMOKE"
