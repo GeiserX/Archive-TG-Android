@@ -110,6 +110,28 @@ class AppRootTest {
         compose.waitUntil(timeoutMillis = 10_000) { cleanups > 0 }
         assertEquals(1, cleanups)
     }
+
+    @Test
+    fun aSavedLoginThatCannotBeDeletedBlocksTheAppUntilARetryDeletesIt() {
+        compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
+        waitFor(RootTags.CONNECT)
+        runBlocking { store.startDemo() }
+        waitFor(RootTags.READY)
+        vault.stored = StoredSession("https://archive.example", "reader", "VIEWER", true, "fixture", null, false, "/")
+        vault.failClear = true
+        compose.onNodeWithTag(ShellTags.DEMO_EXIT).performClick()
+        waitFor(RootTags.CLEAR_FAILED)
+        compose.onNodeWithTag(RootTags.CONNECT).assertDoesNotExist()
+        compose.onNodeWithTag(RootTags.SIGN_IN).assertDoesNotExist()
+        // A retry that fails again stays on the failure.
+        compose.onNodeWithTag(RootTags.CLEAR_RETRY).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(RootTags.CLEAR_FAILED).assertIsDisplayed()
+        vault.failClear = false
+        compose.onNodeWithTag(RootTags.CLEAR_RETRY).performClick()
+        waitFor(RootTags.CONNECT)
+        assertEquals(null, vault.stored)
+    }
 }
 
 private class MemoryVault : SessionVault {

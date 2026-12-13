@@ -408,7 +408,23 @@ class SessionStoreTest {
         assertTrue(store.phase.value is Phase.SignIn)
     }
 
-    @Test fun aSignOutWhoseLocalClearFailedCanBeRetried() = runBlocking {
+    @Test fun theArchiveIsHiddenWhileTheSavedLoginIsDeleted() = runBlocking {
+        val store = store(this)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        var during: Phase? = null
+        vault.onClear = { during = store.phase.value }
+        reply("""{"success":true}""")
+        store.signOut()
+        // Neither the archive nor a sign-in form while the deletion runs.
+        assertEquals(Phase.Leaving, during)
+        assertTrue(store.phase.value is Phase.SignIn)
+    }
+
+    @Test fun aSignOutWhoseLocalClearFailsNeverLooksSignedOut() = runBlocking {
         val store = store(this)
         reply(signedOut)
         store.connect(base)
@@ -417,12 +433,59 @@ class SessionStoreTest {
         store.signIn("reader", "p")
         vault.failClear = true
         reply("""{"success":true}""")
-        fails(ApiError.Storage) { store.signOut() }
+        // No exception to a screen that is already gone: the root itself shows the failure.
+        store.signOut()
+        val failed = store.phase.value as Phase.ClearFailed
+        assertTrue(failed.next is Phase.SignIn)
         assertNotNull(vault.saved)
-        assertTrue(store.phase.value is Phase.SignIn)
+        // A retry that fails again keeps the blocking state.
+        store.signOut()
+        assertTrue(store.phase.value is Phase.ClearFailed)
         vault.failClear = false
         store.signOut()
+        assertTrue(store.phase.value is Phase.SignIn)
         assertNull(vault.saved)
+        // A relaunch finds no login to bring back.
+        val relaunched = store(this)
+        relaunched.restore()
+        assertTrue(relaunched.phase.value is Phase.Connect)
+    }
+
+    @Test fun anEndedSessionWhoseLocalClearFailsShowsTheFailureInsteadOfThrowing() = runBlocking {
+        val store = store(this)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        val generation = store.ready().generation
+        vault.failClear = true
+        // The automatic path runs from an application coroutine: it must not throw.
+        store.sessionEnded(generation)
+        val failed = store.phase.value as Phase.ClearFailed
+        assertEquals(EndReason.ENDED, (failed.next as Phase.SignIn).reason)
+        assertNotNull(vault.saved)
+        vault.failClear = false
+        store.signOut()
+        assertEquals(EndReason.ENDED, store.form().reason)
+        assertNull(vault.saved)
+    }
+
+    @Test fun connectingWhileTheOldLoginCannotBeDeletedStops() = runBlocking {
+        val store = store(this)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        vault.failClear = true
+        reply("""{"success":true}""")
+        val before = server.requestCount
+        store.connect(base)
+        assertTrue(store.phase.value is Phase.ClearFailed)
+        // The logout went out; no probe of a new server while the old login is still on disk.
+        assertEquals(before + 1, server.requestCount)
+        vault.failClear = false
     }
 
     private class MemoryVault : SessionVault {
@@ -430,12 +493,14 @@ class SessionStoreTest {
         var last = Hints()
         var failClear = false
         var failLoad = false
+        var onClear: () -> Unit = {}
         override suspend fun load(): StoredSession? {
             if (failLoad) throw ArchiveException(ApiError.Storage)
             return saved
         }
         override suspend fun save(session: StoredSession) { saved = session }
         override suspend fun clear() {
+            onClear()
             if (failClear) throw ArchiveException(ApiError.Storage)
             saved = null
         }

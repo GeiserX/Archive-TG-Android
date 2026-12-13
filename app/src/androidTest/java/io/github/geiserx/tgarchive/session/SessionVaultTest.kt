@@ -3,6 +3,7 @@ package io.github.geiserx.tgarchive.session
 import android.content.ContextWrapper
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.security.KeyStore
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -36,6 +37,27 @@ class SessionVaultTest {
             assertNull(reopened.load())
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    @Test fun aRecordTheSystemWillNotDeleteIsErasedByItsKey() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val dir = File(app.noBackupFilesDir, UUID.randomUUID().toString()).apply { mkdirs() }
+        val context = object : ContextWrapper(app) {
+            override fun getNoBackupFilesDir() = dir
+        }
+        val alias = "test-${UUID.randomUUID()}"
+        try {
+            val stuck = AndroidSessionVault(context, alias, deleteRecord = {})
+            stuck.save(StoredSession("https://archive.example", "reader", "VIEWER", true,
+                "fixture-only-cookie", null, true, "/"))
+            stuck.clear()
+            assertTrue("the file itself stays", File(dir, "archive-session").exists())
+            // A relaunch cannot decrypt it, so no login comes back.
+            assertNull(AndroidSessionVault(context, alias).load())
+        } finally {
+            dir.deleteRecursively()
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
         }
     }
 }

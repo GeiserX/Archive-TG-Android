@@ -53,10 +53,14 @@ internal interface SessionVault {
 
 // Keep metadata and cookie in a single authenticated record. Hints have a separate
 // record so that clearing the login never requires copying its secret forward.
-internal class AndroidSessionVault(context: Context) : SessionVault {
+internal class AndroidSessionVault(
+    context: Context,
+    private val alias: String = "archive-viewer-v1",
+    // Tests replace it to model a file the system refuses to delete.
+    private val deleteRecord: (AtomicFile) -> Unit = AtomicFile::delete,
+) : SessionVault {
     private val session = AtomicFile(File(context.noBackupFilesDir, "archive-session"))
     private val hints = AtomicFile(File(context.noBackupFilesDir, "archive-hints"))
-    private val alias = "archive-viewer-v1"
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -120,8 +124,17 @@ internal class AndroidSessionVault(context: Context) : SessionVault {
     override suspend fun load() = read<StoredSession>(session)
     override suspend fun save(session: StoredSession) = write(this.session, session)
     override suspend fun clear() = withContext(Dispatchers.IO) {
-        session.delete()
-        if (session.baseFile.exists()) throw ArchiveException(ApiError.Storage)
+        deleteRecord(session)
+        // AtomicFile on older Android keeps a .bak during a write and restores it on read.
+        val backup = File("${session.baseFile.path}.bak")
+        if (!session.baseFile.exists() && !backup.exists()) return@withContext
+        // The file stays: erase it by deleting its key instead, so no launch can
+        // decrypt it again. The hints share that key and are lost with it.
+        try {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+        } catch (_: Exception) {
+            throw ArchiveException(ApiError.Storage)
+        }
     }
     override suspend fun hints() = read<Hints>(hints) ?: Hints()
     override suspend fun remember(hints: Hints) = write(this.hints, hints)
