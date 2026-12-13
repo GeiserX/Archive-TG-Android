@@ -6,6 +6,18 @@ them here.
 
 ## Unreleased
 
+## [0.1.3] - 2026-12-13
+
+- A message whose attachment has one malformed field now still shows its text, sender and replies; the attachment shows as unavailable.
+- A file your server still serves now opens even when the archive kept an old "too large" or "filtered" mark on it. Thread cells and the viewer now use the same rule.
+- On a device with no browser, the Connect screen's documentation and setup links now show a message instead of closing the app.
+- A Save As copy now keeps going when you rotate the phone or leave the screen, and its result shows on whichever screen is open.
+- Temporary copies of files you open, share or save are now trimmed to about 300 MB, oldest first. The newest copy stays even when it alone is larger, and so does a copy a Save As is still writing out. A Save As copy is deleted once saved or cancelled, and one Save As runs at a time.
+- The privacy policy and the sign-out message now say exactly what sign-out removes and what stays.
+- Long threads keep at most 1,000 messages in memory and fetch the rest again as you scroll back, and server replies are read off the main thread, so scrolling stays smooth.
+- When two archived accounts have a folder with the same number, the folder menu shows one combined entry for both, since the server returns the chats of both.
+- If TG Archive cannot delete your saved login when you sign out, or when your server ends the session, it now says so and offers Retry, instead of showing Sign In while the login stays on the device.
+
 ## [0.1.2] - 2026-12-13
 
 - A phone in landscape shows Chats, Search and Settings in a side rail instead of a bottom bar, so the chat list keeps its full height.

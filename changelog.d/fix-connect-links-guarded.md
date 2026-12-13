@@ -1,1 +1,0 @@
-- On a device with no browser, the Connect screen's documentation and setup links now show a message instead of closing the app.
