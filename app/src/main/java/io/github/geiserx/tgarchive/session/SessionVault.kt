@@ -125,7 +125,14 @@ internal class AndroidSessionVault(
     override suspend fun save(session: StoredSession) = write(this.session, session)
     override suspend fun clear() = withContext(Dispatchers.IO) {
         deleteRecord(session)
-        if (session.baseFile.exists()) throw ArchiveException(ApiError.Storage)
+        if (!session.baseFile.exists()) return@withContext
+        // The file stays: erase it by deleting its key instead, so no launch can
+        // decrypt it again. The hints share that key and are lost with it.
+        try {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+        } catch (_: Exception) {
+            throw ArchiveException(ApiError.Storage)
+        }
     }
     override suspend fun hints() = read<Hints>(hints) ?: Hints()
     override suspend fun remember(hints: Hints) = write(this.hints, hints)

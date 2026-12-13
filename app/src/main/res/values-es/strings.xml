@@ -22,6 +22,8 @@
     <string name="session_error_wrong_credentials">Usuario o contraseña incorrectos.</string>
     <string name="session_error_invalid_link">Este enlace no es válido, se ha revocado o ha caducado.</string>
     <!-- The error banner (ErrorBanner). -->
+    <string name="root_clear_failed_title">Tu inicio de sesión sigue guardado en este dispositivo</string>
+    <string name="root_clear_failed_message">TG Archive no ha podido borrar tu inicio de sesión de este dispositivo. Hasta que se borre, al volver a abrir la app podrías entrar de nuevo con él. Vuelve a intentarlo.</string>
     <string name="banner_retry">Reintentar</string>
     <string name="banner_dismiss">Cerrar</string>
     <string name="common_cancel">Cancelar</string>

@@ -1,0 +1,1 @@
+- If TG Archive cannot delete your saved login when you sign out, or when your server ends the session, it now says so and offers Try again, instead of showing Sign In while the login stays on the device.

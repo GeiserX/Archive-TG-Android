@@ -25,6 +25,8 @@
     <string name="session_error_wrong_credentials">Wrong username or password.</string>
     <string name="session_error_invalid_link">This link is invalid, revoked or expired.</string>
     <!-- The error banner (ErrorBanner). -->
+    <string name="root_clear_failed_title">Your saved login is still on this device</string>
+    <string name="root_clear_failed_message">TG Archive couldn\'t delete your saved login from this device. Until it\'s deleted, opening the app again could sign you back in. Try again.</string>
     <string name="banner_retry">Retry</string>
     <string name="banner_dismiss">Close</string>
     <string name="common_cancel">Cancel</string>

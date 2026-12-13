@@ -26,6 +26,13 @@ sealed interface Phase {
         val reason: EndReason? = null,
     ) : Phase
     data class Ready(val session: Session) : Phase
+
+    /**
+     * The session ended, but its saved login could not be deleted from this
+     * device. Nothing else shows until a retry ([SessionStore.signOut])
+     * deletes it, then the app moves on to [next]. Showing Sign In while the
+     * login is still on disk would let a relaunch bring it back.
+     */
     class ClearFailed(val next: Phase) : Phase
 }
 
@@ -48,8 +55,6 @@ class SessionStore internal constructor(
     private val signingIn = AtomicBoolean()
     // Only the newest verification of a generation may commit its permissions.
     private val verification = AtomicLong()
-    // A sign-out whose local record could not be deleted; the next sign-out retries it.
-    private var pendingClear = false
     // The 429 cooldown belongs to the server that sent it.
     private var cooldown: Job? = null
     private var cooldownBase: String? = null
@@ -222,6 +227,8 @@ class SessionStore internal constructor(
     override suspend fun connect(input: String) = changes.withLock {
         val server = ServerAddress.parse(input)
         if (ready() != null) leave(logout = true)
+        // The old login is still on disk: nothing new starts until it is deleted.
+        if (current.value is Phase.ClearFailed) return@withLock
         val probe = HttpArchiveApi(server)
         // Closing the probe evicts its idle TLS socket, which writes a close_notify record.
         // connect() runs on the main thread, and Android refuses network writes there.
@@ -349,7 +356,6 @@ class SessionStore internal constructor(
         if (session.role != Role.ANONYMOUS && cookie == null) throw ArchiveException(ApiError.SessionEnded)
         vault.save(StoredSession(server.base, session.username, session.role.name,
             session.noDownload, cookie?.value, cookie?.expiresAt, cookie?.secure == true, cookie?.path ?: "/"))
-        pendingClear = false
     }
 
     private fun publish(session: Session) {
@@ -390,19 +396,26 @@ class SessionStore internal constructor(
         // Build the demo first: if it fails, the current form and server stay as they were.
         val demo = demoFactory()
         if (ready() != null) leave(logout = true)
+        if (current.value is Phase.ClearFailed) return@withLock
         previous = null
         selected = null
         publish(Session(++nextGeneration, demo, null, null, Role.ANONYMOUS, false, true))
     }
 
+    /** Sign Out, Disconnect or Exit Demo; from [Phase.ClearFailed], the retry of the deletion. */
     override suspend fun signOut() = changes.withLock {
-        if (ready() == null && pendingClear) {
-            // An earlier sign-out left the record on disk; finish deleting it.
-            vault.clear()
-            pendingClear = false
-        } else {
-            leave(logout = true)
+        when (val phase = current.value) {
+            is Phase.ClearFailed -> if (clearRecord()) current.value = phase.next
+            else -> leave(logout = true)
         }
+    }
+
+    /** Deletes the saved login. False when it is still on disk. */
+    private suspend fun clearRecord(): Boolean = try {
+        vault.clear()
+        true
+    } catch (_: ArchiveException) {
+        false
     }
 
     override suspend fun sessionEnded(generation: Long) = changes.withLock {
@@ -416,23 +429,22 @@ class SessionStore internal constructor(
         warning.value = null
         unchecked.value = false
         api?.stop()
-        current.value = if (server == null) Phase.Connect
+        val next = if (server == null) Phase.Connect
             else Phase.SignIn(server, reason = if (logout) null else EndReason.ENDED)
         withContext(NonCancellable) {
+            // Delete the saved login before leaving the archive: if that fails, the
+            // reader sees it and can retry, instead of a Sign In form that a
+            // relaunch would skip by restoring the login.
+            current.value = if (clearRecord()) next else Phase.ClearFailed(next)
+            val release = async { !logout || server == null || api == null || release(api) }
             try {
-                pendingClear = true
-                vault.clear()
-                pendingClear = false
+                cleanup(session.generation, true)
             } finally {
-                val release = async { !logout || server == null || api == null || release(api) }
-                try {
-                    cleanup(session.generation, true)
-                } finally {
-                    if (!release.await() && server != null) {
-                        current.value = Phase.SignIn(server, reason = EndReason.LOCAL_ONLY)
-                    }
-                    if (api != null) dispose(api)
+                if (!release.await() && server != null) {
+                    val local = Phase.SignIn(server, reason = EndReason.LOCAL_ONLY)
+                    current.value = if (current.value is Phase.ClearFailed) Phase.ClearFailed(local) else local
                 }
+                if (api != null) dispose(api)
             }
         }
     }

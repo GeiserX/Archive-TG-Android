@@ -1,17 +1,23 @@
 package io.github.geiserx.tgarchive.ui.navigation
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,10 +26,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
+import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.feature.connect.ConnectScreen
 import io.github.geiserx.tgarchive.feature.signin.SignInScreen
@@ -39,6 +49,10 @@ object RootTags {
     const val CONNECT = "root.connect"
     const val SIGN_IN = "root.signin"
     const val READY = "root.ready"
+
+    /** The session ended but its saved login is still on the device. */
+    const val CLEAR_FAILED = "root.clearFailed"
+    const val CLEAR_RETRY = "root.clearFailed.retry"
 
     /** The storage warning above Connect and Sign In. */
     const val CONNECTION_BANNER = "root.connectionBanner"
@@ -90,7 +104,7 @@ fun AppRoot(
                     SignInScreen(store, current)
                 }
             }
-            is Phase.ClearFailed -> Unit
+            is Phase.ClearFailed -> ClearFailed(onRetry = { scope.launch { store.signOut() } })
             is Phase.Ready -> {
                 // Keyed by login, not generation: a login restored after process
                 // death finds its saved place again (rememberLoginKey).
@@ -117,6 +131,36 @@ fun AppRoot(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Blocks the app while a saved login that should be gone is still on the
+ * device. Retry deletes it again; only then does Connect or Sign In show.
+ */
+@Composable
+private fun ClearFailed(onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp).testTag(RootTags.CLEAR_FAILED),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.root_clear_failed_title),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.root_clear_failed_message),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onRetry, modifier = Modifier.testTag(RootTags.CLEAR_RETRY)) {
+            Text(stringResource(R.string.banner_retry))
         }
     }
 }
