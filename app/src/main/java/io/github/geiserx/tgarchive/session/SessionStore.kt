@@ -61,6 +61,7 @@ class SessionStore internal constructor(
     private val verification = AtomicLong()
     // The 429 cooldown belongs to the server that sent it.
     private val cooldowns = mutableMapOf<String, Job>()
+    private val warningLock = Any()
     private var warningSource: WarningSource? = null
     private var nextGeneration = 0L
     private var selected: ServerAddress? = null
@@ -84,9 +85,25 @@ class SessionStore internal constructor(
     val lastUsername: String? get() = hints.username
     val canCancel: Boolean get() = previous != null
 
-    fun dismissConnectionProblem() {
-        warning.value = null
+    private fun setWarning(error: ApiError, source: WarningSource? = null) = synchronized(warningLock) {
+        warningSource = source
+        warning.value = error
+    }
+
+    private fun clearWarning() = synchronized(warningLock) {
         warningSource = null
+        warning.value = null
+    }
+
+    private fun clearRotationStorageWarning() = synchronized(warningLock) {
+        if (warningSource == WarningSource.ROTATION && warning.value == ApiError.Storage) {
+            warningSource = null
+            warning.value = null
+        }
+    }
+
+    fun dismissConnectionProblem() {
+        clearWarning()
     }
 
     private fun client(server: ServerAddress, generation: Long, cookie: Cookie? = null) =
@@ -101,7 +118,7 @@ class SessionStore internal constructor(
             vault.load()
         } catch (error: ArchiveException) {
             // Storage is unavailable, not the record invalid: keep it, and its cache, for the next launch.
-            warning.value = error.error
+            setWarning(error.error)
             current.value = Phase.Connect
             return@withLock
         }
@@ -160,7 +177,7 @@ class SessionStore internal constructor(
         try {
             vault.clear()
         } catch (error: ArchiveException) {
-            warning.value = error.error
+            setWarning(error.error)
         }
     }
 
@@ -178,8 +195,7 @@ class SessionStore internal constructor(
                 vault.load()
             } catch (error: ArchiveException) {
                 // As in restore(): unreadable storage is a warning, and the check stays pending.
-                warning.value = error.error
-                warningSource = WarningSource.VERIFICATION
+                setWarning(error.error, WarningSource.VERIFICATION)
                 return
             }
             val stored = record ?: return
@@ -220,8 +236,7 @@ class SessionStore internal constructor(
                     if (error.error == ApiError.SessionEnded) {
                         leave(logout = false)
                     } else {
-                        warning.value = error.error
-                        warningSource = WarningSource.VERIFICATION
+                        setWarning(error.error, WarningSource.VERIFICATION)
                         unchecked.value = true
                     }
                 }
@@ -236,7 +251,10 @@ class SessionStore internal constructor(
     }
 
     suspend fun cancelChange() = changes.withLock {
-        previous?.let { current.value = it }
+        previous?.let {
+            limited.value = cooldowns[it.server.base]?.isActive == true
+            current.value = it
+        }
         previous = null
     }
 
@@ -396,21 +414,16 @@ class SessionStore internal constructor(
                             try {
                                 save(latest, api)
                                 // Persistence recovered: drop only the warning a failed rotation set.
-                                if (warningSource == WarningSource.ROTATION && warning.value == ApiError.Storage) {
-                                    warning.value = null
-                                    warningSource = null
-                                }
+                                clearRotationStorageWarning()
                             } catch (error: ArchiveException) {
-                                warningSource = WarningSource.ROTATION
-                                warning.value = error.error
+                                setWarning(error.error, WarningSource.ROTATION)
                             }
                         }
                     }
                 }
             }
         }
-        warning.value = null
-        warningSource = null
+        clearWarning()
         unchecked.value = false
         current.value = Phase.Ready(session)
     }
@@ -452,7 +465,7 @@ class SessionStore internal constructor(
         val session = ready() ?: return
         val api = session.repository as? HttpArchiveApi
         val server = selected?.takeIf { session.role != Role.ANONYMOUS && !session.isDemo }
-        warning.value = null
+        clearWarning()
         unchecked.value = false
         api?.stop()
         val next = if (server == null) Phase.Connect
