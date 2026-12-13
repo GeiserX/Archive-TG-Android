@@ -382,6 +382,107 @@ class SessionStoreTest {
         assertEquals(2, server.requestCount)
     }
 
+    /** A reply that rotates the login cookie to [value]. */
+    private fun rotate(value: String) =
+        server.enqueue(MockResponse(200, headersOf("Set-Cookie", "viewer_auth=$value; HttpOnly; Path=/"), "{}"))
+
+    /** Runs [clock]'s ready tasks until [done] holds; real network replies resume on that clock. */
+    private suspend fun pump(clock: TestCoroutineScheduler, millis: Long = 3000, done: () -> Boolean) =
+        withTimeoutOrNull(millis) { while (!done()) { clock.runCurrent(); delay(10) } }
+
+    @Test fun aRestoreCheckThatStartsLateCannotOverrideANewerRetry() = runBlocking {
+        vault.saved = record()
+        val clock = TestCoroutineScheduler()
+        // The restore-time check is queued but has not started when the retry runs.
+        val store = store(this + StandardTestDispatcher(clock))
+        store.restore()
+        assertEquals(0, server.requestCount)
+        reply("""{"auth_required":true,"authenticated":true,"role":"viewer","no_download":true}""")
+        store.retryVerification()
+        assertTrue(store.ready().noDownload)
+        // The older restore check now runs and answers with the outdated, looser policy.
+        reply(signedIn)
+        pump(clock) { server.requestCount == 2 }
+        assertEquals(2, server.requestCount)
+        pump(clock, millis = 500) { false }
+        assertTrue(store.ready().noDownload)
+        assertTrue(checkNotNull(vault.saved).noDownload)
+    }
+
+    @Test fun eachServerKeepsItsOwnCooldown() = runBlocking {
+        val other = MockWebServer().apply { start() }
+        try {
+            val clock = TestCoroutineScheduler()
+            val store = store(this + UnconfinedTestDispatcher(clock))
+            reply(signedOut)
+            store.connect(base)
+            reply("", 429)
+            fails(ApiError.RateLimited) { store.signIn("reader", "p") }
+            // A second server that also answers 429 must not replace the first one's cooldown.
+            other.enqueue(MockResponse(200, headersOf(), signedOut))
+            store.connect(other.url("/archive").toString())
+            assertFalse(store.rateLimited.value)
+            other.enqueue(MockResponse(429, headersOf(), ""))
+            fails(ApiError.RateLimited) { store.signIn("reader", "p") }
+            reply(signedOut)
+            store.connect(base)
+            assertTrue(store.rateLimited.value)
+            reply("", 401) // Only the attempt after the cooldown may reach the first server.
+            fails(ApiError.RateLimited) { store.signInWithToken("demo") }
+            assertEquals(3, server.requestCount)
+            clock.advanceTimeBy(60_000)
+            clock.runCurrent()
+            assertFalse(store.rateLimited.value)
+            fails(ApiError.InvalidLink) { store.signInWithToken("demo") }
+            assertEquals(4, server.requestCount)
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test fun aRecoveredRotationKeepsTheVerificationWarning() = runBlocking {
+        vault.saved = record()
+        val store = store(this)
+        reply("", 503)
+        store.restore()
+        withTimeout(3000) { store.verificationPending.first { it } }
+        // A rotation that cannot be saved warns about storage.
+        vault.failSave = true
+        rotate("second")
+        store.ready().repository.stats()
+        withTimeout(3000) { store.connectionProblem.first { it == ApiError.Storage } }
+        // Then the verification retry cannot read the login: its own storage warning.
+        vault.failSave = false
+        vault.failLoad = true
+        store.retryVerification()
+        assertEquals(ApiError.Storage, store.connectionProblem.value)
+        vault.failLoad = false
+        // The next rotation saves: that clears only a warning a rotation set.
+        rotate("third")
+        store.ready().repository.stats()
+        withTimeout(3000) { while (vault.saved?.value != "third") delay(10) }
+        yield()
+        assertEquals(ApiError.Storage, store.connectionProblem.value)
+        assertTrue(store.verificationPending.value)
+    }
+
+    @Test fun aRecoveredRotationClearsItsOwnWarning() = runBlocking {
+        vault.saved = record()
+        val store = store(this)
+        reply(signedIn)
+        store.restore()
+        withTimeout(3000) { store.phase.first { it is Phase.Ready && !it.session.noDownload } }
+        vault.failSave = true
+        rotate("second")
+        store.ready().repository.stats()
+        withTimeout(3000) { store.connectionProblem.first { it == ApiError.Storage } }
+        vault.failSave = false
+        rotate("third")
+        store.ready().repository.stats()
+        withTimeout(3000) { store.connectionProblem.first { it == null } }
+        assertEquals("third", vault.saved?.value)
+    }
+
     private fun record(expiry: Long = Long.MAX_VALUE, address: String = base) =
         StoredSession(address, "reader", "VIEWER", true, "fixture", expiry, false, "/")
 
@@ -493,12 +594,16 @@ class SessionStoreTest {
         var last = Hints()
         var failClear = false
         var failLoad = false
+        var failSave = false
         var onClear: () -> Unit = {}
         override suspend fun load(): StoredSession? {
             if (failLoad) throw ArchiveException(ApiError.Storage)
             return saved
         }
-        override suspend fun save(session: StoredSession) { saved = session }
+        override suspend fun save(session: StoredSession) {
+            if (failSave) throw ArchiveException(ApiError.Storage)
+            saved = session
+        }
         override suspend fun clear() {
             onClear()
             if (failClear) throw ArchiveException(ApiError.Storage)
