@@ -224,6 +224,21 @@ class MediaFilesTest {
         assertEquals(0, server.requestCount)
     }
 
+    @Test fun dismissingAStagingFailureKeepsASaveAsFailureNotYetShown() = runBlocking {
+        val session = remote()
+        val checked = MediaFiles(root, { throw FileNotFoundException(it) }, { null }, Dispatchers.IO, live = { null })
+        // An Open fails while a Save As copy runs; the copy then fails too.
+        checked.fail(session.generation, FileFailure.NO_APP)
+        val save = checked.takeSave(checked.holdSave(session.generation, document))!!
+        checked.startExport(save, { session }, output = { null }, discard = {})!!.join()
+        assertEquals(FileFailure.NO_APP, checked.failure(session.generation))
+        // Dismissing the shown one brings up the other, never both at once.
+        checked.dismissFailure()
+        assertEquals(FileFailure.SESSION_ENDED, checked.failure(session.generation))
+        checked.dismissFailure()
+        assertNull(checked.failure(session.generation))
+    }
+
     @Test fun cancelAllRightAfterASaveAsStartsStopsIt() = runBlocking {
         server.enqueue(MockResponse(200, headersOf(), "bytes"))
         val session = remote()

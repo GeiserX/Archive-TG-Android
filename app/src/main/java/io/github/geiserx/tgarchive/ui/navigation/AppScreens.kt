@@ -176,7 +176,7 @@ class AppScreens(
         Box(Modifier.fillMaxSize()) {
             ErrorBanner(
                 message = failure.text(),
-                onDismiss = files::dismissFailures,
+                onDismiss = files::dismissFailure,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.navigationBars)
