@@ -50,6 +50,7 @@ class ConnectScreenTest {
         }
         compose.onNodeWithText(text(R.string.connect_docs)).performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.settings_link_no_app)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(text(R.string.settings_link_no_app)).assertIsDisplayed()
         // Let the first message go, so the second link has to show its own.
         compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.settings_link_no_app)).fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithTag("connect.address").performScrollTo().performTextInput("archive.example")
@@ -57,6 +58,7 @@ class ConnectScreenTest {
         compose.waitUntil(5_000) { model.error == ApiError.SetupRequired }
         compose.onNodeWithText(text(R.string.connect_setup_docs)).performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.settings_link_no_app)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(text(R.string.settings_link_no_app)).assertIsDisplayed()
     }
 
     @Test fun emptyLoadingFailureRetryAndDemo() {
