@@ -2,17 +2,25 @@ package io.github.geiserx.tgarchive.media
 
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.session.Session
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -22,6 +30,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Request
+
+/** Bytes of staged originals kept at most; the oldest go first (PRIVACY.md). */
+const val STAGING_BUDGET = 300L * 1024 * 1024
 
 /** A file staged in the app's private cache, ready for a content URI. */
 data class StagedFile(val file: File, val mimeType: String, val displayName: String)
@@ -41,7 +52,14 @@ class MediaFileException(val failure: FileFailure) : Exception(failure.name)
  * asked in. It lives only in memory, so a picker that returns after process
  * death, sign-out or Clear Cache finds nothing to finish.
  */
-class PendingSave internal constructor(val generation: Long, val target: MediaTarget)
+class PendingSave internal constructor(val generation: Long, val target: MediaTarget, internal val staged: File? = null)
+
+/**
+ * The Save As copy running or last failed: [failure] is null while it runs.
+ * It belongs to [MediaFiles], not to a screen, so a rotation or a new screen
+ * sees it.
+ */
+data class ExportStatus(val generation: Long, val target: MediaTarget, val failure: FileFailure? = null, internal val id: Long = 0)
 
 /**
  * Original files staged for Open, Share and Save As (docs/DESIGN.md
@@ -64,16 +82,33 @@ class MediaFiles(
     private val assets: (String) -> InputStream,
     private val byExtension: (String) -> String?,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val budget: Long = STAGING_BUDGET,
+    // Save As copies run here, outside any screen, until they finish or [cancelAll] stops them.
+    private val exports: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    // The active session as the app knows it, not as a screen last saw it; null in unit tests.
+    private val live: (() -> Session?)? = null,
 ) {
     private val running = mutableSetOf<Job>()
     private val saves = mutableMapOf<String, PendingSave>()
+    private val exportIds = AtomicLong()
+    // Renames, trims and pins of staged files happen one at a time.
+    private val staging = Any()
+    // Staged files exports still read, with how many read each; trimming and deletes skip them.
+    private val pinned = mutableMapOf<File, Int>()
+
+    /** The Save As copy running or last failed, for whichever screen shows now. */
+    var exporting by mutableStateOf<ExportStatus?>(null)
+        private set
 
     /**
      * Stages the original of [target] for [session]. [current] reads the
      * active session again before and after the transfer: a session that
      * ended or lost download rights in between gets nothing.
      */
-    suspend fun stage(session: Session, target: MediaTarget, current: () -> Session?): StagedFile = tracked {
+    suspend fun stage(session: Session, target: MediaTarget, current: () -> Session?): StagedFile =
+        stage(session, target, current, pin = false)
+
+    private suspend fun stage(session: Session, target: MediaTarget, current: () -> Session?, pin: Boolean): StagedFile = tracked {
         check(session, target, current)
         val source = MediaPolicy.original(session, target)
         if (source == MediaSource.Missing) throw MediaFileException(FileFailure.MISSING)
@@ -93,7 +128,12 @@ class MediaFiles(
                 check(session, target, current)
                 // rename(2) replaces an older copy in one step; readers of it keep their bytes.
                 val destination = File(directory, name)
-                if (!partial.renameTo(destination)) throw MediaFileException(FileFailure.FAILED)
+                synchronized(staging) {
+                    if (!partial.renameTo(destination)) throw MediaFileException(FileFailure.FAILED)
+                    destination.setLastModified(System.currentTimeMillis())
+                    if (pin) pinned[destination] = (pinned[destination] ?: 0) + 1
+                    trim(keep = destination)
+                }
                 // The shown name is the cleaned one: a share target sees no path.
                 StagedFile(destination, mime, name)
             } finally {
@@ -102,11 +142,117 @@ class MediaFiles(
         }
     }
 
+    /**
+     * Deletes the oldest staged originals until all of them fit in [budget].
+     * [keep], the file just staged, always stays, even when it alone is larger.
+     * A transfer still writing (a `.transfer-` file) is never counted or touched,
+     * nor is a file an export still reads. An app reading an older file
+     * through an open descriptor keeps its bytes. Runs under [staging].
+     */
+    private fun trim(keep: File) {
+        val staged = root.walkTopDown().filter { it.isFile && !it.name.startsWith(".transfer-") }.toList()
+        var total = staged.sumOf { it.length() }
+        for (file in staged.sortedBy { it.lastModified() }) {
+            if (total <= budget) break
+            if (file == keep || file in pinned) continue
+            val size = file.length()
+            if (file.delete()) total -= size
+        }
+    }
+
     /** Remembers a Save As until the picker returns; the token is all the screen keeps. */
-    fun holdSave(generation: Long, target: MediaTarget): String {
+    fun holdSave(generation: Long, target: MediaTarget, staged: File? = null): String {
         val token = UUID.randomUUID().toString()
-        synchronized(saves) { saves[token] = PendingSave(generation, target) }
+        synchronized(saves) { saves[token] = PendingSave(generation, target, staged) }
         return token
+    }
+
+    /**
+     * A picker that closed without a place, or never opened: forget the save
+     * and delete the copy staged for it. The delete runs here, not on the
+     * screen, so leaving the screen at once does not skip it.
+     */
+    fun dropSave(token: String?): Job? {
+        val staged = takeSave(token)?.staged ?: return null
+        return exports.launch(io) { deleteUnpinned(staged) }
+    }
+
+    /** Deletes [file] unless an export still reads it. */
+    private fun deleteUnpinned(file: File) = synchronized(staging) {
+        if (file !in pinned) file.delete()
+    }
+
+    /** Drops one export's hold on [file], then deletes it if nobody else reads it. */
+    private fun unpinAndDelete(file: File) = synchronized(staging) {
+        val left = (pinned[file] ?: 1) - 1
+        if (left > 0) pinned[file] = left else pinned -= file
+        if (left <= 0) file.delete()
+    }
+
+    /** Runs [block] outside any screen, as a document the picker created but nothing may fill is deleted. */
+    fun detached(block: () -> Unit): Job = exports.launch(io) { block() }
+
+    /**
+     * Runs [export] outside the calling screen, so a rotation or leaving the
+     * screen does not stop it. [exporting] shows it while it runs and keeps a
+     * failure until [dismissExportFailure]. [cancelAll] stops it as before.
+     */
+    fun startExport(
+        save: PendingSave,
+        current: () -> Session?,
+        output: () -> OutputStream?,
+        discard: () -> Unit,
+    ): Job {
+        val reader = live ?: current
+        val status = ExportStatus(save.generation, save.target, id = exportIds.incrementAndGet())
+        val entered = AtomicBoolean()
+        val job = exports.launch(start = CoroutineStart.LAZY) {
+            entered.set(true)
+            val failure = try {
+                export(save, reader, output, discard)
+                null
+            } catch (e: MediaFileException) {
+                e.failure
+            } catch (e: CancellationException) {
+                replaceExporting(status, null)
+                throw e
+            } catch (_: Exception) {
+                // The provider refused the document (SecurityException and the like).
+                FileFailure.FAILED
+            }
+            replaceExporting(status, failure?.let { status.copy(failure = it) })
+        }
+        // Shown and registered together, before it starts, so a [cancelAll] at any point stops it.
+        synchronized(running) {
+            exporting = status
+            running += job
+        }
+        job.invokeOnCompletion {
+            synchronized(running) { running -= job }
+            // Cancelled before its body ran: export() never cleaned up, so do it here.
+            if (!entered.get()) {
+                detached {
+                    try {
+                        discard()
+                    } catch (_: Exception) {
+                        // Best effort, as in export().
+                    }
+                    save.staged?.let(::deleteUnpinned)
+                }
+            }
+        }
+        job.start()
+        return job
+    }
+
+    /** Changes [exporting] only while it still shows [expected]: a newer copy keeps its own status. */
+    private fun replaceExporting(expected: ExportStatus, next: ExportStatus?) = synchronized(running) {
+        if (exporting?.id == expected.id) exporting = next
+    }
+
+    /** The reader saw the failure of the last Save As copy. */
+    fun dismissExportFailure() = synchronized(running) {
+        if (exporting?.failure != null) exporting = null
     }
 
     /** The Save As [token] names, once; null after process death, sign-out or Clear Cache. */
@@ -126,10 +272,11 @@ class MediaFiles(
         discard: () -> Unit,
     ): Unit = tracked {
         var complete = false
+        var staged: StagedFile? = null
         try {
             val session = current()
             if (session == null || session.generation != save.generation) throw MediaFileException(FileFailure.SESSION_ENDED)
-            val staged = stage(session, save.target, current)
+            staged = stage(session, save.target, current, pin = true)
             withContext(io) {
                 local {
                     (output() ?: throw MediaFileException(FileFailure.FAILED)).use { out ->
@@ -140,14 +287,17 @@ class MediaFiles(
             check(session, save.target, current)
             complete = true
         } finally {
-            if (!complete) {
-                withContext(NonCancellable + io) {
+            withContext(NonCancellable + io) {
+                if (!complete) {
                     try {
                         discard()
                     } catch (_: Exception) {
                         // Best effort: the failure the caller sees is the one that stopped the copy.
                     }
                 }
+                // The saved copy is the reader's now; the staged one is no longer needed.
+                staged?.file?.let(::unpinAndDelete)
+                save.staged?.let(::deleteUnpinned)
             }
         }
     }
@@ -155,7 +305,10 @@ class MediaFiles(
     /** Cancels every transfer in flight, forgets every pending Save As, and waits for the transfers to clean up. */
     suspend fun cancelAll() {
         synchronized(saves) { saves.clear() }
-        val jobs = synchronized(running) { running.toList() }
+        val jobs = synchronized(running) {
+            exporting = null
+            running.toList()
+        }
         jobs.forEach { it.cancel() }
         jobs.forEach { it.join() }
     }

@@ -13,11 +13,14 @@ TG Archive is a read-only reader for a Telegram-Archive server that you run your
 
 - **The session.** After you sign in, the server's session cookie is kept on this device, encrypted with a key in the Android Keystore. Your password and share token are never stored.
 - **The last server address and username,** so the connect and sign-in screens can fill them in. They are encrypted the same way.
-- **A cache of media,** up to 300 MB. Photos, thumbnails and files you open are kept in the app's cache so they load faster. The app checks with your server each time before showing a cached copy.
+- **A cache of media,** up to 300 MB. Photos, thumbnails and the files you open, share or save are kept in the app's cache so they load faster. The app checks with your server each time before showing a cached copy.
+- **Temporary copies of files you open, share or save,** up to another 300 MB. When you open, share or save a file, the app downloads the original into its private cache and hands it to the app you pick. When they pass 300 MB, the oldest go first. A copy made for Save As is deleted once it is saved or the picker is cancelled. All of them are deleted when you sign out, when you use Clear Cache, and the next time the app starts.
 
 None of this is included in Android backups or in a transfer to a new device.
 
-Signing out asks your server to end the session and removes the session, the cache and opened files from the device. If your server cannot be reached at that moment, the device is still cleared, and the session on the server stays open until it expires. Settings also has Clear Cache. Uninstalling the app removes everything it stored.
+Signing out asks your server to end the session and removes the session, the cache and the temporary file copies from the device. The last server address and username stay, so the next sign-in can fill them in; uninstalling removes them. If your server cannot be reached at that moment, the device is still cleared, and the session on the server stays open until it expires. If the device refuses to delete the saved session, the app says so and asks you to try again. Settings also has Clear Cache. Uninstalling the app removes everything it stored in its own storage.
+
+A file you save with Save As goes where you choose, such as Downloads or a cloud drive. It is yours from then on: signing out or uninstalling does not delete it, and the place you chose decides who else can see it.
 
 ## Your server
 

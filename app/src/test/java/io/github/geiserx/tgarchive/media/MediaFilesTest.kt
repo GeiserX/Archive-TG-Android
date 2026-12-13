@@ -13,10 +13,16 @@ import java.io.IOException
 import java.io.OutputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -132,6 +138,34 @@ class MediaFilesTest {
         assertTrue(root.walk().none { it.isFile })
     }
 
+    @Test fun stagedOriginalsStayWithinTheBudgetOldestFirst() = runBlocking {
+        val small = MediaFiles(root, { path -> ByteArrayInputStream(assets[path] ?: throw FileNotFoundException(path)) },
+            { null }, Dispatchers.IO, budget = 12)
+        val demo = Session(1, AssetRepository, null, null, Role.ANONYMOUS, false, isDemo = true)
+        fun item(n: Int) = MediaTarget("chat", n.toLong(), media(id = "${n}_document", type = "document", fileName = "f$n.bin"))
+        fun stage(n: Int) = runBlocking {
+            assets["DemoArchive/media/${n}_document"] = ByteArray(6) { n.toByte() }
+            small.stage(demo, item(n)) { demo }.file.also { it.setLastModified(1_000_000L * n) }
+        }
+        val first = stage(1)
+        // A transfer still writing: the oldest file of all, never counted and never deleted.
+        val writing = File(first.parentFile, ".transfer-inflight.part").apply { writeBytes(ByteArray(6)); setLastModified(1L) }
+        val second = stage(2)
+        assertTrue("12 bytes fit a 12-byte budget", first.exists() && second.exists())
+        val third = stage(3)
+        // 18 bytes: only the oldest goes, and the two newest fit again.
+        assertFalse(first.exists())
+        assertTrue(second.exists())
+        assertTrue(third.exists())
+        assertTrue(writing.exists())
+        // One file larger than the whole budget still stages: the reader asked for it.
+        assets["DemoArchive/media/4_document"] = ByteArray(32)
+        assertTrue(small.stage(demo, item(4)) { demo }.file.exists())
+        assertFalse(second.exists())
+        assertFalse(third.exists())
+        assertTrue(writing.exists())
+    }
+
     @Test fun demoFilesCopyFromTheAssets() = runBlocking {
         assets["DemoArchive/media/3_document"] = byteArrayOf(1, 2, 3)
         val demo = Session(1, AssetRepository, null, null, Role.ANONYMOUS, false, isDemo = true)
@@ -165,7 +199,7 @@ class MediaFilesTest {
     private class Destination : OutputStream() {
         val bytes = ByteArrayOutputStream()
         var opened = 0
-        var discarded = 0
+        @Volatile var discarded = 0
         var failWrites = false
         override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
         override fun write(b: ByteArray, off: Int, len: Int) {
@@ -176,6 +210,52 @@ class MediaFilesTest {
 
     private suspend fun export(save: PendingSave, to: Destination, current: () -> Session?) =
         files.export(save, current, output = { to.opened++; to }, discard = { to.discarded++ })
+
+    @Test fun aSaveAsChecksTheSessionTheAppHasNotTheOneAClosedScreenSaw() = runBlocking {
+        val session = remote()
+        // The app signed out; the screen that started the copy still holds the old session.
+        val checked = MediaFiles(root, { throw FileNotFoundException(it) }, { null }, Dispatchers.IO, live = { null })
+        val save = checked.takeSave(checked.holdSave(session.generation, document))!!
+        val to = Destination()
+        checked.startExport(save, { session }, output = { to.opened++; to }, discard = { to.discarded++ }).join()
+        assertEquals(FileFailure.SESSION_ENDED, checked.exporting?.failure)
+        assertEquals(0, to.opened)
+        assertEquals(1, to.discarded)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun cancelAllRightAfterASaveAsStartsStopsIt() = runBlocking {
+        server.enqueue(MockResponse(200, headersOf(), "bytes"))
+        val session = remote()
+        // The copy's thread is busy, so the copy has not begun when cancelAll runs.
+        val thread = Executors.newSingleThreadExecutor()
+        val hold = CountDownLatch(1)
+        thread.execute { hold.await(5, TimeUnit.SECONDS) }
+        try {
+            val queued = MediaFiles(root, { throw FileNotFoundException(it) }, { null }, Dispatchers.IO,
+                exports = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher()))
+            val save = queued.takeSave(queued.holdSave(session.generation, document))!!
+            val to = Destination()
+            val job = queued.startExport(save, { session }, output = { to.opened++; to }, discard = { to.discarded++ })
+            withTimeout(5_000) {
+                // Unconfined: cancelAll cancels what it knows of before this line returns.
+                val cancelling = async(Dispatchers.Unconfined) { queued.cancelAll() }
+                hold.countDown()
+                cancelling.await()
+                job.join()
+            }
+            assertTrue(job.isCancelled)
+            assertEquals(0, to.opened)
+            assertEquals(0, server.requestCount)
+            assertNull(queued.exporting)
+            // The document the picker created is deleted even though the copy never began.
+            withTimeout(5_000) { while (to.discarded == 0) delay(10) }
+            assertEquals(1, to.discarded)
+        } finally {
+            hold.countDown()
+            thread.shutdown()
+        }
+    }
 
     @Test fun aSaveAsCopiesAfterRevalidatingWithTheSameSession() = runBlocking {
         server.enqueue(MockResponse(200, headersOf("ETag", "\"v1\""), "PDF bytes"))
