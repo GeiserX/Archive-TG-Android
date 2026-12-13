@@ -26,7 +26,7 @@ fun openLink(handler: UriHandler, url: String): Boolean = try {
     false
 }
 
-/** The link action Settings and About share: opens the page, or says in [snackbar] that no app can. */
+/** The link action of Connect, Settings and About: opens the page, or says in [snackbar] that no app can. */
 @Composable
 fun rememberLinkOpener(snackbar: SnackbarHostState): (String) -> Unit {
     val handler = LocalUriHandler.current
