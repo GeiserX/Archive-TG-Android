@@ -1,0 +1,1 @@
+- A message whose attachment has one malformed field now still shows its text, sender and replies; the attachment shows as unavailable.

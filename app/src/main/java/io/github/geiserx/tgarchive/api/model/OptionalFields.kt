@@ -8,6 +8,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 // Consume the whole element before trying a fallible child. A failure on a streaming
 // decoder would otherwise leave its parent partway through a nested object.
@@ -59,3 +61,20 @@ internal object Positions : OptionalList<Position>(Position.serializer())
 internal object PollAnswers : OptionalList<PollAnswer>(PollAnswer.serializer())
 internal object OptionalPollResults : OptionalField<PollResults>(PollResults.serializer())
 internal object PollOptionResults : OptionalList<PollOptionResult>(PollOptionResult.serializer())
+
+/**
+ * An attachment with a field that does not decode keeps its message (iOS
+ * decodes the whole media branch with try?). The kind and file name still
+ * show, but nothing else the row says is trusted: no key and not downloaded,
+ * so the attachment shows as unavailable and makes no request.
+ */
+internal object OptionalMedia : KSerializer<MessageMedia?> by MessageMedia.serializer().nullable {
+    override fun deserialize(decoder: Decoder): MessageMedia? {
+        val input = decoder as JsonDecoder
+        val value = input.decodeJsonElement()
+        input.json.tryDecode(MessageMedia.serializer(), value)?.let { return it }
+        val row = value as? JsonObject ?: return null
+        fun text(name: String) = (row[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return MessageMedia(type = text("type"), fileName = text("file_name"))
+    }
+}
