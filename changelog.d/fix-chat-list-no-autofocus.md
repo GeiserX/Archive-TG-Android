@@ -1,0 +1,1 @@
+- The chat list opens without a caret in Search chats and without the keyboard; the keyboard comes up only when you tap the field.
