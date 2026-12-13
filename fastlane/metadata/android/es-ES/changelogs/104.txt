@@ -1,0 +1,1 @@
+Al volver atrás en un chat abierto desde un resultado de búsqueda, ya no se saltan mensajes al avanzar de nuevo. Si falla Abrir, Compartir o Guardar como, el aviso aparece también en Chats, Buscar y Ajustes, y cerrarlo ya no oculta un Guardar como fallido detrás. Un Guardar como detenido antes de abrir el selector borra al momento su copia temporal.
