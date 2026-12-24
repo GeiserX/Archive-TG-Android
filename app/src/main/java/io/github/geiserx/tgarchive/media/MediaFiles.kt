@@ -61,11 +61,19 @@ class MediaFileException(val failure: FileFailure) : Exception(failure.name)
 class PendingSave internal constructor(val generation: Long, val target: MediaTarget, internal val staged: File? = null)
 
 /**
- * The Save As copy running or last failed: [failure] is null while it runs.
+ * What a file action tells the reader: why it failed, or the name of the file
+ * it [saved]. Each one is its own object, so two alike in a row are still two.
+ */
+class FileNotice internal constructor(val failure: FileFailure?, val saved: String? = null)
+
+/**
+ * The Save As copy running or last ended: [notice] is null while it runs.
  * It belongs to [MediaFiles], not to a screen, so a rotation or a new screen
  * sees it.
  */
-data class ExportStatus(val generation: Long, val target: MediaTarget, val failure: FileFailure? = null, internal val id: Long = 0)
+data class ExportStatus(val generation: Long, val target: MediaTarget, val notice: FileNotice? = null, internal val id: Long = 0) {
+    val failure: FileFailure? get() = notice?.failure
+}
 
 /**
  * Original files staged for Open, Share and Save As (docs/DESIGN.md
@@ -103,29 +111,36 @@ class MediaFiles(
     // Staged files exports still read, with how many read each; trimming and deletes skip them.
     private val pinned = mutableMapOf<File, Int>()
 
-    /** The Save As copy running or last failed, for whichever screen shows now. */
+    /** The Save As copy running or last ended, for whichever screen shows now. */
     var exporting by mutableStateOf<ExportStatus?>(null)
         private set
 
     // A failed Open, Share or Save As staging, with its session's generation.
-    private var stagingFailure by mutableStateOf<Pair<Long, FileFailure>?>(null)
+    private var stagingFailure by mutableStateOf<Pair<Long, FileNotice>?>(null)
 
     /**
-     * The file failure of session [generation] to show, on whichever screen is open: a failed
-     * Open, Share or Save As staging, else a failed Save As copy.
+     * What to tell the reader in session [generation], on whichever screen is open: a failed
+     * Open, Share or Save As staging, else how the last Save As copy ended.
      */
-    fun failure(generation: Long?): FileFailure? =
+    fun notice(generation: Long?): FileNotice? =
         stagingFailure?.takeIf { it.first == generation }?.second
-            ?: exporting?.takeIf { it.generation == generation }?.failure
+            ?: exporting?.takeIf { it.generation == generation }?.notice
+
+    fun failure(generation: Long?): FileFailure? = notice(generation)?.failure
 
     /** Shows [failure] of session [generation] until [dismissFailures] or the next action. */
     fun fail(generation: Long, failure: FileFailure) {
-        stagingFailure = generation to failure
+        stagingFailure = generation to FileNotice(failure)
     }
 
-    /** The reader saw the failure shown: a failed Save As copy behind it shows next. */
+    /** The reader saw the notice shown: how a Save As copy behind it ended shows next. */
     fun dismissFailure() {
         if (stagingFailure != null) stagingFailure = null else dismissExportFailure()
+    }
+
+    /** [dismissFailure], only while [notice] is still the one shown. */
+    fun dismiss(generation: Long, notice: FileNotice) {
+        if (notice(generation) === notice) dismissFailure()
     }
 
     /** A new Open, Share or Save As starts: no older failure shows any more. */
@@ -136,7 +151,7 @@ class MediaFiles(
 
     /** A Save As copy is running. One runs at a time, so its failure always reaches the screen. */
     val exportBusy: Boolean
-        get() = exporting?.let { it.failure == null } == true
+        get() = exporting?.let { it.notice == null } == true
 
     /**
      * Stages the original of [target] for [session]. [current] reads the
@@ -264,8 +279,8 @@ class MediaFiles(
 
     /**
      * Runs [export] outside the calling screen, so a rotation or leaving the
-     * screen does not stop it. [exporting] shows it while it runs and keeps a
-     * failure until [dismissExportFailure]. [cancelAll] stops it as before.
+     * screen does not stop it. [exporting] shows it while it runs and keeps how
+     * it ended until [dismissExportFailure]: the failure, or the document's [name]. [cancelAll] stops it as before.
      * While another copy runs it starts nothing, deletes the document and
      * returns null: a second copy would hide the first one's result.
      */
@@ -274,6 +289,7 @@ class MediaFiles(
         current: () -> Session?,
         output: () -> OutputStream?,
         discard: () -> Unit,
+        name: () -> String? = { null },
     ): Job? {
         val reader = live ?: current
         val status = ExportStatus(save.generation, save.target, id = exportIds.incrementAndGet())
@@ -290,19 +306,21 @@ class MediaFiles(
         }
         val job = exports.launch(start = CoroutineStart.LAZY) {
             entered.set(true)
-            val failure = try {
+            val notice = try {
                 export(save, reader, output, discard)
-                null
+                // The reader may have picked another name, and the provider may have changed it.
+                val saved = try { withContext(io) { name() } } catch (_: RuntimeException) { null }
+                FileNotice(null, saved = saved ?: MediaFileNames.stagedName(save.target.media))
             } catch (e: MediaFileException) {
-                e.failure
+                FileNotice(e.failure)
             } catch (e: CancellationException) {
                 replaceExporting(status, null)
                 throw e
             } catch (_: Exception) {
                 // The provider refused the document (SecurityException and the like).
-                FileFailure.FAILED
+                FileNotice(FileFailure.FAILED)
             }
-            replaceExporting(status, failure?.let { status.copy(failure = it) })
+            replaceExporting(status, status.copy(notice = notice))
         }
         // Shown and registered together, before it starts, so a [cancelAll] at any point stops it.
         val started = synchronized(running) {
@@ -330,9 +348,9 @@ class MediaFiles(
         if (exporting?.id == expected.id) exporting = next
     }
 
-    /** The reader saw the failure of the last Save As copy. */
+    /** The reader saw how the last Save As copy ended. */
     fun dismissExportFailure() = synchronized(running) {
-        if (exporting?.failure != null) exporting = null
+        if (exporting?.notice != null) exporting = null
     }
 
     /** The Save As [token] names, once; null after process death, sign-out or Clear Cache. */

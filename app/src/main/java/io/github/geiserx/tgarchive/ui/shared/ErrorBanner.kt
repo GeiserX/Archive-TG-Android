@@ -39,7 +39,8 @@ import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
  * A screen places the banner itself, above its content (never as an overlay
  * over the first row): `Column { message?.let { ErrorBanner(it, onRetry = ...) }; content() }`.
  * Pass null for an action the screen does not offer. A cancelled request is
- * not an error: the caller shows no banner for it.
+ * not an error: the caller shows no banner for it. With [good] it says that
+ * something worked, with a check mark instead of the warning sign.
  *
  * At large font scales the actions move under the sentence, so the sentence
  * keeps the full width and Retry stays a full-size target.
@@ -50,6 +51,7 @@ fun ErrorBanner(
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null,
+    good: Boolean = false,
 ) {
     val stacked = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     Surface(
@@ -66,7 +68,7 @@ fun ErrorBanner(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                BannerMessage(message, Modifier.fillMaxWidth())
+                BannerMessage(message, good, Modifier.fillMaxWidth())
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -80,7 +82,7 @@ fun ErrorBanner(
                 modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BannerMessage(message, Modifier.weight(1f).padding(vertical = 8.dp))
+                BannerMessage(message, good, Modifier.weight(1f).padding(vertical = 8.dp))
                 BannerActions(onRetry, onDismiss)
             }
         }
@@ -99,13 +101,13 @@ object ErrorBannerTags {
 private const val LARGE_FONT_SCALE = 1.5f
 
 @Composable
-private fun BannerMessage(message: String, modifier: Modifier) {
+private fun BannerMessage(message: String, good: Boolean, modifier: Modifier) {
     Row(modifier = modifier, verticalAlignment = Alignment.Top) {
         Icon(
-            painter = painterResource(R.drawable.ic_warning),
+            painter = painterResource(if (good) R.drawable.ic_chats_check else R.drawable.ic_warning),
             // Decorative: the sentence says what went wrong.
             contentDescription = null,
-            tint = ArchiveTheme.colors.warning,
+            tint = if (good) MaterialTheme.colorScheme.primary else ArchiveTheme.colors.warning,
             modifier = Modifier.padding(top = 2.dp, end = 8.dp).size(18.dp),
         )
         Text(

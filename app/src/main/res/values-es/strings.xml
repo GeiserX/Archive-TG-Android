@@ -205,6 +205,7 @@
     <string name="media_failed">No se pudo cargar</string>
     <!-- The thread (a chat's messages). -->
     <string name="chat_empty">Sin mensajes</string>
+    <string name="chat_start">Los mensajes archivados empiezan aquí</string>
     <!-- Under a chat's name in its thread. -->
     <plurals name="chat_members">
         <item quantity="one">%1$s miembro</item>
@@ -259,6 +260,7 @@
     <!-- Al abrir y guardar archivos multimedia. -->
     <string name="media_no_app">Ninguna app de este dispositivo puede abrir este archivo.</string>
     <string name="media_save_as">Guardar como…</string>
+    <string name="media_saved">Guardado: %1$s</string>
     <string name="media_saved_copy_note">Una copia que guardes se queda en tu dispositivo aunque cierres la sesión.</string>
     <!-- iPad: the detail column before a chat is open -->
     <string name="split_chats_empty_title">Elige un chat</string>

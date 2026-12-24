@@ -94,8 +94,9 @@ interface ShellScreens {
     /**
      * Messages about the whole session, such as a failed Save As, drawn over
      * whichever screen is open: the tabs, or the viewer while it shows. It
-     * fills the space it gets and places its content itself.
+     * fills the space it gets and places its content itself. [screen] tells
+     * one open screen from another.
      */
     @Composable
-    fun Overlay(session: Session) = Unit
+    fun Overlay(session: Session, screen: Any) = Unit
 }

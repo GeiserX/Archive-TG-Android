@@ -136,7 +136,7 @@ fun ArchiveShell(
                     RouteScope(route, ShellSlot.VIEWER, identity, holder, stores, live) {
                         screens.Viewer(session = session, route = route, onBack = state::closeViewer)
                     }
-                    screens.Overlay(session)
+                    screens.Overlay(session, state.screen)
                 }
             }
         }
@@ -244,7 +244,7 @@ private fun ShellTabs(
                 }
             }
             // Above the bar or rail, under the viewer; the viewer shows its own while it is open.
-            if (state.viewer == null) screens.Overlay(session)
+            if (state.viewer == null) screens.Overlay(session, state.screen)
         }
     }
 }
@@ -297,6 +297,14 @@ private fun ThreadPane(
         )
     }
 }
+
+/** What is open now, with its tab. */
+private val ShellState.screen: Pair<ShellTab, Route>
+    get() = tab to (viewer ?: when (tab) {
+        ShellTab.CHATS -> chatsDetail ?: chatsStack.last()
+        ShellTab.SEARCH -> searchDetail ?: Route.Search
+        ShellTab.SETTINGS -> settingsStack.last()
+    })
 
 private val ShellTab.label: Int
     get() = when (this) {

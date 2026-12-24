@@ -62,6 +62,8 @@ internal fun MessageRow(
     anchor: Long?,
     onAnchor: (Long, LayoutCoordinates) -> Unit = { _, _ -> },
     onCaption: (Long, LayoutCoordinates) -> Unit = { _, _ -> },
+    /** Nothing older is in the archive. */
+    first: Boolean = false,
     jump: (Long) -> Unit,
 ) {
     if (row.hidden) return
@@ -71,6 +73,10 @@ internal fun MessageRow(
         Modifier.fillMaxWidth().padding(top = if (row.startsRun) 8.dp else 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (first) Text(
+            stringResource(R.string.chat_start), Modifier.padding(top = 8.dp, bottom = 12.dp),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (row.startsDay) {
             DayHeader(row.message.date.atZone(ZoneId.systemDefault()).toLocalDate())
             Spacer(Modifier.height(8.dp))

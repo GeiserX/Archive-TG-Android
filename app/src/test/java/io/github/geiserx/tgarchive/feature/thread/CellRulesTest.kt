@@ -3,6 +3,9 @@ package io.github.geiserx.tgarchive.feature.thread
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.model.*
 import io.github.geiserx.tgarchive.feature.thread.cells.*
+import io.github.geiserx.tgarchive.media.MediaTarget
+import io.github.geiserx.tgarchive.media.PlaybackState
+import io.github.geiserx.tgarchive.media.PlaybackStatus
 import java.time.Instant
 import org.junit.Assert.*
 import org.junit.Test
@@ -30,6 +33,18 @@ class CellRulesTest {
         assertEquals(R.string.media_downloads_off, served.copy(noDownload = true).unavailable(false))
         // Without a URL the reason stands.
         assertEquals(R.string.chat_media_too_large, file.copy(skipReason = "oversize").unavailable(false))
+    }
+
+    @Test fun aSoundShowsItsLengthAgainAfterItPlayedToTheEnd() {
+        val voice = file.copy(type = "voice", duration = 14.0)
+        fun text(status: PlaybackStatus, elapsed: Long, file: MessageMedia = voice) =
+            timeText(file, PlaybackState(MediaTarget("ref", 1, file), status, elapsed, 14_000))
+        assertEquals("0:06", text(PlaybackStatus.PLAYING, 6_000))
+        assertEquals("0:06", text(PlaybackStatus.PAUSED, 6_000))
+        assertEquals("0:00", text(PlaybackStatus.PLAYING, 0))
+        assertEquals("0:14", text(PlaybackStatus.PAUSED, 0))
+        // The archive did not say how long it is; the player did.
+        assertEquals("0:14", text(PlaybackStatus.PAUSED, 0, voice.copy(duration = null)))
     }
 
     @Test fun newestFinishedTranscriptOnlyForAllowedSessions() {

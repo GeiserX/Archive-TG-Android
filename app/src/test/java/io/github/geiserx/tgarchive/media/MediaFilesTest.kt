@@ -262,6 +262,28 @@ class MediaFilesTest {
         assertNull(checked.failure(session.generation))
     }
 
+    @Test fun aFinishedSaveAsTellsTheNameOfTheFile() = runBlocking {
+        repeat(3) { server.enqueue(MockResponse(200, headersOf(), "bytes")) }
+        val session = remote()
+        suspend fun save(name: () -> String?): String? {
+            val save = files.takeSave(files.holdSave(session.generation, document))!!
+            files.startExport(save, { session }, output = { Destination() }, discard = {}, name = name)!!.join()
+            assertFalse(files.exportBusy)
+            assertNull(files.failure(session.generation))
+            return files.notice(session.generation)?.saved
+        }
+        assertEquals("plan (1).pdf", save { "plan (1).pdf" })
+        val own = MediaFileNames.stagedName(document.media)
+        assertEquals(own, save { null })
+        // The bytes are written, whatever the provider does afterwards.
+        assertEquals(own, save { throw SecurityException("gone") })
+        // A notice that is no longer the one shown closes nothing.
+        val old = files.notice(session.generation)!!
+        files.fail(session.generation, FileFailure.NO_APP)
+        files.dismiss(session.generation, old)
+        assertEquals(FileFailure.NO_APP, files.failure(session.generation))
+    }
+
     @Test fun cancelAllRightAfterASaveAsStartsStopsIt() = runBlocking {
         server.enqueue(MockResponse(200, headersOf(), "bytes"))
         val session = remote()

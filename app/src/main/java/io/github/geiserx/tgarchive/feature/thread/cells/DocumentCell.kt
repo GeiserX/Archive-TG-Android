@@ -35,11 +35,13 @@ private fun documentIcon(mimeType: String?): Int = when (mimeType.orEmpty().subs
 internal object DocumentCellTags {
     const val MENU = "thread.document.menu"
     const val SAVE_AS = "thread.document.saveAs"
+    const val DOWNLOAD = "thread.document.download"
 }
 
 /**
- * A file: tap opens it in another app. A long press, or TalkBack's actions,
- * offers Save As to a folder the reader picks, when [CellContext.onSaveAs] is set.
+ * A file: tap opens it in another app. The download button, a long press or
+ * TalkBack's actions offer Save As to a folder the reader picks, when
+ * [CellContext.onSaveAs] is set.
  */
 @Composable
 internal fun DocumentCell(
@@ -94,6 +96,9 @@ internal fun DocumentCell(
             }
         }
         if (saveAs != null) {
+            IconButton({ saveAs(target) }, Modifier.size(48.dp).testTag(DocumentCellTags.DOWNLOAD), enabled = context.openingDocument == null) {
+                Icon(painterResource(R.drawable.ic_media_save), saveLabel)
+            }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.testTag(DocumentCellTags.MENU)) {
                 DropdownMenuItem(
                     text = { Text(saveLabel) },

@@ -3,10 +3,15 @@ package io.github.geiserx.tgarchive.feature.media
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.AssetManager
+import android.os.Build
 import android.os.SystemClock
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
@@ -20,6 +25,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -44,6 +53,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -251,6 +261,54 @@ class MediaViewerTest {
         SystemClock.sleep(800)
         compose.waitForIdle()
         assertEquals(play, roundVideoAction())
+    }
+
+    @Test fun theVideoControlsStayClearOfTheSystemBars() {
+        assumeTrue("insets can be dispatched from API 30", Build.VERSION.SDK_INT >= 30)
+        val context = assetsContext()
+        val clip = video(1).let { it.copy(media = it.media.copy(id = "long-clip.mp4")) }
+        val session = assetSession()
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides context) { Viewer(session, listOf(clip)) }
+        }
+        fun view(id: Int): View? = compose.activity.findViewById(id)
+        compose.waitUntil(10_000) { view(androidx.media3.ui.R.id.exo_controller) != null }
+        // Buttons under the picture, as upright, and beside it, as sideways.
+        for (bars in listOf(Insets.of(0, 0, 0, 130), Insets.of(130, 0, 0, 0), Insets.of(0, 0, 130, 0))) {
+            compose.runOnUiThread {
+                val type = WindowInsetsCompat.Type.navigationBars()
+                val insets = WindowInsetsCompat.Builder().setInsets(type, bars).setInsetsIgnoringVisibility(type, bars).build()
+                ViewCompat.dispatchApplyWindowInsets(compose.activity.findViewById(android.R.id.content), insets)
+            }
+            fun edges() = listOf(androidx.media3.ui.R.id.exo_position, androidx.media3.ui.R.id.exo_duration, androidx.media3.ui.R.id.exo_settings).map {
+                val control = view(it)!!
+                val at = IntArray(2).also(control::getLocationInWindow)
+                Insets.of(at[0], 0, compose.activity.window.decorView.width - at[0] - control.width,
+                    compose.activity.window.decorView.height - at[1] - control.height)
+            }
+            compose.waitUntil(5_000) {
+                compose.runOnUiThread { edges() }.all { it.left >= bars.left && it.right >= bars.right && it.bottom >= bars.bottom }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION") // Only Android 9 and earlier have a band to darken; later ones check the buttons.
+    @Test fun theNavigationButtonsAreLightOverTheViewerAndDarkAgainAfterIt() {
+        var open by mutableStateOf(false)
+        val dark = { compose.runOnUiThread { WindowCompat.getInsetsController(compose.activity.window, compose.activity.window.decorView).isAppearanceLightNavigationBars } }
+        compose.runOnUiThread { WindowCompat.getInsetsController(compose.activity.window, compose.activity.window.decorView).isAppearanceLightNavigationBars = true }
+        val band = { compose.runOnUiThread { compose.activity.window.navigationBarColor } }
+        compose.runOnUiThread { compose.activity.window.navigationBarColor = android.graphics.Color.WHITE }
+        val before = band()
+        compose.setContent { if (open) Viewer(session(), listOf(photo(1))) }
+        compose.runOnIdle { open = true }
+        compose.waitForIdle()
+        assertEquals("over the viewer", false, dark())
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) assertEquals("a dark band under them", 0x80000000.toInt(), band())
+        compose.runOnIdle { open = false }
+        compose.waitForIdle()
+        assertEquals("after it", true, dark())
+        assertEquals("the band after it", before, band())
     }
 
     @Test fun aSwipeMovesToTheNextItem() {

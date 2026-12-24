@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -16,6 +17,7 @@ import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.time.Instant
+import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
@@ -140,6 +142,39 @@ class ThreadScreenTest {
         compose.onNodeWithTag("thread.list").performScrollToIndex(0)
         compose.waitUntil(5000) { repo.requests.any { it is Cursor.Before } }
         assertVisible(151)
+    }
+
+    @Test fun theStartOfTheArchiveShowsOnlyWhenNothingOlderIsLeft() {
+        val start = compose.onNodeWithText(label(R.string.chat_start))
+        render()
+        assertVisible(200)
+        compose.onNodeWithTag("thread.list").performScrollToIndex(0)
+        compose.waitUntil(5_000) { repo.requests.any { it is Cursor.Before } }
+        compose.waitForIdle()
+        start.assertDoesNotExist()
+        compose.waitUntil(10_000) {
+            compose.onNodeWithTag("thread.list").performScrollToIndex(0)
+            compose.onAllNodesWithTag("message.1").fetchSemanticsNodes().isNotEmpty()
+        }
+        // The last page was full, so only the next, empty one tells.
+        compose.waitUntil(10_000) {
+            compose.onNodeWithTag("thread.list").performScrollToIndex(0)
+            compose.onAllNodesWithText(label(R.string.chat_start)).fetchSemanticsNodes().isNotEmpty()
+        }
+        start.assertIsDisplayed()
+        assertTrue(start.getBoundsInRoot().bottom <= compose.onNodeWithTag("message.1").getBoundsInRoot().top)
+    }
+
+    @Test fun aDayOfAnotherYearShowsItsYear() {
+        val today = LocalDate.now()
+        val thisYear = today.withDayOfYear(if (today.dayOfYear > 10) 1 else 100)
+        val day = mutableStateOf(LocalDate.of(2019, 3, 4))
+        compose.setContent { TGArchiveTheme { DayHeader(day.value) } }
+        compose.onNodeWithText("2019", substring = true).assertIsDisplayed()
+        compose.runOnIdle { day.value = thisYear }
+        compose.onNodeWithText("2019", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("${today.year}", substring = true).assertDoesNotExist()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
     }
 
     @Test fun loadingThenEmpty() {

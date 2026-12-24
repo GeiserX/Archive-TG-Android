@@ -28,7 +28,7 @@ class AppThemeTest {
 
     @Before @After fun followTheSystem() = select(ThemeMode.SYSTEM)
 
-    private data class Look(val night: Boolean, val darkIcons: Boolean, val window: Int)
+    private data class Look(val night: Boolean, val darkIcons: Boolean, val darkButtons: Boolean, val window: Int)
 
     /** Waits for the look, because the system recreates the activity in its own time. */
     private fun ActivityScenario<MainActivity>.waitFor(night: Boolean): Look {
@@ -37,9 +37,11 @@ class AppThemeTest {
             instrumentation.waitForIdleSync()
             onActivity { activity ->
                 val mode = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
                 look = Look(
                     night = mode == Configuration.UI_MODE_NIGHT_YES,
-                    darkIcons = WindowCompat.getInsetsController(activity.window, activity.window.decorView).isAppearanceLightStatusBars,
+                    darkIcons = bars.isAppearanceLightStatusBars,
+                    darkButtons = bars.isAppearanceLightNavigationBars,
                     window = activity.getColor(R.color.window_background),
                 )
             }
@@ -55,10 +57,12 @@ class AppThemeTest {
             val dark = scenario.waitFor(night = true)
             assertTrue("dark", dark.night)
             assertEquals("light icons on dark", false, dark.darkIcons)
+            assertEquals("light navigation buttons on dark", false, dark.darkButtons)
             select(ThemeMode.LIGHT)
             val light = scenario.waitFor(night = false)
             assertEquals("light", false, light.night)
             assertEquals("dark icons on light", true, light.darkIcons)
+            assertEquals("dark navigation buttons on light", true, light.darkButtons)
             assertTrue("the window behind Compose changes too", light.window != dark.window)
         }
     }

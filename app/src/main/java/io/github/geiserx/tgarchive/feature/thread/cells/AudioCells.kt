@@ -43,10 +43,11 @@ internal fun playbackFor(target: MediaTarget, playback: Playback): PlaybackState
     return value
 }
 
+/** How far it has played, or its length while it stands at the start, as after it has played to the end. */
 internal fun timeText(file: MessageMedia, state: PlaybackState?): String? =
-    if (state != null && (state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.PAUSED)) {
+    if (state != null && (state.status == PlaybackStatus.PLAYING || state.status == PlaybackStatus.PAUSED && state.elapsedMs > 0)) {
         duration(state.elapsedMs / 1000.0)
-    } else duration(file.duration)
+    } else duration(file.duration ?: state?.durationMs?.let { it / 1000.0 })
 
 internal fun MessageMedia.transcriptText(noDownload: Boolean): String? {
     if (noDownload || this.noDownload == true) return null

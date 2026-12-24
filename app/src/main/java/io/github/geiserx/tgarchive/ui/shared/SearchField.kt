@@ -11,8 +11,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -33,15 +37,25 @@ fun SearchField(
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     TextField(
         value = value,
         onValueChange = onChange,
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).then(modifier),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).focusRequester(focus).then(modifier),
         placeholder = { Text(prompt, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(painterResource(R.drawable.ic_chats_search), contentDescription = null) },
         trailingIcon = if (value.isEmpty()) null else {
             {
-                IconButton(onClick = { onChange("") }, modifier = Modifier.testTag(clearTag)) {
+                IconButton(
+                    onClick = {
+                        onChange("")
+                        // Clearing means typing something else: keep the caret and the keyboard.
+                        focus.requestFocus()
+                        keyboard?.show()
+                    },
+                    modifier = Modifier.testTag(clearTag),
+                ) {
                     Icon(painterResource(R.drawable.ic_close), clearLabel)
                 }
             }

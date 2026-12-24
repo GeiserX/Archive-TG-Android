@@ -130,6 +130,8 @@ private fun ThreadList(
     val window = state.window
     val list = rememberLazyListState()
     val rows = remember(window, cells.noDownload) { window.messages.threadRows(ZoneId.systemDefault(), cells.noDownload) }
+    // Drawn by the first row, because a list index is an index into the window.
+    val start = rows.rows.getOrNull(rows.host(0)).takeUnless { window.hasOlder }
     PlaceMessages(viewport, list, placement, window, rows)
     // Keep both boundaries observable. A blocked side gets another chance as soon as the other load ends.
     LaunchedEffect(list, viewport, window, rows, state.loading, state.failed) {
@@ -178,7 +180,8 @@ private fun ThreadList(
                 MessageRow(
                     row, cells, topic, state.showsSenders, placement.anchor,
                     onAnchor = { id, tile -> viewport.picture = id to tile },
-                    onCaption = { id, words -> viewport.caption = id to words }, jump = model::jumpTo,
+                    onCaption = { id, words -> viewport.caption = id to words },
+                    first = row === start, jump = model::jumpTo,
                 )
             }
         }

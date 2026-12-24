@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.feature.about.AboutScreen
 import io.github.geiserx.tgarchive.feature.chats.ChatList as ChatListScreen
 import io.github.geiserx.tgarchive.feature.media.MediaViewerScreen
@@ -23,6 +27,7 @@ import io.github.geiserx.tgarchive.feature.search.SearchScreen
 import io.github.geiserx.tgarchive.feature.settings.SettingsScreen
 import io.github.geiserx.tgarchive.feature.thread.ThreadScreen
 import io.github.geiserx.tgarchive.feature.topics.Topics as TopicsScreen
+import io.github.geiserx.tgarchive.media.FileNotice
 import io.github.geiserx.tgarchive.media.MediaFiles
 import io.github.geiserx.tgarchive.media.PlaybackVideoSurface
 import io.github.geiserx.tgarchive.media.SharedPlayback
@@ -33,15 +38,20 @@ import io.github.geiserx.tgarchive.media.text
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Test tags of the wiring around the screens. */
 object AppScreensTags {
-    /** The banner that reports a failed Open, Share or Save As. */
+    /** The banner that reports a failed Open, Share or Save As, or a file saved. */
     const val FILE_FAILURE = "app.fileFailure"
 }
+
+// How long a file notice stays, as Android's own snackbars. An accessibility service can ask for longer.
+private const val SAVED_MS = 4_000L
+private const val FAILURE_MS = 10_000L
 
 /**
  * The real screens of every lane, wired to the app's shared objects: the
@@ -65,6 +75,9 @@ class AppScreens(
     val chatsChanged: StateFlow<Long> = changed.asStateFlow()
 
     private var targets: Pair<Long, ViewerTargets>? = null
+
+    // The file notice that shows, with the screen it came up on. Here, so a rotation keeps it.
+    private var shown: Pair<FileNotice, Any>? = null
 
     /** The viewer items of [session]. A new session starts with none. */
     fun viewerTargets(session: Session): ViewerTargets {
@@ -171,13 +184,27 @@ class AppScreens(
     @Composable
     override fun About(session: Session, onBack: () -> Unit) = AboutScreen(onBack)
 
-    /** A failed Open, Share or Save As of this session, on whichever screen is open. */
+    /**
+     * A failed Open, Share or Save As of this session, or the file it saved,
+     * on whichever screen is open. It lies over that screen, so it goes when
+     * the reader leaves it, and by itself after a while.
+     */
     @Composable
-    override fun Overlay(session: Session) {
-        val failure = files.failure(session.generation) ?: return
+    override fun Overlay(session: Session, screen: Any) {
+        val notice = files.notice(session.generation) ?: return
+        val accessibility = LocalAccessibilityManager.current
+        LaunchedEffect(notice, screen) {
+            if (shown?.first !== notice) shown = notice to screen
+            if (shown?.second == screen) {
+                val time = if (notice.failure == null) SAVED_MS else FAILURE_MS
+                delay(accessibility?.calculateRecommendedTimeoutMillis(time, containsIcons = true, containsText = true, containsControls = true) ?: time)
+            }
+            files.dismiss(session.generation, notice)
+        }
         Box(Modifier.fillMaxSize()) {
             ErrorBanner(
-                message = failure.text(),
+                message = notice.failure?.text() ?: stringResource(R.string.media_saved, notice.saved.orEmpty()),
+                good = notice.failure == null,
                 onDismiss = files::dismissFailure,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
