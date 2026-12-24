@@ -55,7 +55,7 @@
     <string name="signin_password">Contraseña</string>
     <string name="signin_password_show">Mostrar contraseña</string>
     <string name="signin_password_hide">Ocultar contraseña</string>
-    <string name="signin_password_footer">¿Has copiado la contraseña de un mensaje? Toca el botón de pegar y luego el ojo para comprobarla.</string>
+    <string name="signin_password_footer">¿Has copiado la contraseña de un mensaje? Toca %1$s y luego %2$s para comprobarla.</string>
     <string name="signin_token">Enlace compartido</string>
     <string name="signin_token_prompt">Enlace compartido o token</string>
     <string name="signin_token_footer">Pega el enlace completo o solo su token.</string>

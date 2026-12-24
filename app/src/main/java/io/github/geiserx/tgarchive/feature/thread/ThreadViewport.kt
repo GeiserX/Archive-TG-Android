@@ -1,12 +1,14 @@
 package io.github.geiserx.tgarchive.feature.thread
 
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.flow.collectLatest
@@ -30,6 +32,20 @@ internal class ThreadViewport(
     var measured by mutableStateOf(IntSize.Zero)
     var takeover by mutableIntStateOf(0)
         private set
+
+    /** The list, and the album picture the thread was opened at, as last laid out. */
+    var area: LayoutCoordinates? = null
+    var picture: Pair<Long, LayoutCoordinates>? = null
+
+    /** How far to scroll so that picture [id] stands in the middle, or 0 when all of it shows. */
+    fun toPicture(id: Long?, info: LazyListLayoutInfo): Float {
+        val area = area?.takeIf { it.isAttached } ?: return 0f
+        val tile = picture?.takeIf { it.first == id && it.second.isAttached }?.second ?: return 0f
+        val bounds = area.localBoundingBoxOf(tile, clipBounds = false)
+        val top = info.beforeContentPadding.toFloat()
+        val bottom = (info.viewportSize.height - info.afterContentPadding).toFloat()
+        return if (bounds.top >= top && bounds.bottom <= bottom) 0f else bounds.center.y - (top + bottom) / 2
+    }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (source == NestedScrollSource.UserInput && available.y != 0f) {
@@ -84,6 +100,11 @@ internal fun PlaceMessages(
                     list.scrollToItem(index, viewport.offset)
                 } else {
                     list.place(index ?: loaded.messages.lastIndex, center = index != null)
+                    // An album can be taller than the screen; its row alone does not show the picture.
+                    if (index != null) {
+                        withFrameNanos { }
+                        list.scrollBy(viewport.toPicture(id, list.layoutInfo))
+                    }
                 }
                 viewport.measured = size
                 viewport.ready = true

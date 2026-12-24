@@ -58,7 +58,7 @@
     <string name="signin_password">Password</string>
     <string name="signin_password_show">Show password</string>
     <string name="signin_password_hide">Hide password</string>
-    <string name="signin_password_footer">Copied your password from a message? Tap the paste button, then the eye to check it.</string>
+    <string name="signin_password_footer">Copied your password from a message? Tap %1$s, then %2$s to check it.</string>
     <string name="signin_token">Share link</string>
     <string name="signin_token_prompt">Share link or token</string>
     <string name="signin_token_footer">Paste the whole link or only its token.</string>

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.feature.connect.FormActions
@@ -43,6 +44,12 @@ class SignInScreenTest {
         fun assertPastedPassword() = compose.runOnIdle {
             assertEquals("p a", model.password.text.toString())
             assertEquals(TextRange(3), model.password.selection)
+        }
+        // The help names both buttons by what they say.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        for (button in listOf(android.R.string.paste, R.string.signin_password_show)) {
+            compose.onNodeWithText(context.getString(button)).assertHasClickAction()
+            node("passwordHelp").assertTextContains(context.getString(button), substring = true)
         }
         node("pastePassword").performScrollTo().performClick()
         assertPastedPassword()

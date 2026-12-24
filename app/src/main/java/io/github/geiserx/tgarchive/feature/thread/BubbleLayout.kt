@@ -130,7 +130,7 @@ internal class LastLine {
 
 /**
  * A message's text and its time. The time stands on the last line when there
- * is room after the words, otherwise on a line of its own.
+ * is room after the words and it is no taller than that line, otherwise under it.
  */
 @Composable
 internal fun TextWithFooter(
@@ -144,8 +144,9 @@ internal fun TextWithFooter(
         val loose = Constraints(maxWidth = constraints.maxWidth)
         val body = words.first().measure(loose)
         val end = ends.first().measure(loose)
-        val used = lastLine.result?.lastLineWidth(layoutDirection) ?: constraints.maxWidth
-        val inline = used <= constraints.maxWidth - gap - end.width
+        val result = lastLine.result
+        val used = result?.lastLineWidth(layoutDirection) ?: constraints.maxWidth
+        val inline = used <= constraints.maxWidth - gap - end.width && (result == null || end.height <= result.lastLineHeight())
         val width = maxOf(constraints.minWidth, body.width, if (inline) used + gap + end.width else end.width)
         val height = if (inline) maxOf(body.height, end.height) else body.height + end.height
         layout(width, height) {
@@ -153,6 +154,11 @@ internal fun TextWithFooter(
             end.placeRelative(width - end.width, height - end.height)
         }
     }
+}
+
+private fun TextLayoutResult.lastLineHeight(): Int {
+    val line = lineCount - 1
+    return if (line < 0) Int.MAX_VALUE else kotlin.math.ceil(getLineBottom(line) - getLineTop(line)).toInt()
 }
 
 /** How far the last line reaches from the side the text starts at. A paragraph always runs the way the layout does. */

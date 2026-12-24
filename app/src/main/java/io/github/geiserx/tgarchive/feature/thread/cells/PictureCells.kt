@@ -8,16 +8,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -29,7 +33,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
 import coil3.network.HttpException
+import coil3.request.ImageRequest
+import coil3.request.maxBitmapSize
+import coil3.size.Size
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
@@ -38,6 +46,7 @@ import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.feature.thread.MessageContent
 import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.media.PlaybackStatus
+import io.github.geiserx.tgarchive.ui.navigation.ListOriginal
 import io.github.geiserx.tgarchive.ui.navigation.LocalSessionImageLoader
 import io.github.geiserx.tgarchive.ui.theme.ArchiveShape
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
@@ -62,11 +71,17 @@ private fun failureText(error: Throwable): Int = when ((error as? HttpException)
     else -> R.string.media_failed
 }
 
+/** How opaque a picture is: less in a deleted message. The words and marks over it stay solid. */
+internal val LocalPictureAlpha = compositionLocalOf { 1f }
+
+/** A bigger original stays in the viewer: a list shows its thumbnail. */
+private const val LIST_ORIGINAL_BYTES = 5L * 1024 * 1024
+
 /**
  * One picture, filling its cell. With [sharpen], a photo's thumbnail shows
- * first and the original replaces it once loaded, decoded to the cell's own
- * size. If the original fails, the thumbnail stays; if the server refuses the
- * original, the picture says so too.
+ * first and the original replaces it once loaded. If the original fails, the
+ * thumbnail stays. A refusal (403) is final: after one for the thumbnail
+ * nothing else is requested, and one for the original is always shown.
  */
 @Composable
 internal fun ArchivePicture(
@@ -80,50 +95,56 @@ internal fun ArchivePicture(
 ) {
     val loader = LocalSessionImageLoader.current
     val model = pictureModel(file, context, thumbnail, loader)
+    val original = if (sharpen) pictureModel(file, context, thumbnail = false, loader) else null
     // The first picture as decoded, in pixels; null until it has loaded.
     var loaded by remember(model) { mutableStateOf<IntSize?>(null) }
     var failure by remember(model) { mutableIntStateOf(0) }
+    var originalFailure by remember(original) { mutableIntStateOf(0) }
     val problem = if (model == null || loader == null) R.string.media_missing else failure
-    if (problem == 0) AsyncImage(
-        model = model,
-        imageLoader = checkNotNull(loader),
-        contentDescription = null,
-        modifier = Modifier.fillMaxSize(),
-        contentScale = scale,
-        onSuccess = { loaded = IntSize(it.result.image.width, it.result.image.height) },
-        onError = { failure = failureText(it.result.throwable) },
-    )
-    when {
-        !sharpen || problem == 0 && loaded == null -> if (problem != 0) fallback(problem)
-        else -> Original(file, context, loader, loaded, scale) { refused ->
-            if (problem != 0) fallback(problem)
-            else if (refused == R.string.media_downloads_off) Badge(
-                stringResource(refused), Modifier.align(Alignment.TopStart).padding(6.dp),
-            )
-        }
+    val refused = R.string.media_downloads_off
+    val shown = loaded
+    val sharpens = original != null && originalFailure == 0 && problem != refused &&
+        (problem != 0 || shown != null && (file.fileSize ?: 0) <= LIST_ORIGINAL_BYTES)
+    Box(Modifier.fillMaxSize().alpha(LocalPictureAlpha.current)) {
+        if (problem == 0) AsyncImage(
+            model = model,
+            imageLoader = checkNotNull(loader),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = scale,
+            onSuccess = { loaded = IntSize(it.result.image.width, it.result.image.height) },
+            onError = { failure = failureText(it.result.throwable) },
+        )
+        if (sharpens) Original(checkNotNull(original), checkNotNull(loader), file, shown, scale) { originalFailure = it }
     }
-    if (loaded != null && problem == 0) overlay()
+    if (problem != 0) {
+        if (!sharpens) fallback(if (originalFailure == refused) refused else problem)
+    } else {
+        if (originalFailure == refused) Box(Modifier.fillMaxSize().padding(6.dp)) { Badge(stringResource(refused), Modifier) }
+        if (shown != null) overlay()
+    }
 }
 
-/** The original over a thumbnail of [shown] pixels, unless that one already fills the cell. [missing] gets the reason it failed, or 0. */
+/** The original over a thumbnail of [shown] pixels, unless that one already fills the cell. */
 @Composable
 private fun Original(
-    file: MessageMedia, context: CellContext, loader: ImageLoader?, shown: IntSize?, scale: ContentScale,
-    missing: @Composable BoxScope.(Int) -> Unit,
+    model: String, loader: ImageLoader, file: MessageMedia, shown: IntSize?, scale: ContentScale, onError: (Int) -> Unit,
 ) {
-    val model = pictureModel(file, context, thumbnail = false, loader)
-    var failure by remember(model) { mutableIntStateOf(0) }
-    if (model == null || loader == null || failure != 0) {
-        Box(Modifier.fillMaxSize(), Alignment.Center) { missing(failure) }
-        return
-    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val stretched = shown == null || shown.width < constraints.maxWidth || shown.height < constraints.maxHeight
         val larger = shown == null || (file.width?.takeIf { it > 0 } ?: Int.MAX_VALUE) > shown.width
-        // Coil sizes the decode from these constraints, so a list never holds a full-size bitmap.
-        if (stretched && larger) AsyncImage(
-            model = model, imageLoader = loader, contentDescription = null, modifier = Modifier.fillMaxSize(),
-            contentScale = scale, onError = { failure = failureText(it.result.throwable) },
+        if (!stretched || !larger) return@BoxWithConstraints
+        val platform = LocalPlatformContext.current
+        val request = remember(model, platform, constraints) {
+            ImageRequest.Builder(platform).data(model).apply { extras[ListOriginal] = true }
+                // Coil decodes to cover the cell. A panorama covers it at many times
+                // its width, so no side may pass twice the cell's.
+                .maxBitmapSize(Size(constraints.maxWidth * 2, constraints.maxHeight * 2))
+                .build()
+        }
+        AsyncImage(
+            model = request, imageLoader = loader, contentDescription = null, modifier = Modifier.fillMaxSize(),
+            contentScale = scale, onError = { onError(failureText(it.result.throwable)) },
         )
     }
 }
@@ -157,19 +178,20 @@ private const val PICTURE_HEIGHT = 380f
 internal fun PictureTile(target: MediaTarget, context: CellContext, modifier: Modifier) {
     val file = target.media
     val photo = file.type == "photo"
+    val faded = LocalPictureAlpha.current < 1f
     val name = stringResource(when (file.type) {
         "photo" -> R.string.preview_kind_photo
         "animation" -> R.string.preview_kind_animation
         else -> R.string.preview_kind_video
     })
     Box(
-        modifier.background(PictureBackground).clickable(role = Role.Button) { context.onMedia(target) }
+        modifier.then(if (faded) Modifier else Modifier.background(PictureBackground)).clickable(role = Role.Button) { context.onMedia(target) }
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
         ArchivePicture(file, context, thumbnail = true, sharpen = photo) {
             if (photo) Text(
-                stringResource(it), Modifier.padding(12.dp), color = Color.White, textAlign = TextAlign.Center,
+                stringResource(it), Modifier.padding(12.dp), color = if (faded) LocalContentColor.current else Color.White, textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -200,7 +222,8 @@ internal fun albumRows(count: Int): List<Int> = when (count) {
 /** An album as one grid. Every row fills the width, and each picture gets a share that suits its shape. */
 @Composable
 internal fun AlbumCell(
-    album: List<Message>, context: CellContext, anchor: Long?, modifier: Modifier, footer: (@Composable () -> Unit)?,
+    album: List<Message>, context: CellContext, anchor: Long?, onAnchor: (Long, LayoutCoordinates) -> Unit,
+    modifier: Modifier, footer: (@Composable () -> Unit)?,
 ) {
     val ratios = album.map { (it.media?.ratio() ?: 1f).coerceIn(0.7f, 1.6f) }
     Box(modifier) {
@@ -212,7 +235,8 @@ internal fun AlbumCell(
                     PictureTile(
                         MediaTarget(context.ref, message.id, media), context,
                         Modifier.testTag("message.${message.id}").semantics { selected = chosen }.then(
-                            if (chosen) Modifier.border(3.dp, ArchiveTheme.colors.anchorStroke) else Modifier,
+                            if (chosen) Modifier.border(3.dp, ArchiveTheme.colors.anchorStroke)
+                                .onGloballyPositioned { onAnchor(message.id, it) } else Modifier,
                         ),
                     )
                 }
@@ -227,11 +251,14 @@ internal fun AlbumCell(
                 val row = next until next + count
                 val space = width - gap * (count - 1)
                 val shares = row.map { ratios[it] }
-                val height = (space / shares.sum()).coerceIn(width * 0.28f, width * 0.75f).toInt()
+                val least = minOf(48.dp.roundToPx(), space / count)
+                val height = (space / shares.sum()).coerceIn(width * 0.28f, width * 0.75f).toInt().coerceAtLeast(least)
+                // By shape alone a tall picture between wide ones can get too narrow to tap.
+                val floor = if (space * shares.min() / shares.sum() < least) least else 0
                 if (y > 0) y += gap
                 var x = 0
                 row.forEachIndexed { i, tile ->
-                    val w = if (i == count - 1) width - x else (space * shares[i] / shares.sum()).toInt()
+                    val w = if (i == count - 1) width - x else floor + ((space - floor * count) * shares[i] / shares.sum()).toInt()
                     placed += Triple(tiles[tile].measure(Constraints.fixed(w, height)), x, y)
                     x += w + gap
                 }
@@ -286,7 +313,8 @@ internal fun VideoNoteCell(target: MediaTarget, context: CellContext, modifier: 
             val action = stringResource(if (playing) R.string.chat_pause else R.string.chat_play)
             Box(Modifier.width(220.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape).background(PictureBackground)
+                    Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape)
+                        .then(if (LocalPictureAlpha.current < 1f) Modifier else Modifier.background(PictureBackground))
                         .clickable(onClickLabel = action, role = Role.Button) { context.playback.toggle(target) }
                         .semantics { contentDescription = label },
                     contentAlignment = Alignment.Center,
@@ -345,7 +373,7 @@ internal fun StickerCell(
             contentAlignment = Alignment.Center,
         ) {
             val fallback: @Composable () -> Unit = {
-                Text(sticker.emoji ?: "☺", fontSize = 64.sp, lineHeight = 72.sp, maxLines = 1)
+                Text(sticker.emoji ?: "☺", Modifier.alpha(LocalPictureAlpha.current), fontSize = 64.sp, lineHeight = 72.sp, maxLines = 1)
             }
             if (file.drawableSticker()) {
                 // The session loader supplies AnimatedImageDecoder on API 28+.

@@ -124,7 +124,7 @@ Status: Done, Partial (what is missing), or Not planned (why). Checked against `
 
 | iOS feature | iOS file(s) | Android screen or file | Lane | Status |
 |---|---|---|---|---|
-| Authenticated thumbnails, avatars and originals. Coalesce identical requests. Cancel the last abandoned load. Downsample off main. | `Media/MediaLoader.swift`, `Media/RemoteImage.swift` | `ui/navigation/SessionImages.kt` | D | Partial: identical in-flight image requests are not coalesced; each cell sends its own request, and the HTTP cache revalidates it |
+| Authenticated thumbnails, avatars and originals. Coalesce identical requests. Cancel the last abandoned load. Downsample off main. | `Media/MediaLoader.swift`, `Media/RemoteImage.swift` | `ui/navigation/SessionImages.kt` | D | Done (one download per file at a time; the pictures that waited revalidate it through the HTTP cache) |
 | Private disk cache. Revalidate each reuse with If-None-Match. Reuse 304 bytes and key decoded pixels by size and ETag only after validation. | `Media/MediaLoader.swift`, `API/APIClient.swift` | `ui/navigation/SessionImages.kt` | D | Done (no decoded-pixel cache: the memory cache is off, so every reuse revalidates) |
 | Loading, missing or undecodable, disabled and failed states. Route protected 401 to current session only. Never show stale images. | `Media/RemoteImage.swift`, `Media/MediaLoader.swift` | `feature/thread/cells/PictureCells.kt`, `ui/shared/Avatar.kt` | D | Done |
 | Same cookie and URL prefix for streaming, range seeks, anonymous playback and local demo assets. Separate unavailable codec from network failure. | `Media/PlayerFactory.swift` | `media/ExoPlayerEngine.kt`, `media/MediaPolicy.kt` | D | Done |

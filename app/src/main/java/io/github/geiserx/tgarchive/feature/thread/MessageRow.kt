@@ -14,13 +14,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -37,6 +37,7 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.model.Message
 import io.github.geiserx.tgarchive.feature.thread.cells.AlbumCell
 import io.github.geiserx.tgarchive.feature.thread.cells.CellContext
+import io.github.geiserx.tgarchive.feature.thread.cells.LocalPictureAlpha
 import io.github.geiserx.tgarchive.feature.thread.cells.MediaCell
 import io.github.geiserx.tgarchive.feature.thread.cells.OverlayCapsule
 import io.github.geiserx.tgarchive.feature.thread.cells.map
@@ -58,6 +59,7 @@ internal fun MessageRow(
     topic: Long?,
     showSenders: Boolean,
     anchor: Long?,
+    onAnchor: (Long, LayoutCoordinates) -> Unit = { _, _ -> },
     jump: (Long) -> Unit,
 ) {
     if (row.hidden) return
@@ -99,7 +101,7 @@ internal fun MessageRow(
                     Spacer(Modifier.width(6.dp))
                 }
                 MessageBubble(
-                    message, row.album, context, topic, avatar && row.startsRun, anchor, jump,
+                    message, row.album, context, topic, avatar && row.startsRun, anchor, onAnchor, jump,
                     shape = shape,
                     modifier = tag.widthIn(max = ArchiveDimens.bubbleMaxWidth).then(outline),
                 )
@@ -116,6 +118,7 @@ private fun MessageBubble(
     topic: Long?,
     showSender: Boolean,
     anchor: Long?,
+    onAnchor: (Long, LayoutCoordinates) -> Unit,
     jump: (Long) -> Unit,
     shape: Shape,
     modifier: Modifier,
@@ -129,7 +132,8 @@ private fun MessageBubble(
     val onPicture: @Composable () -> Unit = { OverlayCapsule { MessageFooter(message, Color.White) } }
     // A deleted message is quieter, but its words, marks and time stay readable.
     val color = if (message.isDeleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-    val media = if (message.isDeleted) Modifier.alpha(0.6f) else Modifier
+    // Only the picture fades: the time over it needs its full contrast.
+    val pictureAlpha = if (message.isDeleted) 0.6f else 1f
 
     if (text == null && quote == null && forwarded == null &&
         (content is MessageContent.Sticker || content is MessageContent.VideoNote)
@@ -137,13 +141,15 @@ private fun MessageBubble(
         // Stands on the thread itself, without a bubble.
         Column(modifier, horizontalAlignment = if (message.isOutgoing) Alignment.End else Alignment.Start) {
             if (showSender) Box(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) { SenderHeader(message) }
-            MediaCell(content, message.id, context, media, onPicture)
+            CompositionLocalProvider(LocalPictureAlpha provides pictureAlpha) {
+                MediaCell(content, message.id, context, Modifier, onPicture)
+            }
             if (reactions) FlowWithFooter(null, Modifier.padding(top = 4.dp)) { ReactionChips(message, onThread = true) }
         }
         return
     }
     val after = text != null || reactions
-    CompositionLocalProvider(LocalContentColor provides color) {
+    CompositionLocalProvider(LocalContentColor provides color, LocalPictureAlpha provides pictureAlpha) {
         val fill = if (message.isOutgoing) ArchiveTheme.colors.bubbleOutgoing else ArchiveTheme.colors.bubbleIncoming
         BubbleColumn(modifier.clip(shape).background(fill)) {
             if (showSender) SenderHeader(message)
@@ -154,15 +160,15 @@ private fun MessageBubble(
             )
             if (quote != null) ReplyQuote(quote, jump, Modifier.bubbleStretch())
             if (album.isNotEmpty()) {
-                AlbumCell(album, context, anchor, Modifier.bubbleEdge(), if (after) null else onPicture)
+                AlbumCell(album, context, anchor, onAnchor, Modifier.bubbleEdge(), if (after) null else onPicture)
             } else {
                 val shown = message.media?.unavailable(context.noDownload) == null
                 val picture = content.isPicture && shown
                 val slot = when {
-                    picture || content is MessageContent.Location && content.map(context) != null -> media.bubbleEdge()
+                    picture || content is MessageContent.Location && content.map(context) != null -> Modifier.bubbleEdge()
                     // The box that says why a file is missing is as wide as its caption.
-                    after && content.isPicture -> media.bubbleStretch()
-                    else -> media
+                    after && content.isPicture -> Modifier.bubbleStretch()
+                    else -> Modifier
                 }
                 MediaCell(content, message.id, context, slot, if (after) null else if (picture) onPicture else footer)
             }

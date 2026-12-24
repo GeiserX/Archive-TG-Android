@@ -1,13 +1,16 @@
 package io.github.geiserx.tgarchive.ui.theme
 
+import android.app.Instrumentation
 import android.content.Context
 import android.content.res.Configuration
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.MainActivity
 import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.TGArchiveApp
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -62,9 +65,13 @@ class AppThemeTest {
 
     @Test fun theStoredChoiceIsThereBeforeAnActivityStarts() {
         for ((mode, night) in listOf(ThemeMode.DARK to true, ThemeMode.LIGHT to false)) {
-            select(mode)
+            // As a new process finds it: the choice is on the device and nothing has applied it.
+            select(ThemeMode.SYSTEM)
+            app.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit(commit = true) { putString("theme", mode.name) }
             assertEquals(mode, AppTheme.current(app))
-            instrumentation.runOnMainSync { AppTheme.applyStored(app) }
+            // Only the application's own start may do it, before any activity.
+            val started = Instrumentation.newApplication(TGArchiveApp::class.java, app)
+            instrumentation.runOnMainSync { instrumentation.callApplicationOnCreate(started) }
             ActivityScenario.launch(MainActivity::class.java).use { assertEquals("$mode", night, it.waitFor(night).night) }
         }
     }

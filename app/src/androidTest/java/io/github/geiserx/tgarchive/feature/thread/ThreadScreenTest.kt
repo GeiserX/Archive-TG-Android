@@ -68,6 +68,35 @@ class ThreadScreenTest {
         assertTrue(repo.requests.contains(Cursor.Newest))
     }
 
+    @Test fun aHitInATallAlbumShowsItsOwnPicture() {
+        repo.album = 91L..100L
+        render(anchor = 100)
+        assertWhole(100)
+        repeat(2) {
+            compose.runOnIdle { wide.value = !wide.value }
+            assertWhole(100)
+        }
+    }
+
+    @Test fun aReplyToTheLastPictureOfATallAlbumShowsIt() {
+        repo.album = 11L..20L
+        render(anchor = 100)
+        assertVisible(100)
+        compose.onNodeWithTag("reply.20").performClick()
+        assertWhole(20)
+    }
+
+    /** All of the picture is inside the list, not only its edge. */
+    private fun assertWhole(id: Long) {
+        assertVisible(id)
+        val list = compose.onNodeWithTag("thread.list").fetchSemanticsNode().boundsInRoot
+        fun tile() = compose.onNodeWithTag("message.$id").fetchSemanticsNode().let {
+            androidx.compose.ui.geometry.Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
+        }
+        compose.waitForIdle()
+        assertTrue("picture ${tile()} in $list", tile().top >= list.top - 1 && tile().bottom <= list.bottom + 1)
+    }
+
     @Test fun manualScrollReplacesSearchAnchorAcrossResize() {
         render(anchor = 100)
         assertVisible(100)
@@ -121,6 +150,7 @@ private class FakeThread : ArchiveRepository {
     val requests = java.util.concurrent.CopyOnWriteArrayList<Cursor>()
     var gate: CompletableDeferred<Unit>? = null
     var empty = false
+    var album = LongRange.EMPTY
     var failure: ApiError? = null
     override suspend fun chat(ref: String) = Chat(ref, "supergroup", title = "Group")
     override suspend fun messages(ref: String, limit: Int, cursor: Cursor, topicId: Long?): MessagePage {
@@ -139,7 +169,12 @@ private class FakeThread : ArchiveRepository {
             Message(
                 id, Instant.ofEpochSecond(id), text = "Row $id", senderName = "A",
                 replyToMsgId = if (id == 100L) 20 else null, replyToText = if (id == 100L) "Row 20" else null,
-            )
+            ).let {
+                if (id !in album) it else it.copy(
+                    text = null, replyToMsgId = null, rawData = RawData(groupedId = "g"),
+                    media = MessageMedia("m$id", type = "photo", downloaded = true, width = 600, height = 1200),
+                )
+            }
         }
         return MessagePage(messages, 0)
     }

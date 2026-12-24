@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ColorImage
@@ -45,26 +46,30 @@ class PictureTest {
     @get:Rule val compose = createComposeRule()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val loads = CopyOnWriteArrayList<Pair<String, Size>>()
+    private var color = 0
     private val photo = MessageMedia(id = "a", type = "photo", downloaded = true, width = 1280, height = 853)
 
-    private fun loader(thumbWidth: Int, thumbHeight: Int, originalError: Throwable?) = ImageLoader.Builder(context)
+    private fun loader(thumbWidth: Int, thumbHeight: Int, thumbError: Throwable?, originalError: Throwable?) = ImageLoader.Builder(context)
         .diskCache(null).memoryCachePolicy(CachePolicy.DISABLED)
         .components {
             add(object : Interceptor {
                 override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
                     val name = chain.request.data.toString().substringAfterLast('/')
                     loads += name to chain.size
+                    if (name.startsWith("thumb") && thumbError != null) return ErrorResult(null, chain.request, thumbError)
                     if (name.startsWith("original") && originalError != null) return ErrorResult(null, chain.request, originalError)
                     val thumb = name.startsWith("thumb")
-                    return SuccessResult(ColorImage(0xff00ff00.toInt(), if (thumb) thumbWidth else 960, if (thumb) thumbHeight else 640), chain.request, DataSource.DISK)
+                    return SuccessResult(ColorImage(color, if (thumb) thumbWidth else 960, if (thumb) thumbHeight else 640), chain.request, DataSource.DISK)
                 }
             })
         }.build()
 
     private fun show(
         messages: List<Message>, noDownload: Boolean = false, thumbWidth: Int = 100, thumbHeight: Int = thumbWidth * 2 / 3,
-        originalError: Throwable? = null,
+        thumbError: Throwable? = null, originalError: Throwable? = null, color: Int = 0xff00ff00.toInt(),
+        width: Dp = 360.dp, senders: Boolean = false,
     ) {
+        this.color = color
         val cells = CellContext("ref", noDownload, { request ->
             when (request) {
                 is MediaRequest.Thumb -> MediaSource.Asset("thumb-${request.key}")
@@ -75,8 +80,8 @@ class PictureTest {
         val row = messages.threadRows(ZoneOffset.UTC, noDownload).rows.last()
         compose.setContent {
             TGArchiveTheme(darkTheme = true, dynamicColor = false) {
-                ProvideSessionImageLoader(loader(thumbWidth, thumbHeight, originalError)) {
-                    Box(Modifier.size(360.dp, 600.dp).testTag("root")) { MessageRow(row, cells, null, false, null) {} }
+                ProvideSessionImageLoader(loader(thumbWidth, thumbHeight, thumbError, originalError)) {
+                    Box(Modifier.size(width, 600.dp).testTag("root")) { MessageRow(row, cells, null, senders, null) {} }
                 }
             }
         }
@@ -113,6 +118,51 @@ class PictureTest {
         compose.waitUntil(5_000) { loads.size == 2 }
         compose.waitForIdle()
         compose.onNodeWithText(context.getString(R.string.media_downloads_off), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test fun aRefusedThumbnailIsFinal() {
+        show(listOf(message()), thumbError = HttpException(NetworkResponse(code = 403)))
+        compose.onNodeWithText(context.getString(R.string.media_downloads_off), useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(listOf("thumb-a"), names())
+    }
+
+    @Test fun aRefusedOriginalWinsOverAMissingThumbnail() {
+        show(
+            listOf(message()), thumbError = HttpException(NetworkResponse(code = 404)),
+            originalError = HttpException(NetworkResponse(code = 403)),
+        )
+        compose.waitUntil(5_000) { loads.size == 2 }
+        compose.waitForIdle()
+        compose.onNodeWithText(context.getString(R.string.media_downloads_off), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.media_missing), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun aDeletedPhotoFadesButItsTimeDoesNot() {
+        show(listOf(message().copy(isDeleted = true)), color = 0xff0000ff.toInt())
+        compose.waitUntil(5_000) { loads.size == 2 }
+        compose.waitForIdle()
+        val root = compose.onNodeWithTag("message.1")
+        val image = root.captureToImage().toPixelMap()
+        assertTrue("the picture is faded", image[image.width / 2, image.height / 2].blue < 0.8f)
+        val bubble = root.fetchSemanticsNode().boundsInRoot
+        val time = time().translate(-bubble.left, -bubble.top)
+        var brightest = 0f
+        for (x in time.left.toInt() until time.right.toInt()) for (y in time.top.toInt() until time.bottom.toInt()) {
+            brightest = maxOf(brightest, image[x, y].red)
+        }
+        assertTrue("white time, but its brightest pixel is $brightest", brightest > 0.9f)
+    }
+
+    @Test fun everyAlbumPictureIsWideEnoughToTapOnASmallPhone() {
+        val tall = photo.copy(width = 600, height = 1200)
+        val wide = photo.copy(width = 1600, height = 800)
+        show(
+            listOf(wide, wide, tall, wide, wide).mapIndexed { i, media -> message(i + 1L, media.copy(id = "p$i"), group = "g") },
+            width = 304.dp, senders = true,
+        )
+        for (id in 1L..5L) compose.onNodeWithTag("message.$id").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val right = listOf(2L, 5L).map { compose.onNodeWithTag("message.$it").fetchSemanticsNode().boundsInRoot.right }
+        assertEquals("the rows still end together", right[0], right[1])
     }
 
     @Test fun anUnknownServiceActionHasAGlyphAndAKnownOneItsSentence() {

@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -156,6 +157,7 @@ private fun ThreadList(
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(viewport).testTag("thread.list")
+                .onGloballyPositioned { viewport.area = it }
                 .alpha(if (viewport.ready || viewport.measured != androidx.compose.ui.unit.IntSize.Zero) 1f else 0f),
             state = list,
             verticalArrangement = Arrangement.Bottom,
@@ -173,7 +175,10 @@ private fun ThreadList(
                     }
                 },
             ) { row ->
-                MessageRow(row, cells, topic, state.showsSenders, placement.anchor, model::jumpTo)
+                MessageRow(
+                    row, cells, topic, state.showsSenders, placement.anchor,
+                    onAnchor = { id, tile -> viewport.picture = id to tile }, jump = model::jumpTo,
+                )
             }
         }
         if (state.loading != null) {

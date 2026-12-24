@@ -22,12 +22,12 @@ import org.junit.Test
 class BubbleLayoutTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun show(words: String, direction: LayoutDirection = LayoutDirection.Ltr) {
+    private fun show(words: String, direction: LayoutDirection = LayoutDirection.Ltr, footer: String = "10:00") {
         compose.setContent {
             TGArchiveTheme(dynamicColor = false) {
                 CompositionLocalProvider(LocalLayoutDirection provides direction) {
                     Box(Modifier.width(300.dp)) {
-                        TextWithFooter({ Text("10:00", Modifier.testTag("time")) }, Modifier.testTag("bubble")) { line ->
+                        TextWithFooter({ Text(footer, Modifier.testTag("time")) }, Modifier.testTag("bubble")) { line ->
                             EntityText(words, null) { line.result = it }
                         }
                     }
@@ -52,6 +52,11 @@ class BubbleLayoutTest {
         val time = bounds("time")
         assertTrue(time.top >= words(full).bottom - 1 || time.left > words(full).right)
         assertEquals(bounds("bubble").right, time.right, 1f)
+    }
+
+    @Test fun aFooterTallerThanTheLastLineStandsUnderIt() {
+        show("A longer first line of words\nok", footer = "10\n00")
+        assertTrue(bounds("time").top >= words("A longer first line of words\nok").bottom - 1)
     }
 
     @Test fun wordsOfTheOtherDirectionNeverMeetTheTime() {
