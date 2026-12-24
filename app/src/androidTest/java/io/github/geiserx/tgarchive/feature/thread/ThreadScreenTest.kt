@@ -12,12 +12,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.*
 import io.github.geiserx.tgarchive.api.model.*
+import io.github.geiserx.tgarchive.feature.thread.cells.CellContext
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
@@ -145,7 +147,7 @@ class ThreadScreenTest {
     }
 
     @Test fun theStartOfTheArchiveShowsOnlyWhenNothingOlderIsLeft() {
-        val start = compose.onNodeWithText(label(R.string.chat_start))
+        val start = compose.onNodeWithText(label(R.string.chat_topic_start))
         render()
         assertVisible(200)
         compose.onNodeWithTag("thread.list").performScrollToIndex(0)
@@ -159,10 +161,21 @@ class ThreadScreenTest {
         // The last page was full, so only the next, empty one tells.
         compose.waitUntil(10_000) {
             compose.onNodeWithTag("thread.list").performScrollToIndex(0)
-            compose.onAllNodesWithText(label(R.string.chat_start)).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText(label(R.string.chat_topic_start)).fetchSemanticsNodes().isNotEmpty()
         }
         start.assertIsDisplayed()
         assertTrue(start.getBoundsInRoot().bottom <= compose.onNodeWithTag("message.1").getBoundsInRoot().top)
+    }
+
+    @Test fun theStartNamesAChatOrATopic() {
+        val topic = mutableStateOf<Long?>(null)
+        val row = listOf(Message(1, Instant.EPOCH, text = "hello")).threadRows(ZoneOffset.UTC, false).rows.single()
+        val cells = CellContext("chat", false, { MediaSource.Missing }, playback, {})
+        compose.setContent { TGArchiveTheme { MessageRow(row, cells, topic.value, false, null, first = true) {} } }
+        compose.onNodeWithText(label(R.string.chat_start)).assertIsDisplayed()
+        compose.runOnIdle { topic.value = 8 }
+        compose.onNodeWithText(label(R.string.chat_topic_start)).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.chat_start)).assertDoesNotExist()
     }
 
     @Test fun aDayOfAnotherYearShowsItsYear() {

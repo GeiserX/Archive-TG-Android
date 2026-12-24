@@ -208,7 +208,8 @@
     <string name="media_failed">Couldn\'t load</string>
     <!-- The thread (a chat's messages). -->
     <string name="chat_empty">No messages</string>
-    <string name="chat_start">Archived messages start here</string>
+    <string name="chat_start">Start of this chat in the archive</string>
+    <string name="chat_topic_start">Start of this topic in the archive</string>
     <!-- Under a chat's name in its thread. -->
     <plurals name="chat_members">
         <item quantity="one">%1$s member</item>

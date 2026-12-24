@@ -74,7 +74,7 @@ internal fun MessageRow(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (first) Text(
-            stringResource(R.string.chat_start), Modifier.padding(top = 8.dp, bottom = 12.dp),
+            stringResource(if (topic == null) R.string.chat_start else R.string.chat_topic_start), Modifier.padding(top = 8.dp, bottom = 12.dp),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (row.startsDay) {

@@ -205,7 +205,8 @@
     <string name="media_failed">No se pudo cargar</string>
     <!-- The thread (a chat's messages). -->
     <string name="chat_empty">Sin mensajes</string>
-    <string name="chat_start">Los mensajes archivados empiezan aquí</string>
+    <string name="chat_start">Inicio de este chat en el archivo</string>
+    <string name="chat_topic_start">Inicio de este tema en el archivo</string>
     <!-- Under a chat's name in its thread. -->
     <plurals name="chat_members">
         <item quantity="one">%1$s miembro</item>

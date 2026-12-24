@@ -6,4 +6,4 @@
 - Search, pictures and Save As… work at the first try after the app was in the background. Before, they could fail once while the server was up.
 - A file in a chat has a download button, and a short message names the file after a save. An error message closes by itself and leaves with its screen.
 - Video controls stay clear of the system buttons, also sideways. On older Android versions those buttons are readable over a photo or video.
-- A voice message shows its length again after it ends. The X in a search field keeps the keyboard open. A chat says where its archived messages start.
+- A voice message shows its length again after it ends. The X in a search field keeps the keyboard open. A chat or topic shows where it starts in the archive.
