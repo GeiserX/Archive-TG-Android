@@ -86,6 +86,21 @@ class ThreadScreenTest {
         assertWhole(20)
     }
 
+    @Test fun aHitOnTheCaptionOfATallAlbumShowsTheWords() {
+        repo.album = 91L..100L
+        repo.caption = 91
+        render(anchor = 91)
+        repeat(3) {
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Row 91", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            val list = compose.onNodeWithTag("thread.list").fetchSemanticsNode().boundsInRoot
+            val words = compose.onNodeWithText("Row 91", useUnmergedTree = true).fetchSemanticsNode()
+            val top = words.positionInRoot.y
+            assertTrue("words at $top in $list", top >= list.top - 1 && top + words.size.height <= list.bottom + 1)
+            compose.runOnIdle { wide.value = !wide.value }
+        }
+    }
+
     /** All of the picture is inside the list, not only its edge. */
     private fun assertWhole(id: Long) {
         assertVisible(id)
@@ -151,6 +166,7 @@ private class FakeThread : ArchiveRepository {
     var gate: CompletableDeferred<Unit>? = null
     var empty = false
     var album = LongRange.EMPTY
+    var caption: Long? = null
     var failure: ApiError? = null
     override suspend fun chat(ref: String) = Chat(ref, "supergroup", title = "Group")
     override suspend fun messages(ref: String, limit: Int, cursor: Cursor, topicId: Long?): MessagePage {
@@ -171,7 +187,7 @@ private class FakeThread : ArchiveRepository {
                 replyToMsgId = if (id == 100L) 20 else null, replyToText = if (id == 100L) "Row 20" else null,
             ).let {
                 if (id !in album) it else it.copy(
-                    text = null, replyToMsgId = null, rawData = RawData(groupedId = "g"),
+                    text = it.text.takeIf { id == caption }, replyToMsgId = null, rawData = RawData(groupedId = "g"),
                     media = MessageMedia("m$id", type = "photo", downloaded = true, width = 600, height = 1200),
                 )
             }

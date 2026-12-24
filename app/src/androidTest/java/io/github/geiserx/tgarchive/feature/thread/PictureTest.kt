@@ -47,6 +47,7 @@ class PictureTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val loads = CopyOnWriteArrayList<Pair<String, Size>>()
     private var color = 0
+    private var shown by mutableStateOf(emptyList<Message>())
     private val photo = MessageMedia(id = "a", type = "photo", downloaded = true, width = 1280, height = 853)
 
     private fun loader(thumbWidth: Int, thumbHeight: Int, thumbError: Throwable?, originalError: Throwable?) = ImageLoader.Builder(context)
@@ -77,10 +78,12 @@ class PictureTest {
                 else -> MediaSource.Missing
             }
         }, FakePlayback(), {})
-        val row = messages.threadRows(ZoneOffset.UTC, noDownload).rows.last()
+        shown = messages
+        val images = loader(thumbWidth, thumbHeight, thumbError, originalError)
         compose.setContent {
+            val row = shown.threadRows(ZoneOffset.UTC, noDownload).rows.last()
             TGArchiveTheme(darkTheme = true, dynamicColor = false) {
-                ProvideSessionImageLoader(loader(thumbWidth, thumbHeight, thumbError, originalError)) {
+                ProvideSessionImageLoader(images) {
                     Box(Modifier.size(width, 600.dp).testTag("root")) { MessageRow(row, cells, null, senders, null) {} }
                 }
             }
@@ -137,6 +140,33 @@ class PictureTest {
         compose.onNodeWithText(context.getString(R.string.media_missing), useUnmergedTree = true).assertDoesNotExist()
     }
 
+    @Test fun aReplacedPhotoLoadsAgainUnderTheSameKey() {
+        show(listOf(message(media = photo.copy(url = "/media/ref/a"))))
+        compose.waitUntil(5_000) { loads.size == 2 }
+        color = 0xff0000ff.toInt()
+        shown = listOf(message(media = photo.copy(url = "/media/ref/a?v=1")))
+        compose.waitUntil(5_000) { loads.size == 4 }
+        assertEquals(listOf("thumb-a", "original-a", "thumb-a", "original-a"), names())
+        compose.waitForIdle()
+        val image = compose.onNodeWithTag("message.1").captureToImage().toPixelMap()
+        assertTrue("the new picture shows", image[image.width / 2, image.height / 2].blue > 0.9f)
+    }
+
+    @Test fun aPhotoTooBigForAListAndWithoutAPreviewSaysThatATapOpensIt() {
+        show(listOf(message(media = photo.copy(fileSize = 6L shl 20))), thumbError = HttpException(NetworkResponse(code = 404)))
+        compose.onNodeWithText(context.getString(R.string.media_open), useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(listOf("thumb-a"), names())
+    }
+
+    @Test fun aMissingThumbnailFallsBackToTheOriginal() {
+        show(listOf(message()), thumbError = HttpException(NetworkResponse(code = 404)))
+        compose.waitUntil(5_000) { loads.size == 2 }
+        compose.waitForIdle()
+        compose.onNodeWithText(context.getString(R.string.media_missing), useUnmergedTree = true).assertDoesNotExist()
+        val image = compose.onNodeWithTag("message.1").captureToImage().toPixelMap()
+        assertTrue("the original shows", image[image.width / 2, image.height / 2].green > 0.9f)
+    }
+
     @Test fun aDeletedPhotoFadesButItsTimeDoesNot() {
         show(listOf(message().copy(isDeleted = true)), color = 0xff0000ff.toInt())
         compose.waitUntil(5_000) { loads.size == 2 }
@@ -163,6 +193,12 @@ class PictureTest {
         for (id in 1L..5L) compose.onNodeWithTag("message.$id").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         val right = listOf(2L, 5L).map { compose.onNodeWithTag("message.$it").fetchSemanticsNode().boundsInRoot.right }
         assertEquals("the rows still end together", right[0], right[1])
+    }
+
+    @Test fun albumRowsStayHighEnoughToTapInANarrowBubble() {
+        val wide = photo.copy(width = 1600, height = 400)
+        show((1L..6L).map { message(it, wide.copy(id = "p$it"), group = "g") }, width = 200.dp, senders = true)
+        for (id in 1L..6L) compose.onNodeWithTag("message.$id").assertHeightIsAtLeast(48.dp)
     }
 
     @Test fun anUnknownServiceActionHasAGlyphAndAKnownOneItsSentence() {

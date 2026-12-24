@@ -203,6 +203,8 @@
     <!-- Image tiles when an image does not load. -->
     <string name="media_downloads_off">Downloads are off for this login</string>
     <string name="media_missing">No preview</string>
+    <!-- In place of a photo that has no preview and does not load by itself: a tap opens it. -->
+    <string name="media_open">Tap to open</string>
     <string name="media_failed">Couldn\'t load</string>
     <!-- The thread (a chat's messages). -->
     <string name="chat_empty">No messages</string>

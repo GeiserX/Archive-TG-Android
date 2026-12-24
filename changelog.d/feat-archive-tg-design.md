@@ -1,5 +1,5 @@
 - The app is now called Archive TG. Your server, your login and your settings stay as they are.
 - Choose System default, Light or Dark under Settings, Appearance. The app starts in that theme and keeps it when you sign out.
-- Photos in a chat are sharp: the small preview shows first, then the full picture replaces it. Photos and videos sent as an album show as one grid.
+- Photos in a chat are sharp: the small preview shows first, then the full picture replaces it. With Data Saver on, the full picture loads when you open it. Photos and videos sent as an album show as one grid.
 - The help under the password field names the buttons as they appear on the screen.
 - Messages, the chat list and every other screen have a new look. A chat shows its photo and member count at the top and uses the whole screen of a phone. Back returns to the list and its tabs.

@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -37,14 +38,29 @@ internal class ThreadViewport(
     var area: LayoutCoordinates? = null
     var picture: Pair<Long, LayoutCoordinates>? = null
 
-    /** How far to scroll so that picture [id] stands in the middle, or 0 when all of it shows. */
+    /** The caption of that picture, when it has one. */
+    var caption: Pair<Long, LayoutCoordinates>? = null
+
+    /**
+     * How far to scroll so that picture [id] and its caption show, or 0 when
+     * they do. The caption wins when both do not fit: a search finds words. One
+     * taller than the screen shows from its first line.
+     */
     fun toPicture(id: Long?, info: LazyListLayoutInfo): Float {
         val area = area?.takeIf { it.isAttached } ?: return 0f
-        val tile = picture?.takeIf { it.first == id && it.second.isAttached }?.second ?: return 0f
-        val bounds = area.localBoundingBoxOf(tile, clipBounds = false)
         val top = info.beforeContentPadding.toFloat()
         val bottom = (info.viewportSize.height - info.afterContentPadding).toFloat()
-        return if (bounds.top >= top && bounds.bottom <= bottom) 0f else bounds.center.y - (top + bottom) / 2
+        fun bounds(part: Pair<Long, LayoutCoordinates>?) = part?.takeIf { it.first == id && it.second.isAttached }
+            ?.let { area.localBoundingBoxOf(it.second, clipBounds = false) }
+        val tile = bounds(picture) ?: return 0f
+        val words = bounds(caption)
+        val both = if (words == null) tile else Rect(tile.left, tile.top, tile.right, words.bottom)
+        val target = if (words == null || both.height <= bottom - top) both else words
+        return when {
+            target.top >= top && target.bottom <= bottom -> 0f
+            target.height > bottom - top -> target.top - top
+            else -> target.center.y - (top + bottom) / 2
+        }
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {

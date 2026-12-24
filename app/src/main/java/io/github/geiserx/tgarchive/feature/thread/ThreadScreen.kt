@@ -177,7 +177,8 @@ private fun ThreadList(
             ) { row ->
                 MessageRow(
                     row, cells, topic, state.showsSenders, placement.anchor,
-                    onAnchor = { id, tile -> viewport.picture = id to tile }, jump = model::jumpTo,
+                    onAnchor = { id, tile -> viewport.picture = id to tile },
+                    onCaption = { id, words -> viewport.caption = id to words }, jump = model::jumpTo,
                 )
             }
         }

@@ -201,6 +201,7 @@
     <!-- Image tiles when an image does not load. -->
     <string name="media_downloads_off">Las descargas están desactivadas para este acceso</string>
     <string name="media_missing">Sin vista previa</string>
+    <string name="media_open">Toca para abrir</string>
     <string name="media_failed">No se pudo cargar</string>
     <!-- The thread (a chat's messages). -->
     <string name="chat_empty">Sin mensajes</string>

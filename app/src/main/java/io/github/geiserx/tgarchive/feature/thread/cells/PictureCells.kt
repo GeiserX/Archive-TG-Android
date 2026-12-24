@@ -46,6 +46,8 @@ import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.feature.thread.MessageContent
 import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.media.PlaybackStatus
+import io.github.geiserx.tgarchive.ui.navigation.LIST_ORIGINAL_BYTES
+import io.github.geiserx.tgarchive.ui.navigation.LeftForViewer
 import io.github.geiserx.tgarchive.ui.navigation.ListOriginal
 import io.github.geiserx.tgarchive.ui.navigation.LocalSessionImageLoader
 import io.github.geiserx.tgarchive.ui.theme.ArchiveShape
@@ -68,20 +70,20 @@ private fun pictureModel(file: MessageMedia, context: CellContext, thumbnail: Bo
 private fun failureText(error: Throwable): Int = when ((error as? HttpException)?.response?.code) {
     403 -> R.string.media_downloads_off
     404 -> R.string.media_missing
-    else -> R.string.media_failed
+    else -> if (generateSequence(error) { it.cause }.any { it is LeftForViewer }) R.string.media_open else R.string.media_failed
 }
 
 /** How opaque a picture is: less in a deleted message. The words and marks over it stay solid. */
 internal val LocalPictureAlpha = compositionLocalOf { 1f }
-
-/** A bigger original stays in the viewer: a list shows its thumbnail. */
-private const val LIST_ORIGINAL_BYTES = 5L * 1024 * 1024
 
 /**
  * One picture, filling its cell. With [sharpen], a photo's thumbnail shows
  * first and the original replaces it once loaded. If the original fails, the
  * thumbnail stays. A refusal (403) is final: after one for the thumbnail
  * nothing else is requested, and one for the original is always shown.
+ *
+ * An edit can replace a file under the same key. Only the URL the server
+ * supplies tells, so a new one starts the picture over.
  */
 @Composable
 internal fun ArchivePicture(
@@ -92,7 +94,7 @@ internal fun ArchivePicture(
     sharpen: Boolean = false,
     overlay: @Composable () -> Unit = {},
     fallback: @Composable (Int) -> Unit,
-) {
+) = key(file.id, file.url) {
     val loader = LocalSessionImageLoader.current
     val model = pictureModel(file, context, thumbnail, loader)
     val original = if (sharpen) pictureModel(file, context, thumbnail = false, loader) else null
@@ -103,8 +105,8 @@ internal fun ArchivePicture(
     val problem = if (model == null || loader == null) R.string.media_missing else failure
     val refused = R.string.media_downloads_off
     val shown = loaded
-    val sharpens = original != null && originalFailure == 0 && problem != refused &&
-        (problem != 0 || shown != null && (file.fileSize ?: 0) <= LIST_ORIGINAL_BYTES)
+    val tooBig = (file.fileSize ?: 0) > LIST_ORIGINAL_BYTES
+    val sharpens = original != null && !tooBig && originalFailure == 0 && problem != refused && (problem != 0 || shown != null)
     Box(Modifier.fillMaxSize().alpha(LocalPictureAlpha.current)) {
         if (problem == 0) AsyncImage(
             model = model,
@@ -118,7 +120,12 @@ internal fun ArchivePicture(
         if (sharpens) Original(checkNotNull(original), checkNotNull(loader), file, shown, scale) { originalFailure = it }
     }
     if (problem != 0) {
-        if (!sharpens) fallback(if (originalFailure == refused) refused else problem)
+        if (!sharpens) fallback(when {
+            originalFailure == refused -> refused
+            // There is a file, and a tap on the picture opens it.
+            problem == R.string.media_missing && original != null && (tooBig || originalFailure == R.string.media_open) -> R.string.media_open
+            else -> problem
+        })
     } else {
         if (originalFailure == refused) Box(Modifier.fillMaxSize().padding(6.dp)) { Badge(stringResource(refused), Modifier) }
         if (shown != null) overlay()
@@ -252,7 +259,7 @@ internal fun AlbumCell(
                 val space = width - gap * (count - 1)
                 val shares = row.map { ratios[it] }
                 val least = minOf(48.dp.roundToPx(), space / count)
-                val height = (space / shares.sum()).coerceIn(width * 0.28f, width * 0.75f).toInt().coerceAtLeast(least)
+                val height = (space / shares.sum()).coerceIn(width * 0.28f, width * 0.75f).toInt().coerceAtLeast(48.dp.roundToPx())
                 // By shape alone a tall picture between wide ones can get too narrow to tap.
                 val floor = if (space * shares.min() / shares.sum() < least) least else 0
                 if (y > 0) y += gap

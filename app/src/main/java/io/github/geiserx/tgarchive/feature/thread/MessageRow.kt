@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -60,6 +61,7 @@ internal fun MessageRow(
     showSenders: Boolean,
     anchor: Long?,
     onAnchor: (Long, LayoutCoordinates) -> Unit = { _, _ -> },
+    onCaption: (Long, LayoutCoordinates) -> Unit = { _, _ -> },
     jump: (Long) -> Unit,
 ) {
     if (row.hidden) return
@@ -101,7 +103,7 @@ internal fun MessageRow(
                     Spacer(Modifier.width(6.dp))
                 }
                 MessageBubble(
-                    message, row.album, context, topic, avatar && row.startsRun, anchor, onAnchor, jump,
+                    message, row.album, context, topic, avatar && row.startsRun, anchor, onAnchor, onCaption, jump,
                     shape = shape,
                     modifier = tag.widthIn(max = ArchiveDimens.bubbleMaxWidth).then(outline),
                 )
@@ -119,6 +121,7 @@ private fun MessageBubble(
     showSender: Boolean,
     anchor: Long?,
     onAnchor: (Long, LayoutCoordinates) -> Unit,
+    onCaption: (Long, LayoutCoordinates) -> Unit,
     jump: (Long) -> Unit,
     shape: Shape,
     modifier: Modifier,
@@ -174,8 +177,11 @@ private fun MessageBubble(
             }
             if (text != null) {
                 val entities = message.rawData?.entities
-                if (reactions) EntityText(text, entities)
-                else TextWithFooter(footer) { line -> EntityText(text, entities) { line.result = it } }
+                val place = if (album.isNotEmpty() && anchor == message.id) {
+                    Modifier.onGloballyPositioned { onCaption(message.id, it) }
+                } else Modifier
+                if (reactions) Box(place) { EntityText(text, entities) }
+                else TextWithFooter(footer, place) { line -> EntityText(text, entities) { line.result = it } }
             }
             if (reactions) FlowWithFooter(footer) { ReactionChips(message) }
             // A message with nothing to show still says when it was sent.
