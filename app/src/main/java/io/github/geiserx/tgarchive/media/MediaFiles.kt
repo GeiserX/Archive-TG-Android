@@ -14,6 +14,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -28,6 +29,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Request
 
@@ -39,6 +41,9 @@ const val STAGING_BUDGET = 300L * 1024 * 1024
 
 // The directory of its own each Save As stages into.
 private const val OWN = ".own-"
+
+/** How long a finished save waits for the name its provider gave the file. */
+private const val NAME_WAIT_MS = 1_000L
 
 /** A file staged in the app's private cache, ready for a content URI. */
 data class StagedFile(val file: File, val mimeType: String, val displayName: String)
@@ -309,8 +314,10 @@ class MediaFiles(
             val notice = try {
                 export(save, reader, output, discard)
                 // The reader may have picked another name, and the provider may have changed it.
-                val saved = try { withContext(io) { name() } } catch (_: RuntimeException) { null }
-                FileNotice(null, saved = saved ?: MediaFileNames.stagedName(save.target.media))
+                // Asked apart from this job: sign-out and Clear Cache wait for the job, not for a slow provider.
+                val saved = CompletableDeferred<String?>()
+                detached { saved.complete(try { name() } catch (_: RuntimeException) { null }) }
+                FileNotice(null, saved = withTimeoutOrNull(NAME_WAIT_MS) { saved.await() } ?: MediaFileNames.stagedName(save.target.media))
             } catch (e: MediaFileException) {
                 FileNotice(e.failure)
             } catch (e: CancellationException) {

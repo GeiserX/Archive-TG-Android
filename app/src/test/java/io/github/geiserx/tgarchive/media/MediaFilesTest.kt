@@ -284,6 +284,28 @@ class MediaFilesTest {
         assertEquals(FileFailure.NO_APP, files.failure(session.generation))
     }
 
+    @Test fun aProviderThatNeverNamesTheFileHoldsNothingUp() = runBlocking {
+        repeat(2) { server.enqueue(MockResponse(200, headersOf(), "bytes")) }
+        val session = remote()
+        val never = CountDownLatch(1)
+        try {
+            fun save(asked: CountDownLatch) = files.startExport(
+                files.takeSave(files.holdSave(session.generation, document))!!, { session },
+                output = { Destination() }, discard = {}, name = { asked.countDown(); never.await(); "late.pdf" },
+            )!!
+            withTimeout(5_000) { save(CountDownLatch(1)).join() }
+            assertEquals(MediaFileNames.stagedName(document.media), files.notice(session.generation)?.saved)
+            // Clear Cache and sign-out do not wait for it either.
+            val asked = CountDownLatch(1)
+            val job = save(asked)
+            assertTrue(asked.await(5, TimeUnit.SECONDS))
+            withTimeout(5_000) { files.cancelAll() }
+            assertTrue(job.isCompleted)
+        } finally {
+            never.countDown()
+        }
+    }
+
     @Test fun cancelAllRightAfterASaveAsStartsStopsIt() = runBlocking {
         server.enqueue(MockResponse(200, headersOf(), "bytes"))
         val session = remote()
