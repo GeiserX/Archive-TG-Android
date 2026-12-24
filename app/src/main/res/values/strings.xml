@@ -262,6 +262,7 @@
     <string name="media_no_app">No app on this device can open this file.</string>
     <string name="media_save_as">Save As…</string>
     <string name="media_saved">Saved: %1$s</string>
+    <string name="media_saved_unnamed">Saved</string>
     <string name="media_saved_copy_note">A copy you save stays on your device after you sign out.</string>
     <!-- iPad: the detail column before a chat is open -->
     <string name="split_chats_empty_title">Choose a Chat</string>

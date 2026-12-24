@@ -3,6 +3,7 @@ package io.github.geiserx.tgarchive.ui.navigation
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -11,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.demo.DemoArchiveRepository
+import io.github.geiserx.tgarchive.media.FileFailure
 import io.github.geiserx.tgarchive.media.MediaFiles
 import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.media.SharedPlayback
@@ -47,9 +49,10 @@ class AppScreensFileFailureTest {
     }
 
     private lateinit var files: MediaFiles
+    private val rotation by lazy { StateRestorationTester(compose) }
 
     /** Opens Settings, where a Save As that the thread started ends, and waits for its report. */
-    private fun saveAsEnds(fails: Boolean) {
+    private fun saveAsEnds(fails: Boolean, name: String? = "voice (1).ogg") {
         val session = Session(
             generation = 1,
             repository = runBlocking { DemoArchiveRepository.factory(context)() },
@@ -61,7 +64,7 @@ class AppScreensFileFailureTest {
         )
         files = MediaFiles(root, { context.assets.open(it) }, { null })
         val screens = AppScreens(NoActions, SharedPlayback(scope, { error("nothing plays here") }), files)
-        compose.setContent {
+        rotation.setContent {
             TGArchiveTheme(dynamicColor = false) { ArchiveShell(session, "file-failure", screens) }
         }
         compose.onNodeWithTag(ShellTags.TAB_SETTINGS).performClick()
@@ -71,7 +74,7 @@ class AppScreensFileFailureTest {
         val target = MediaTarget("1-io-biJT6DorLiWQi7_mQ", 3000, MessageMedia(id = "3000_photo", type = "document", downloaded = true, fileName = "voice.ogg"))
         val save = files.takeSave(files.holdSave(session.generation, target))!!
         files.startExport(
-            save, current = { session.takeUnless { fails } }, output = { ByteArrayOutputStream() }, discard = {}, name = { "voice (1).ogg" },
+            save, current = { session.takeUnless { fails } }, output = { ByteArrayOutputStream() }, discard = {}, name = { name },
         )
 
         compose.waitUntil(timeoutMillis = 10_000) {
@@ -109,6 +112,27 @@ class AppScreensFileFailureTest {
         saveAsEnds(fails = false)
         compose.onNodeWithTag(ErrorBannerTags.MESSAGE).assertTextEquals(context.getString(R.string.media_saved, "voice (1).ogg"))
         compose.mainClock.advanceTimeBy(5_000)
+        compose.onNodeWithTag(AppScreensTags.FILE_FAILURE).assertDoesNotExist()
+    }
+
+    @Test fun aSavedFileWithoutAKnownNameIsOnlySaved() {
+        saveAsEnds(fails = false, name = null)
+        compose.onNodeWithTag(ErrorBannerTags.MESSAGE).assertTextEquals(context.getString(R.string.media_saved_unnamed))
+    }
+
+    @Test fun aRotationDoesNotStartTheTimeAgain() {
+        saveAsEnds(fails = false)
+        compose.mainClock.advanceTimeBy(2_500)
+        rotation.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag(AppScreensTags.FILE_FAILURE).assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(2_500)
+        compose.onNodeWithTag(AppScreensTags.FILE_FAILURE).assertDoesNotExist()
+    }
+
+    @Test fun aSavedNoticeDoesNotComeBackAfterAFailure() {
+        saveAsEnds(fails = false)
+        compose.runOnIdle { files.fail(1, FileFailure.NO_APP) }
+        compose.onNodeWithTag(ErrorBannerTags.DISMISS).performClick()
         compose.onNodeWithTag(AppScreensTags.FILE_FAILURE).assertDoesNotExist()
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -75,9 +76,6 @@ class AppScreens(
     val chatsChanged: StateFlow<Long> = changed.asStateFlow()
 
     private var targets: Pair<Long, ViewerTargets>? = null
-
-    // The file notice that shows, with the screen it came up on. Here, so a rotation keeps it.
-    private var shown: Pair<FileNotice, Any>? = null
 
     /** The viewer items of [session]. A new session starts with none. */
     fun viewerTargets(session: Session): ViewerTargets {
@@ -194,16 +192,20 @@ class AppScreens(
         val notice = files.notice(session.generation) ?: return
         val accessibility = LocalAccessibilityManager.current
         LaunchedEffect(notice, screen) {
-            if (shown?.first !== notice) shown = notice to screen
-            if (shown?.second == screen) {
+            val now = withFrameMillis { it }
+            val shown = notice.shown ?: FileNotice.Shown(screen, now).also { notice.shown = it }
+            if (shown.screen == screen) {
                 val time = if (notice.failure == null) SAVED_MS else FAILURE_MS
-                delay(accessibility?.calculateRecommendedTimeoutMillis(time, containsIcons = true, containsText = true, containsControls = true) ?: time)
+                val wait = accessibility?.calculateRecommendedTimeoutMillis(time, containsIcons = true, containsText = true, containsControls = true) ?: time
+                // A rotation starts this again, but not the time.
+                delay(wait - (now - shown.since))
             }
             files.dismiss(session.generation, notice)
         }
         Box(Modifier.fillMaxSize()) {
             ErrorBanner(
-                message = notice.failure?.text() ?: stringResource(R.string.media_saved, notice.saved.orEmpty()),
+                message = notice.failure?.text() ?: notice.saved?.let { stringResource(R.string.media_saved, it) }
+                    ?: stringResource(R.string.media_saved_unnamed),
                 good = notice.failure == null,
                 onDismiss = files::dismissFailure,
                 modifier = Modifier
