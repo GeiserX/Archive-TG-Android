@@ -8,3 +8,7 @@
 - Video controls stay clear of the system buttons, also sideways. On older Android versions those buttons are readable over a photo or video.
 - A voice message shows its length again after it ends. The X in a search field keeps the keyboard open. A chat or topic shows where it starts in the archive.
 - A message with a link shows the site, title and description that the archive saved. The app contacts the site only when you tap the card.
+- A share link sent from another app lands in the Share link field, also after a sign-out. When an archive is already open, the app says what the link needs.
+- Error messages say what to check. Retry shows only where it can help, and you can see that it tries.
+- A chat keeps its name and picture when the server does not answer. A topic shows its own name with the group under it.
+- The buttons under the password stay visible above the keyboard. A long file name keeps its ending. The app remembers your username on each of the last five servers.
