@@ -136,6 +136,7 @@ private fun MessageBubble(
     val quote = remember(message, topic) { message.quote(topic) }
     val forwarded = message.rawData?.forwardFromName.nonBlank()
     val text = message.text?.takeIf(String::isNotBlank)
+    val preview = remember(message) { message.linkPreview() }
     val reactions = message.reactions.orEmpty().any { it.count > 0 } || message.takenBack > 0
     val footer: @Composable () -> Unit = { MessageFooter(message) }
     val onPicture: @Composable () -> Unit = { OverlayCapsule { MessageFooter(message, Color.White) } }
@@ -186,12 +187,13 @@ private fun MessageBubble(
                 val place = if (album.isNotEmpty() && anchor == message.id) {
                     Modifier.onGloballyPositioned { onCaption(message.id, it) }
                 } else Modifier
-                if (reactions) Box(place) { EntityText(text, entities) }
+                if (reactions || preview != null) Box(place) { EntityText(text, entities) }
                 else TextWithFooter(footer, place) { line -> EntityText(text, entities) { line.result = it } }
             }
+            if (preview != null) LinkCard(preview, Modifier.bubbleStretch())
             if (reactions) FlowWithFooter(footer) { ReactionChips(message) }
-            // A message with nothing to show still says when it was sent.
-            if (!after && album.isEmpty() && content == MessageContent.None) FlowWithFooter(footer) {}
+            // The time stands under a card. A message with nothing to show still says when it was sent.
+            else if (preview != null || !after && album.isEmpty() && content == MessageContent.None) FlowWithFooter(footer) {}
         }
     }
 }
@@ -200,22 +202,27 @@ private fun MessageBubble(
 private val MessageContent.isPicture: Boolean
     get() = this is MessageContent.Photo || this is MessageContent.Video || this is MessageContent.Animation
 
+/** The accent bar at the start of a quote or a link card, and the room for the words beside it. */
+@Composable
+internal fun Modifier.quoteBar(): Modifier {
+    val bar = ArchiveTheme.colors.quoteBar
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return drawBehind {
+        val width = 3.dp.toPx()
+        drawRect(bar, Offset(if (rtl) size.width - width else 0f, 0f), Size(width, size.height))
+    }.padding(start = 11.dp, end = 10.dp, top = 5.dp, bottom = 5.dp)
+}
+
 @Composable
 private fun ReplyQuote(quote: Quote, jump: (Long) -> Unit, modifier: Modifier) {
     val text = quote.text ?: stringResource(quote.label ?: R.string.preview_kind_message)
     val label = stringResource(R.string.chat_reply_to, quote.author.orEmpty(), text)
-    val bar = ArchiveTheme.colors.quoteBar
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column(
         modifier.heightIn(min = 48.dp).clip(ArchiveShape.quote)
             .background(ArchiveTheme.colors.bubbleInset)
             .clickable(role = Role.Button) { jump(quote.id) }
             .testTag("reply.${quote.id}").semantics { contentDescription = label }
-            .drawBehind {
-                val width = 3.dp.toPx()
-                drawRect(bar, Offset(if (rtl) size.width - width else 0f, 0f), Size(width, size.height))
-            }
-            .padding(start = 11.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+            .quoteBar(),
         verticalArrangement = Arrangement.Center,
     ) {
         quote.author?.let {

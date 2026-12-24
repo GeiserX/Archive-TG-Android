@@ -200,13 +200,13 @@ PollOptionResult { option:S?, voters:N?, correct:B? }
 Sticker { emoji:S? }
 ```
 
-The reader can ignore the extra forward and webpage metadata. A missing media row can still have structured `raw_data`.
+The reader can ignore the extra forward metadata. A missing media row can still have structured `raw_data`.
 Treat `file_path` as ignored. A null ID or type cannot address a file.
 The type strings are `photo`, `video`, `video_note`, `voice`, `audio`, `animation`,
 `document`, `sticker`, `geo`, `venue`, `geo_live`, `contact`, `poll`, `webpage`,
 `dice`, `game`, `invoice`, `story`, `giveaway`, `giveaway_results` and `unsupported`.
 Use UTF-16 code units for entity offsets. Preserve unknown text.
-The newest poll snapshot overrides raw fields individually. Match vote results by option.
+The newest poll snapshot overrides raw fields individually. A preview snapshot holds the whole state and replaces `raw_data.webpage`. Match vote results by option.
 `edit_hide=null` counts as visible. Earlier versions count even if Telegram hides the edit.
 `removed_reactions` reports latest decreases, including emoji that later came back.
 Use the first nonblank done item of the newest-first `transcripts` array.

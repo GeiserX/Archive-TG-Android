@@ -183,8 +183,8 @@ These are scope boundaries, decided on purpose. The rows above describe what the
 - Android removes install-private credentials at uninstall. The server may keep an abandoned session until expiry. There is no surviving Keychain record for reinstall cleanup.
 - Keep Secure cookies on HTTPS even on a LAN. A server that marks its cookie Secure needs HTTPS. This matches the server's documented cookie policy.
 - iOS shows TGS and WebM sticker alternatives. Retain these fallbacks to avoid a second animation runtime. Keep custom emoji characters and a reaction glyph because an image lookup adds a request per unfamiliar emoji.
-- Draw an album as one grid only when nothing would be lost in it; otherwise keep separate bubbles. Defer webpage cards, rich block trees and spoiler animation because the reference reader displays captions and basic entities.
-- Keep pinned and edited marks. Defer pinned lists, edit and reaction history, older poll and preview snapshots, gallery, calendar, avatar history, chat stats and message filters. The iOS reader exposes no corresponding screens.
+- Draw an album as one grid only when nothing would be lost in it; otherwise keep separate bubbles. Show a link preview as a card of text, without its picture. Defer rich block trees and spoiler animation because the reference reader displays captions and basic entities.
+- Keep pinned and edited marks. Defer pinned lists, edit and reaction history, older poll and preview states, gallery, calendar, avatar history, chat stats and message filters. The iOS reader exposes no corresponding screens.
 - Defer sockets, push, change feeds, tag pages, in-chat search and automatic refresh. Manual reload and global search cover the reader workflow.
 - Exclude chat-wide export, transcription requests, administration, server-side file open and writing to Telegram. They exceed the read-only viewer scope. Individual file export stays available.
 - Exclude proxy identity, browser SSO, simultaneous servers, QR scanning and automatic app links. The viewer supports one server chosen explicitly, and users control its domain.

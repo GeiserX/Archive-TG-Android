@@ -54,6 +54,26 @@ fun Message.content(): MessageContent {
     }
 }
 
+/** What the archive knows of a page that the text links to. */
+internal data class LinkPreview(
+    val site: String?,
+    val title: String?,
+    val description: String?,
+    /** Null when a link in the text could not open it either. */
+    val url: String?,
+)
+
+/** The preview of a message without an attachment, or null when there is nothing to read in it. */
+internal fun Message.linkPreview(): LinkPreview? {
+    if (content() != MessageContent.None) return null
+    // A snapshot holds the whole newest state. Unlike a poll's, it is not completed from the first one.
+    val page = snapshots?.preview?.payload ?: rawData?.webpage ?: return null
+    val title = page.title.nonBlank()
+    val description = page.description.nonBlank()
+    if (title == null && description == null) return null
+    return LinkPreview(page.siteName.nonBlank(), title, description, page.url?.let(::safeLink))
+}
+
 private fun newestPoll(raw: Poll?, update: Poll?): Poll? {
     if (update == null) return raw
     if (raw == null) return update

@@ -7,3 +7,4 @@
 - A file in a chat has a download button, and a short message names the file after a save. An error message closes by itself and leaves with its screen.
 - Video controls stay clear of the system buttons, also sideways. On older Android versions those buttons are readable over a photo or video.
 - A voice message shows its length again after it ends. The X in a search field keeps the keyboard open. A chat or topic shows where it starts in the archive.
+- A message with a link shows the site, title and description that the archive saved. The app contacts the site only when you tap the card.

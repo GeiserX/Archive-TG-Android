@@ -224,6 +224,7 @@
     <string name="chat_edited">editado</string>
     <string name="chat_pinned">Fijado</string>
     <string name="chat_forwarded_from">Reenviado de %1$s</string>
+    <string name="chat_link_preview">Vista previa del enlace</string>
     <string name="chat_reply_to">Respuesta a %1$s: %2$s</string>
     <string name="chat_service">Evento del chat</string>
     <string name="chat_reaction_custom">Emoji personalizado</string>
