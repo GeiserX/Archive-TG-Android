@@ -137,7 +137,7 @@ class AppScreensFileFailureTest {
     }
 }
 
-private object NoActions : SessionActions {
+internal object NoActions : SessionActions {
     override suspend fun restore() = Unit
     override suspend fun connect(input: String) = Unit
     override suspend fun signIn(username: String, password: String) = Unit

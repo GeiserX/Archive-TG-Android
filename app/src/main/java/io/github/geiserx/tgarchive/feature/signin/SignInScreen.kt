@@ -30,7 +30,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
-import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.session.*
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.shared.FormCard
@@ -39,12 +38,28 @@ import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import kotlinx.coroutines.launch
 
 @Composable
-fun SignInScreen(store: SessionStore, phase: Phase.SignIn, modifier: Modifier = Modifier) {
+fun SignInScreen(
+    store: SessionStore,
+    phase: Phase.SignIn,
+    modifier: Modifier = Modifier,
+    incomingLink: String? = null,
+    onLinkConsumed: () -> Unit = {},
+) {
     val model: SignInViewModel = viewModel()
     val limited by store.rateLimited.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     key(phase) {
         model.bind(phase, store.lastUsername)
+        LaunchedEffect(incomingLink, model.busy) {
+            if (incomingLink == null || model.busy) return@LaunchedEffect
+            if (ServerAddress.parse(incomingLink).url == phase.server.url) {
+                model.open(incomingLink)
+                onLinkConsumed()
+            } else {
+                // For another server: Connect takes it, names that server and asks. Cancel there comes back.
+                store.changeServer()
+            }
+        }
         SignInForm(model, phase, store, limited, modifier) {
             scope.launch { store.changeServer() }
         }
@@ -122,9 +137,9 @@ internal fun SignInForm(
                     PrimaryTabRow(
                         selectedTabIndex = if (model.share) 1 else 0, containerColor = Color.Transparent,
                     ) {
-                        Tab(!model.share, { model.share = false }, Modifier.testTag("signin.accountTab"),
+                        Tab(!model.share, { model.choose(link = false) }, Modifier.testTag("signin.accountTab"),
                             enabled = !model.busy, text = { Text(stringResource(R.string.signin_method_account)) })
-                        Tab(model.share, { model.share = true }, Modifier.testTag("signin.linkTab"),
+                        Tab(model.share, { model.choose(link = true) }, Modifier.testTag("signin.linkTab"),
                             enabled = !model.busy, text = { Text(stringResource(R.string.signin_method_link)) })
                     }
                     if (model.share) {
@@ -132,6 +147,7 @@ internal fun SignInForm(
                         VisibleField(viewport, tokenFocus, { focusedField = "link" }, model.lastPaste) {
                             ShareLinkField(model, available, submit, it)
                         }
+                        ShareLinkHelp()
                     } else {
                         VisibleField(viewport, usernameFocus, { focusedField = "username" }) { field ->
                             OutlinedTextField(
@@ -148,6 +164,7 @@ internal fun SignInForm(
                         VisibleField(viewport, passwordFocus, { focusedField = "password" }, model.lastPaste) {
                             PasswordField(model, submit, it)
                         }
+                        PasswordHelp()
                     }
                 }
                 Text(
@@ -158,7 +175,7 @@ internal fun SignInForm(
                 if (error != null) {
                     val banner = remember { BringIntoViewRequester() }
                     Box(Modifier.bringIntoViewRequester(banner)) {
-                        ErrorBanner(error.message(), onRetry = if (model.canSubmit(limited)) submit else null)
+                        ErrorBanner(error, onRetry = submit.takeIf { model.canSubmit(limited) })
                     }
                     LaunchedEffect(error) { banner.bringIntoView() }
                 }
@@ -172,6 +189,7 @@ internal fun SignInForm(
     }
 }
 
+// Shows the focused field with the buttons under it, and the field alone where both do not fit.
 // Scroll only on focus, paste or geometry changes. A manual drag never triggers another request.
 @Composable
 private fun VisibleField(
@@ -182,19 +200,24 @@ private fun VisibleField(
     content: @Composable (Modifier) -> Unit,
 ) {
     val requester = remember { BringIntoViewRequester() }
+    val block = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val bottom = WindowInsets.ime.getBottom(LocalDensity.current)
     LaunchedEffect(focused, viewport, size, bottom, lastPaste) {
         if (focused && size.height > 0) {
             withFrameNanos { }
+            block.bringIntoView()
             requester.bringIntoView()
         }
     }
     val field = Modifier.fillMaxWidth().bringIntoViewRequester(requester).focusRequester(focus)
-        .onSizeChanged { size = it }.onFocusChanged {
+        .onFocusChanged {
             focused = it.isFocused
             if (focused) onFocused()
         }
-    content(field)
+    Column(
+        Modifier.fillMaxWidth().bringIntoViewRequester(block).onSizeChanged { size = it },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) { content(field) }
 }

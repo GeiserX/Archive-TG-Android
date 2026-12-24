@@ -131,10 +131,7 @@ private fun Sound(
                 } else Icon(painterResource(if (active) R.drawable.ic_pause else R.drawable.ic_play), contentDescription = null)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (!voice) Text(
-                    file.displayName() ?: label, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                if (!voice) FileName(file.displayName() ?: label, MaterialTheme.typography.titleSmall)
                 if (voice) WaveProgress(progress) else LinearProgressIndicator(
                     progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f), drawStopIndicator = {},

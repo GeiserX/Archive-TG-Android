@@ -40,6 +40,10 @@ internal fun PasswordField(model: SignInViewModel, submit: () -> Unit, modifier:
             Text(stringResource(if (model.reveal) R.string.signin_password_hide else R.string.signin_password_show))
         }
     }
+}
+
+@Composable
+internal fun PasswordHelp() {
     Text(
         // The buttons' own labels, so the help always names what is on the screen.
         stringResource(

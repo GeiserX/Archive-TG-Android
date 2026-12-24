@@ -72,6 +72,7 @@ fun ArchiveShell(
     connectionProblem: String? = null,
     onDismissConnectionProblem: () -> Unit = {},
     onRetryConnectionProblem: (() -> Unit)? = null,
+    retryingConnectionProblem: Boolean = false,
     onExitDemo: () -> Unit = {},
 ) {
     val identity = loginKey
@@ -104,6 +105,7 @@ fun ArchiveShell(
                             ErrorBanner(
                                 message = connectionProblem,
                                 onRetry = onRetryConnectionProblem,
+                                retrying = retryingConnectionProblem,
                                 onDismiss = onDismissConnectionProblem,
                                 modifier = Modifier.testTag(ShellTags.CONNECTION_BANNER),
                             )

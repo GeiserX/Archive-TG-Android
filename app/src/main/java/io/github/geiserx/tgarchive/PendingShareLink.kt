@@ -1,25 +1,41 @@
 package io.github.geiserx.tgarchive
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.feature.connect.SharedLink
 
 /**
- * A share link from another app, waiting for Connect to show it. It lives in
- * memory only: a link carries a token, so it never goes into saved state. As a
- * ViewModel of the activity it survives a rotation while the session still
- * restores, and it is gone once Connect took it or the process ends.
+ * A share link from another app, waiting for Connect or Sign In to take it. It
+ * lives in memory only: a link carries a token, so it never goes into saved
+ * state. There is one per process, because Android can start a second activity
+ * for the share, in the task of the app it came from.
  */
-class PendingShareLink : ViewModel() {
+@Stable
+class PendingShareLink {
     var link by mutableStateOf<String?>(null)
         private set
 
-    fun offer(link: String) {
-        this.link = link
+    /** Why the last share brought no link, until the reader closes that message. */
+    var problem by mutableStateOf<ApiError?>(null)
+        private set
+
+    /** The reader knows that the link waits for a sign-out. */
+    var announced by mutableStateOf(false)
+        private set
+
+    fun offer(shared: SharedLink) {
+        announced = false
+        when (shared) {
+            is SharedLink.Link -> { link = shared.url; problem = null }
+            // An earlier link that waits is still good.
+            is SharedLink.Unusable -> problem = shared.error
+        }
     }
 
-    fun consume() {
-        link = null
-    }
+    fun consume() { link = null }
+    fun announce() { announced = true }
+    fun dismissProblem() { problem = null }
 }

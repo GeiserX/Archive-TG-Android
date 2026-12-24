@@ -6,9 +6,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.session.SessionActions
@@ -112,7 +112,7 @@ class ConnectScreenTest {
     }
 
     @Test fun acceptsOnlyExplicitArchiveSharesWithRawNonemptyFragments() {
-        fun view(input: String) = Intent(Intent.ACTION_VIEW, Uri.parse(input)).archiveShareLink()
+        fun view(input: String) = Intent(Intent.ACTION_VIEW, Uri.parse(input)).sharedLink()?.url
         assertEquals("https://archive.example/path#x=1&token=A+b%2F",
             view("tgarchive://archive.example/path#x=1&token=A+b%2F"))
         assertNull(view("https://archive.example?token=ignored"))
@@ -120,6 +120,22 @@ class ConnectScreenTest {
         assertNull(view("file://archive.example#token=x"))
         val text = "https://archive.example#token=A+b%2F"
         assertEquals(text, Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, text).archiveShareLink())
+            .putExtra(Intent.EXTRA_TEXT, text).sharedLink()?.url)
+    }
+
+    private val SharedLink.url get() = (this as? SharedLink.Link)?.url
+    private fun sent(text: String) = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).sharedLink()
+
+    @Test fun findsALinkInsideAMessageAndSaysWhyOneCannotOpen() {
+        val link = "https://archive.example/a#token=A+b%2F"
+        for (text in listOf("Family archive\n$link", "Open ($link).", "\u00ab$link\u00bb, please", "see https://example.com then $link!")) {
+            assertEquals(link, sent(text)?.url)
+        }
+        fun error(text: String) = (sent(text) as SharedLink.Unusable).error
+        assertEquals(ApiError.InvalidLink, error("no link at all"))
+        assertEquals(ApiError.InvalidLink, error(""))
+        assertEquals(ApiError.InvalidLink, error("https://archive.example/"))
+        assertEquals(ApiError.HttpsRequired, error("http://archive.example/#token=x"))
+        assertNull(Intent(Intent.ACTION_MAIN).sharedLink())
     }
 }

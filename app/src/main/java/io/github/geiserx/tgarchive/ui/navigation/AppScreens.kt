@@ -61,6 +61,7 @@ private const val FAILURE_MS = 10_000L
  * Things that live above one screen live here:
  * - one [ViewerTargets] per session, which the thread fills before it opens
  *   the viewer and the viewer reads back;
+ * - one [KnownChats] per session, which the lists fill and the thread's header reads;
  * - [chatsChanged], bumped when a thread or a forum finds its chat gone (404), so the
  *   chat lists load again instead of showing a chat that no longer exists.
  */
@@ -75,21 +76,23 @@ class AppScreens(
     /** Grows by one each time a chat turned out to be gone. */
     val chatsChanged: StateFlow<Long> = changed.asStateFlow()
 
-    private var targets: Pair<Long, ViewerTargets>? = null
+    private class Kept(val generation: Long, val targets: ViewerTargets = ViewerTargets(), val known: KnownChats = KnownChats())
+    private var kept: Kept? = null
 
-    /** The viewer items of [session]. A new session starts with none. */
-    fun viewerTargets(session: Session): ViewerTargets {
-        targets?.let { (generation, kept) -> if (generation == session.generation) return kept }
-        return ViewerTargets().also { targets = session.generation to it }
-    }
+    /** What the screens of [session] share. A new session starts with nothing. */
+    private fun kept(session: Session): Kept =
+        kept?.takeIf { it.generation == session.generation } ?: Kept(session.generation).also { kept = it }
+
+    /** The viewer items of [session]. */
+    fun viewerTargets(session: Session): ViewerTargets = kept(session).targets
 
     /**
-     * Drops the viewer items of any session but [generation] (null: none is
+     * Drops the viewer items and known chats of any session but [generation] (null: none is
      * active), so an ended session's media rows do not stay in memory. A
      * rotation keeps the same session, so it keeps them.
      */
     fun keepViewerTargetsOf(generation: Long?) {
-        if (targets?.first != generation) targets = null
+        if (kept?.generation != generation) kept = null
     }
 
     @Composable
@@ -101,7 +104,7 @@ class AppScreens(
         onBack: (() -> Unit)?,
     ) {
         val changes by chatsChanged.collectAsStateWithLifecycle()
-        ChatListScreen(session, archived, selected, onOpen, onBack, refreshKey = changes)
+        ChatListScreen(session, archived, selected, onOpen, onBack, refreshKey = changes, onChat = kept(session).known::add)
     }
 
     @Composable
@@ -111,11 +114,19 @@ class AppScreens(
         selected: Route.Thread?,
         onOpen: (Route) -> Unit,
         onBack: () -> Unit,
-    ) = TopicsScreen(
-        session, ref, selected, onOpen, onBack,
-        // A forum that went away (404) is gone from the chat list too.
-        onUnavailable = { changed.value += 1 },
-    )
+    ) {
+        val known = kept(session).known
+        TopicsScreen(
+            session, ref, selected, onOpen, onBack,
+            // A forum that went away (404) is gone from the chat list too.
+            onUnavailable = { changed.value += 1 },
+            known = known[ref],
+            onTopic = { chat, topic ->
+                chat?.let(known::add)
+                known.add(ref, topic)
+            },
+        )
+    }
 
     @Composable
     override fun Thread(
@@ -135,6 +146,8 @@ class AppScreens(
             onBack = onBack,
             onClose = onClose,
             playback = playback,
+            known = kept(session).known[route.ref],
+            topic = kept(session).known.topic(route.ref, route.topicId),
             onMedia = { target, loaded ->
                 val key = target.key
                 if (target.isViewable() && key != null) {
@@ -173,7 +186,7 @@ class AppScreens(
 
     @Composable
     override fun Search(session: Session, selected: Route.Thread?, onOpen: (Route) -> Unit) =
-        SearchScreen(session, selected, onOpen)
+        SearchScreen(session, selected, onOpen, onHit = { kept(session).known.add(it.chat) })
 
     @Composable
     override fun Settings(session: Session, onOpen: (Route) -> Unit) =

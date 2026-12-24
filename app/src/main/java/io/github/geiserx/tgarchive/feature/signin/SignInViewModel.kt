@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
+import io.github.geiserx.tgarchive.api.showingRetry
 import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.SessionActions
 import kotlinx.coroutines.launch
@@ -31,6 +32,20 @@ class SignInViewModel : ViewModel() {
 
     var reveal by mutableStateOf(false)
     var share by mutableStateOf(false)
+        private set
+
+    /** Switches between Account and Share link. An error belongs to the way that failed; too many attempts count for both. */
+    fun choose(link: Boolean) {
+        if (link != share && error != ApiError.RateLimited) error = null
+        share = link
+    }
+
+    /** Fills in a share link from another app. */
+    fun open(link: String) {
+        choose(link = true)
+        paste(link)
+    }
+
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<ApiError?>(null)
@@ -51,12 +66,15 @@ class SignInViewModel : ViewModel() {
 
     fun submit(actions: SessionActions, limited: Boolean) {
         if (!canSubmit(limited)) return
+        val retry = error != null
         error = null
         busy = true
         viewModelScope.launch {
             try {
-                if (share) actions.signInWithToken(token.text.trim())
-                else actions.signIn(username.trim(), password.text.toString())
+                showingRetry(retry) {
+                    if (share) actions.signInWithToken(token.text.trim())
+                    else actions.signIn(username.trim(), password.text.toString())
+                }
                 clear()
             } catch (failure: ArchiveException) {
                 error = failure.error

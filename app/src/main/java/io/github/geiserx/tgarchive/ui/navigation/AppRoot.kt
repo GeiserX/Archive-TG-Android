@@ -12,17 +12,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -33,14 +39,21 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
+import io.github.geiserx.tgarchive.PendingShareLink
 import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.RETRY_SHOWS_MS
+import io.github.geiserx.tgarchive.api.canRetry
 import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.feature.connect.ConnectScreen
+import io.github.geiserx.tgarchive.feature.settings.SettingsViewModel
 import io.github.geiserx.tgarchive.feature.signin.SignInScreen
 import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionStore
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Test tags of the root phases. */
@@ -54,6 +67,9 @@ object RootTags {
     const val CLEAR_FAILED = "root.clearFailed"
     const val CLEAR_RETRY = "root.clearFailed.retry"
 
+    /** What a share from another app needs before it opens. */
+    const val SHARE_LINK = "root.shareLink"
+
     /** The storage warning above Connect and Sign In. */
     const val CONNECTION_BANNER = "root.connectionBanner"
 }
@@ -65,9 +81,9 @@ object RootTags {
  * sign-in form, and a new session replaces the whole shell: nothing a screen
  * remembered carries over (iOS RootView).
  *
- * @param pendingLink a share link that arrived from another app. It waits in
- *   memory until Connect shows it for the user to confirm; it never replaces a
- *   signed-in session.
+ * @param pending a share link that arrived from another app. Sign In takes one
+ *   for its server, Connect any other. It never replaces a signed-in session:
+ *   the reader hears what to do, and it waits.
  * @param imageLoaderFor builds the image loader of a session (lane D), or null.
  *
  * A warning from restore (the saved login could not be read or deleted) shows
@@ -80,14 +96,30 @@ fun AppRoot(
     store: SessionStore,
     screens: ShellScreens,
     modifier: Modifier = Modifier,
-    pendingLink: String? = null,
-    onLinkConsumed: () -> Unit = {},
+    pending: PendingShareLink = remember { PendingShareLink() },
     imageLoaderFor: (Session) -> ImageLoader? = { null },
 ) {
     val phase by store.phase.collectAsStateWithLifecycle()
     val problem by store.connectionProblem.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     LaunchedEffect(store) { store.restore() }
+    var retrying by remember { mutableStateOf(false) }
+    fun retry(action: suspend () -> Unit) {
+        if (retrying) return
+        retrying = true
+        scope.launch {
+            try {
+                // Long enough to be seen, also when it fails at once.
+                coroutineScope {
+                    launch { delay(RETRY_SHOWS_MS) }
+                    action()
+                }
+            } finally {
+                retrying = false
+            }
+        }
+    }
+    ShareLinkNotice(pending, (phase as? Phase.Ready)?.session)
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (val current = phase) {
@@ -96,15 +128,15 @@ fun AppRoot(
             }
             Phase.Connect -> WithWarning(problem?.message(), store::dismissConnectionProblem) {
                 Box(Modifier.fillMaxSize().testTag(RootTags.CONNECT)) {
-                    ConnectScreen(store, incomingLink = pendingLink, onLinkConsumed = onLinkConsumed)
+                    ConnectScreen(store, incomingLink = pending.link, onLinkConsumed = pending::consume)
                 }
             }
             is Phase.SignIn -> WithWarning(problem?.message(), store::dismissConnectionProblem) {
                 Box(Modifier.fillMaxSize().testTag(RootTags.SIGN_IN)) {
-                    SignInScreen(store, current)
+                    SignInScreen(store, current, incomingLink = pending.link, onLinkConsumed = pending::consume)
                 }
             }
-            is Phase.ClearFailed -> ClearFailed(onRetry = { scope.launch { store.signOut() } })
+            is Phase.ClearFailed -> ClearFailed(retrying) { retry { store.signOut() } }
             is Phase.Ready -> {
                 // Keyed by login, not generation: a login restored after process
                 // death finds its saved place again (rememberLoginKey).
@@ -122,10 +154,9 @@ fun AppRoot(
                             imageLoader = imageLoaderFor(session),
                             connectionProblem = problem?.message(),
                             onDismissConnectionProblem = store::dismissConnectionProblem,
-                            onRetryConnectionProblem = {
-                                store.dismissConnectionProblem()
-                                scope.launch { store.retryVerification() }
-                            },
+                            onRetryConnectionProblem = { retry { store.retryVerification() } }
+                                .takeIf { problem?.canRetry == true },
+                            retryingConnectionProblem = retrying,
                             onExitDemo = { scope.launch { store.signOut() } },
                         )
                     }
@@ -135,12 +166,31 @@ fun AppRoot(
     }
 }
 
+/** Says why a share from another app opens nothing now: it has no usable link, or a [session] is open. */
+@Composable
+private fun ShareLinkNotice(pending: PendingShareLink, session: Session?) {
+    val problem = pending.problem
+    val text = when {
+        problem != null -> if (problem == ApiError.InvalidLink) stringResource(R.string.share_link_none) else problem.message()
+        session != null && pending.link != null && !pending.announced ->
+            stringResource(R.string.share_link_signed_in, stringResource(SettingsViewModel.exitAction(session).label))
+        else -> return
+    }
+    val close = if (problem != null) pending::dismissProblem else pending::announce
+    AlertDialog(
+        onDismissRequest = close,
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.chat_unavailable_ok)) } },
+        modifier = Modifier.testTag(RootTags.SHARE_LINK),
+    )
+}
+
 /**
  * Blocks the app while a saved login that should be gone is still on the
  * device. Retry deletes it again; only then does Connect or Sign In show.
  */
 @Composable
-private fun ClearFailed(onRetry: () -> Unit) {
+private fun ClearFailed(retrying: Boolean, onRetry: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(24.dp).testTag(RootTags.CLEAR_FAILED),
@@ -159,8 +209,8 @@ private fun ClearFailed(onRetry: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
-        Button(onClick = onRetry, modifier = Modifier.testTag(RootTags.CLEAR_RETRY)) {
-            Text(stringResource(R.string.banner_retry))
+        Button(onClick = onRetry, modifier = Modifier.testTag(RootTags.CLEAR_RETRY), enabled = !retrying) {
+            if (retrying) CircularProgressIndicator(Modifier.size(24.dp)) else Text(stringResource(R.string.banner_retry))
         }
     }
 }

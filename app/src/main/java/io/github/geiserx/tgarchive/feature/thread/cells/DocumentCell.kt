@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -84,10 +83,7 @@ internal fun DocumentCell(
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                file.displayName() ?: stringResource(R.string.preview_kind_document),
-                maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall,
-            )
+            FileName(file.displayName() ?: stringResource(R.string.preview_kind_document), MaterialTheme.typography.titleSmall)
             val size = file.fileSize?.takeIf { it > 0 }?.let { Formatter.formatFileSize(LocalContext.current, it) }
             FlowWithFooter(footer, Modifier.fillMaxWidth()) {
                 val muted = MaterialTheme.colorScheme.onSurfaceVariant

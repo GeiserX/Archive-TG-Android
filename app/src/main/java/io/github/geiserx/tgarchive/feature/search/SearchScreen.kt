@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
-import io.github.geiserx.tgarchive.api.message
+import io.github.geiserx.tgarchive.api.model.SearchResult
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.shared.EmptyState
@@ -50,7 +50,7 @@ import io.github.geiserx.tgarchive.ui.shared.SearchField
  * The Search tab, as the shell places it (`ShellScreens.Search`): every
  * message the login sees, searched on the server. A hit opens its chat at the
  * message through [onOpen]; the shell shows it on top of the results on a
- * phone and beside them on a wide window. [selected] is the thread open
+ * phone and beside them on a wide window. [onHit] gets that hit first. [selected] is the thread open
  * beside the list, for the selected-row tint; null on a phone.
  *
  * The ViewModel holds the query and the rows, so both survive rotation and
@@ -63,9 +63,10 @@ fun SearchScreen(
     selected: Route.Thread?,
     onOpen: (Route) -> Unit,
     modifier: Modifier = Modifier,
+    onHit: (SearchResult) -> Unit = {},
 ) {
     val viewModel = viewModel { SearchViewModel(session.repository) }
-    SearchScreen(viewModel, selected, onOpen, modifier)
+    SearchScreen(viewModel, selected, onOpen, modifier, onHit = onHit)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,6 +77,7 @@ fun SearchScreen(
     onOpen: (Route) -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    onHit: (SearchResult) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // A new search starts at its first hit. Only an opaque revision of the
@@ -111,7 +113,7 @@ fun SearchScreen(
             modifier = Modifier.testTag(SearchTags.FIELD),
         )
         state.error?.let { error ->
-            ErrorBanner(error.message(), onRetry = viewModel::retry)
+            ErrorBanner(error, onRetry = viewModel::retry)
         }
         if (!state.indexed) {
             ErrorBanner(stringResource(R.string.search_not_indexed), Modifier.testTag(SearchTags.NOT_INDEXED))
@@ -131,6 +133,7 @@ fun SearchScreen(
                             // One tap opens the hit; the keyboard goes away with it.
                             keyboard?.hide()
                             focus.clearFocus()
+                            onHit(hit)
                             onOpen(route)
                         },
                     )

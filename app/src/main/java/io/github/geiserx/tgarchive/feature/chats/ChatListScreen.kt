@@ -91,7 +91,8 @@ object ChatListTags {
  * button (the tab root).
  *
  * A new [refreshKey] loads the list again, for a chat another screen found
- * gone. The value seen last is saved, so a rotation does not reload.
+ * gone. The value seen last is saved, so a rotation does not reload. [onChat]
+ * gets the row that opens, so its screen has a name at once.
  */
 @Composable
 fun ChatList(
@@ -102,6 +103,7 @@ fun ChatList(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     refreshKey: Long = 0L,
+    onChat: (Chat) -> Unit = {},
 ) {
     val viewModel = viewModel(key = "chats-${session.generation}-$archived") {
         ChatListViewModel(session.repository, archived)
@@ -113,7 +115,7 @@ fun ChatList(
             viewModel.model.refresh()
         }
     }
-    ChatListContent(viewModel.model, selected, onOpen, onBack, modifier)
+    ChatListContent(viewModel.model, selected, onOpen, onBack, modifier, onChat)
 }
 
 /** The list for [model]; split out so tests can drive it with a fake repository. */
@@ -125,6 +127,7 @@ internal fun ChatListContent(
     onOpen: (Route) -> Unit,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onChat: (Chat) -> Unit = {},
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     // The search text stays in the model's memory; the folder is not private
@@ -182,7 +185,7 @@ internal fun ChatListContent(
                 modifier = Modifier.testTag(ChatListTags.SEARCH),
             )
             state.error?.let { error ->
-                ErrorBanner(error.listMessage(), onRetry = model::retry)
+                ErrorBanner(error, onRetry = model::retry)
             }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
@@ -211,7 +214,10 @@ internal fun ChatListContent(
                         ChatRow(
                             chat = chat,
                             selected = route is Route.Thread && route.isSameScreen(selected),
-                            onClick = { open(route) },
+                            onClick = {
+                                onChat(chat)
+                                open(route)
+                            },
                         )
                     }
                     if (state.hasMore && state.error == null) {

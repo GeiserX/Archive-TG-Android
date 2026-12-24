@@ -126,9 +126,13 @@ internal fun ConnectForm(
                         autoCorrectEnabled = false, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { submit() }),
                 )
+                if (model.hasLink) Text(
+                    stringResource(R.string.connect_link_ready), Modifier.testTag("connect.linkReady"),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 Text(stringResource(R.string.connect_address_footer), style = MaterialTheme.typography.bodySmall, color = muted)
                 model.error?.let { error ->
-                    ErrorBanner(error.message(), onRetry = submit)
+                    ErrorBanner(error, onRetry = submit, message = error.message(connecting = true))
                     if (error == ApiError.SetupRequired) {
                         TextButton(onClick = {
                             open("https://github.com/GeiserX/Telegram-Archive/blob/main/docs/viewer/access.md")

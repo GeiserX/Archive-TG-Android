@@ -2,8 +2,8 @@ package io.github.geiserx.tgarchive.feature.signin
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
@@ -130,5 +130,33 @@ class SignInScreenTest {
         node("linkTab").performScrollTo().performClick()
         node("submit").performClick()
         compose.runOnIdle { assertEquals("A+b%2F".repeat(80), sent) }
+    }
+
+    @Test fun theButtonsUnderAFocusedFieldStayAboveSignIn() {
+        model.bind(phase, "reader")
+        val height = mutableStateOf(700.dp)
+        compose.setContent {
+            TGArchiveTheme { SignInForm(model, phase, FormActions(), false, Modifier.height(height.value)) {} }
+        }
+        fun assertAbove(vararg buttons: String) {
+            // The keyboard takes the lower part of the window.
+            for (window in listOf(340.dp, 380.dp, 420.dp)) {
+                compose.runOnIdle { height.value = window }
+                compose.waitForIdle()
+                val submit = node("submit").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                for (button in buttons) {
+                    val shown = node(button).assertIsDisplayed().fetchSemanticsNode()
+                    assertTrue("$button at $window", shown.boundsInRoot.bottom <= submit.top + 1f)
+                    assertEquals("$button is cut at $window", shown.size.height.toFloat(), shown.boundsInRoot.height, 1f)
+                }
+                compose.runOnIdle { height.value = 700.dp }
+                compose.waitForIdle()
+            }
+        }
+        node("password").performScrollTo().performClick()
+        assertAbove("password", "pastePassword", "reveal")
+        node("linkTab").performScrollTo().performClick()
+        node("token").performScrollTo().performClick()
+        assertAbove("pasteToken")
     }
 }

@@ -49,8 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.Topic
-import io.github.geiserx.tgarchive.feature.chats.listMessage
 import io.github.geiserx.tgarchive.feature.chats.selectedRowBackground
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
@@ -82,6 +82,8 @@ private const val LARGE_FONT_SCALE = 1.5f
  * no unrelated message shows. [selected] tints the topic open beside the list.
  * [onUnavailable] runs once when the forum turns out to be gone (404), so the
  * shell can load the chat lists again; the reader then leaves with OK or Back.
+ * [known] is the forum as the list had it, for the title until it loads.
+ * [onTopic] gets the forum, once loaded, and the topic that opens.
  */
 @Composable
 fun Topics(
@@ -92,11 +94,13 @@ fun Topics(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onUnavailable: () -> Unit = {},
+    known: Chat? = null,
+    onTopic: (Chat?, Topic) -> Unit = { _, _ -> },
 ) {
     val viewModel = viewModel(key = "topics-${session.generation}-$ref") {
         TopicListViewModel(session.repository, ref)
     }
-    TopicsContent(viewModel.model, selected, onOpen, onBack, modifier, onUnavailable)
+    TopicsContent(viewModel.model, selected, onOpen, onBack, modifier, onUnavailable, known, onTopic)
 }
 
 /** The list for [model]; split out so tests can drive it with a fake repository. */
@@ -109,6 +113,8 @@ internal fun TopicsContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onUnavailable: () -> Unit = {},
+    known: Chat? = null,
+    onTopic: (Chat?, Topic) -> Unit = { _, _ -> },
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.open() }
@@ -130,7 +136,7 @@ internal fun TopicsContent(
             TopAppBar(
                 title = {
                     Text(
-                        text = state.chat?.displayTitle?.text() ?: stringResource(R.string.chats_forum),
+                        text = (state.chat ?: known?.takeIf { !state.unavailable })?.displayTitle?.text() ?: stringResource(R.string.chats_forum),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag(TopicListTags.TITLE),
@@ -145,7 +151,7 @@ internal fun TopicsContent(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            state.error?.let { ErrorBanner(it.listMessage(), onRetry = model::refresh) }
+            state.error?.let { ErrorBanner(it, onRetry = model::retry) }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
                 onRefresh = model::refresh,
@@ -158,7 +164,10 @@ internal fun TopicsContent(
                             topic = topic,
                             selected = selected != null && selected.ref == route.ref &&
                                 selected.topicId == route.topicId && selected.anchor == null,
-                            onClick = { onOpen(route) },
+                            onClick = {
+                                onTopic(state.chat, topic)
+                                onOpen(route)
+                            },
                         )
                     }
                 }

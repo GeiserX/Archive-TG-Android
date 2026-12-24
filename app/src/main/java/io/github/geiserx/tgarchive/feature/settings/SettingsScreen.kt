@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
-import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.api.model.ArchiveStats
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
@@ -138,7 +137,7 @@ fun SettingsScreen(
         theme = theme,
         onRefresh = { model.load(refresh = true) },
         onRetry = model::retry,
-        onClearCache = model::clearCache,
+        onClearCache = { model.clearCache() },
         onLanguage = {
             language = it
             AppLanguage.select(it)
@@ -188,7 +187,7 @@ internal fun SettingsContent(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            state.error?.let { ErrorBanner(it.message(), onRetry = onRetry) }
+            state.error?.let { ErrorBanner(it, onRetry = onRetry) }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
                 onRefresh = onRefresh,

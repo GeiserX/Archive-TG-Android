@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
+import io.github.geiserx.tgarchive.api.showingRetry
 import io.github.geiserx.tgarchive.session.ServerAddress
 import io.github.geiserx.tgarchive.session.SessionActions
 import java.net.InetAddress
@@ -27,7 +28,10 @@ class ConnectViewModel(
         private set
     // A lookup can outlive the activity that started it. Let the current form launch the prompt.
     var permissionPending by mutableStateOf(false)
-    private var link: String? = null
+    private var link by mutableStateOf<String?>(null)
+
+    /** The form holds a share link, so Continue goes on with it. */
+    val hasLink: Boolean get() = link != null
 
     fun edit(value: String) {
         if (busy) return
@@ -68,7 +72,16 @@ class ConnectViewModel(
                 requestPermission()
                 return@runBusy
             }
-            actions.connect(input)
+            try {
+                actions.connect(input)
+            } catch (failure: ArchiveException) {
+                // Never tried over http instead: a password would then go unprotected without the reader's choice.
+                val guessed = "://" !in input.substringBefore('#').substringBefore('?')
+                if (guessed && server.isLocal && (failure.error == ApiError.Offline || failure.error == ApiError.Timeout)) {
+                    throw ArchiveException(ApiError.NoHttps)
+                }
+                throw failure
+            }
             address = server.base
             link = null
         }
@@ -94,10 +107,11 @@ class ConnectViewModel(
     private fun runBusy(action: suspend () -> Unit) {
         if (busy) return
         busy = true
+        val retry = error != null
         error = null
         viewModelScope.launch {
             try {
-                action()
+                showingRetry(retry) { action() }
             } catch (failure: ArchiveException) {
                 error = failure.error
             } finally {

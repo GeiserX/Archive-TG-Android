@@ -31,4 +31,14 @@ class ServerAddressTest {
             assertThrows(ArchiveException::class.java) { ServerAddress.parse(bad) }
         }
     }
+
+    @Test fun theNameShowsAPortOnlyWhenItIsNotTheUsualOne() {
+        for ((input, name) in listOf(
+            "archive.example" to "archive.example",
+            "https://archive.example:443/a" to "archive.example",
+            "archive.example:8443/a" to "archive.example:8443",
+            "http://nas.local:80" to "nas.local",
+            "http://[::1]:8080/a" to "[::1]:8080",
+        )) assertEquals(name, ServerAddress.parse(input).name)
+    }
 }

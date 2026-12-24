@@ -23,8 +23,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.message
+import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.Message
+import io.github.geiserx.tgarchive.api.model.Topic
 import io.github.geiserx.tgarchive.feature.thread.cells.CellContext
+import io.github.geiserx.tgarchive.feature.topics.titleText
 import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.media.Playback
 import io.github.geiserx.tgarchive.session.Session
@@ -40,6 +44,7 @@ import java.time.ZoneId
  *
  * [onMedia] gets the tapped item and the media of every message the thread
  * has loaded, in thread order, so the viewer can swipe to its neighbours.
+ * [known] and [topic] are what the list had, for the header until the thread's own answer.
  * [onSaveAs] adds Save As to document cells; null leaves it out.
  */
 @Composable
@@ -50,7 +55,8 @@ fun ThreadScreen(
     onBack: (() -> Unit)?,
     onClose: () -> Unit,
     playback: Playback,
-    title: String? = null,
+    known: Chat? = null,
+    topic: Topic? = null,
     onMedia: (target: MediaTarget, loaded: List<MediaTarget>) -> Unit = { target, _ ->
         target.media.id?.let { onOpen(Route.Viewer(target.ref, target.messageId, it)) }
     },
@@ -62,7 +68,7 @@ fun ThreadScreen(
     videoSurface: (@Composable (MediaTarget) -> Unit)? = null,
 ) {
     val model = viewModel<ThreadViewModel>(key = "${session.generation}:${RouteCodec.encode(route)}") {
-        ThreadViewModel(session.repository, route)
+        ThreadViewModel(session.repository, route, topic = topic)
     }
     val state by key(model) { model.state.collectAsStateWithLifecycle() }
     // Restore before the first fetch. The first placement uses serial 1, and only a
@@ -88,9 +94,14 @@ fun ThreadScreen(
         Column(
             Modifier.fillMaxSize().background(ArchiveTheme.colors.threadBackground).imePadding(),
         ) {
-            ThreadHeader(title, state.chat, onBack)
+            ThreadHeader(state.chat ?: known.takeIf { !state.unavailable }, state.topic?.titleText(), onBack)
             val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            state.error?.let { ErrorBanner(threadError(it), sides, onRetry = model::retry) }
+            state.error?.let {
+                ErrorBanner(
+                    it, onRetry = model::retry, modifier = sides,
+                    message = if (it == ApiError.AccessDenied) stringResource(R.string.chat_unavailable) else it.message(),
+                )
+            }
             Box(sides.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
                     state.unavailable -> Unavailable(onClose)
@@ -204,25 +215,6 @@ private fun ThreadList(
             }
         }
     }
-}
-
-@Composable
-private fun threadError(error: ApiError): String {
-    if (error is ApiError.Http) return stringResource(R.string.api_error_server, error.status)
-    return stringResource(when (error) {
-        ApiError.SessionEnded -> R.string.api_error_unauthorized
-        ApiError.NotFound -> R.string.api_error_not_found
-        ApiError.Offline -> R.string.api_error_offline
-        ApiError.Tls -> R.string.api_error_certificate
-        ApiError.Timeout -> R.string.api_error_timed_out
-        ApiError.RateLimited -> R.string.api_error_rate_limited
-        ApiError.DatabaseUnavailable -> R.string.api_error_server_unavailable
-        ApiError.SetupRequired -> R.string.api_error_setup_required
-        ApiError.DownloadsDisabled -> R.string.api_error_forbidden
-        ApiError.Decoding -> R.string.api_error_decoding
-        ApiError.AccessDenied -> R.string.chat_unavailable
-        else -> R.string.api_error_bad_request
-    })
 }
 
 /** The media of [this] messages in their order, as the viewer pages through them. */

@@ -67,10 +67,13 @@ internal object ThreadHeaderTags {
     const val SUBTITLE = "thread.subtitle"
 }
 
-/** Who the thread is with. Its own surface, up behind the status bar, sets it apart from the messages. */
+/**
+ * Who the thread is with: the [topic] with its group under it, or the chat.
+ * Its own surface, up behind the status bar, sets it apart from the messages.
+ */
 @Composable
-internal fun ThreadHeader(title: String?, chat: Chat?, onBack: (() -> Unit)?) {
-    val name = title.nonBlank() ?: chat?.keptTitle
+internal fun ThreadHeader(chat: Chat?, topic: String?, onBack: (() -> Unit)?) {
+    val name = chat?.keptTitle
     Row(
         Modifier.fillMaxWidth().background(ArchiveTheme.colors.threadHeader)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
@@ -89,12 +92,13 @@ internal fun ThreadHeader(title: String?, chat: Chat?, onBack: (() -> Unit)?) {
             )
         }
         Column(Modifier.weight(1f).padding(start = 12.dp).semantics(mergeDescendants = true) { heading() }) {
-            if (name != null) Text(
-                name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium,
-            )
+            (topic ?: name)?.let {
+                Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+            }
             val subtitle = chat?.subtitle ?: ChatSubtitle.DeletedAccount.takeIf { chat != null && name == null }
-            if (subtitle != null) Text(
-                subtitle.text(), Modifier.testTag(ThreadHeaderTags.SUBTITLE), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            val under = if (topic != null) name else subtitle?.text()
+            if (under != null) Text(
+                under, Modifier.testTag(ThreadHeaderTags.SUBTITLE), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

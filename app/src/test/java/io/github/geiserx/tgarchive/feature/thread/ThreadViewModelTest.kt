@@ -170,10 +170,40 @@ class ThreadViewModelTest {
         assertNull(model.state.value.error)
     }
 
+    @Test fun aTopicFindsItsNameAndAFailureCostsNothingElse() = runTest(main) {
+        repo.respond = { page(20) }
+        val named = model()
+        named.open()
+        advanceUntilIdle()
+        assertEquals("Routes", named.state.value.topic?.title)
+
+        repo.topicsError = ApiError.Offline
+        val unnamed = model()
+        unnamed.open()
+        advanceUntilIdle()
+        assertNull(unnamed.state.value.topic)
+        assertNull(unnamed.state.value.error)
+        assertEquals(listOf(20L), unnamed.state.value.window.messages.map { it.id })
+    }
+
+    @Test fun aRetryHidesTheErrorLongEnoughToBeSeen() = runTest(main) {
+        val model = model()
+        repo.respond = { throw ArchiveException(ApiError.Offline) }
+        model.open()
+        advanceUntilIdle()
+        model.retry()
+        advanceTimeBy(RETRY_SHOWS_MS - 100)
+        runCurrent()
+        assertNull(model.state.value.error)
+        advanceUntilIdle()
+        assertEquals(ApiError.Offline, model.state.value.error)
+    }
+
     private class TestRepository : ArchiveRepository {
         val calls = mutableListOf<Cursor>()
         var metadataCalls = 0
         var metadataError: ApiError? = null
+        var topicsError: ApiError? = null
         lateinit var respond: suspend (Cursor) -> MessagePage
 
         override suspend fun chat(ref: String): Chat {
@@ -193,7 +223,10 @@ class ThreadViewModelTest {
         override suspend fun chats(limit: Int, offset: Int, search: String?, archived: Boolean?, folderId: Long?) = error("unused")
         override suspend fun folders() = error("unused")
         override suspend fun archivedCount() = error("unused")
-        override suspend fun topics(ref: String) = error("unused")
+        override suspend fun topics(ref: String): List<Topic> {
+            topicsError?.let { throw ArchiveException(it) }
+            return listOf(Topic(id = 1, title = "General"), Topic(id = 70, title = "Routes"))
+        }
         override suspend fun search(query: String, limit: Int, offset: Int) = error("unused")
         override suspend fun stats() = error("unused")
         override fun source(request: MediaRequest) = error("unused")

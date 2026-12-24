@@ -1,12 +1,14 @@
 package io.github.geiserx.tgarchive.ui.shared
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.canRetry
+import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
@@ -40,7 +45,8 @@ import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
  * over the first row): `Column { message?.let { ErrorBanner(it, onRetry = ...) }; content() }`.
  * Pass null for an action the screen does not offer. A cancelled request is
  * not an error: the caller shows no banner for it. With [good] it says that
- * something worked, with a check mark instead of the warning sign.
+ * something worked, with a check mark instead of the warning sign. While
+ * [retrying], progress takes the place of Retry.
  *
  * At large font scales the actions move under the sentence, so the sentence
  * keeps the full width and Retry stays a full-size target.
@@ -52,6 +58,7 @@ fun ErrorBanner(
     onRetry: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null,
     good: Boolean = false,
+    retrying: Boolean = false,
 ) {
     val stacked = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     Surface(
@@ -74,7 +81,7 @@ fun ErrorBanner(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BannerActions(onRetry, onDismiss)
+                    BannerActions(onRetry, onDismiss, retrying)
                 }
             }
         } else {
@@ -83,17 +90,23 @@ fun ErrorBanner(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BannerMessage(message, good, Modifier.weight(1f).padding(vertical = 8.dp))
-                BannerActions(onRetry, onDismiss)
+                BannerActions(onRetry, onDismiss, retrying)
             }
         }
     }
 }
+
+/** The banner of [error], with a Retry only where the same try can work. */
+@Composable
+fun ErrorBanner(error: ApiError, onRetry: (() -> Unit)?, modifier: Modifier = Modifier, message: String = error.message()) =
+    ErrorBanner(message, modifier, onRetry = onRetry.takeIf { error.canRetry })
 
 /** Test tags, so every lane's tests find the banner the same way. */
 object ErrorBannerTags {
     const val BANNER = "banner"
     const val MESSAGE = "banner.message"
     const val RETRY = "banner.retry"
+    const val RETRYING = "banner.retrying"
     const val DISMISS = "banner.dismiss"
 }
 
@@ -121,8 +134,12 @@ private fun BannerMessage(message: String, good: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun BannerActions(onRetry: (() -> Unit)?, onDismiss: (() -> Unit)?) {
-    if (onRetry != null) {
+private fun BannerActions(onRetry: (() -> Unit)?, onDismiss: (() -> Unit)?, retrying: Boolean) {
+    if (retrying) {
+        Box(Modifier.size(ArchiveDimens.minTouchTarget).testTag(ErrorBannerTags.RETRYING), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(24.dp))
+        }
+    } else if (onRetry != null) {
         TextButton(
             onClick = onRetry,
             modifier = Modifier

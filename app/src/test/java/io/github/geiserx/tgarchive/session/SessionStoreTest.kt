@@ -593,6 +593,38 @@ class SessionStoreTest {
         vault.failClear = false
     }
 
+    @Test fun aVisitToAnotherServerKeepsTheUsername() = runBlocking {
+        val store = store(this)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        assertEquals("the port is not the usual one", "${server.hostName}:${server.port}", store.ready().host)
+        reply("""{"success":true}""")
+        store.signOut()
+        assertEquals("reader", store.lastUsername)
+
+        reply(signedOut)
+        store.connect(server.url("/other").toString())
+        assertNull("another server's username", store.lastUsername)
+        reply(signedOut)
+        store.connect(base)
+        assertEquals("reader", store.lastUsername)
+    }
+
+    @Test fun aFewServersKeepTheirUsernames() {
+        var hints = Hints()
+        for (n in 1..7) hints = hints.at("s$n", "u$n")
+        assertEquals("s7", hints.base)
+        assertEquals(listOf("s3", "s4", "s5", "s6"), hints.others.keys.toList())
+        assertNull(hints.at("s1").username)
+        val back = hints.at("s3")
+        assertEquals("u3", back.username)
+        assertEquals("the one used last stays longest", listOf("s4", "s5", "s6", "s7"), back.others.keys.toList())
+        assertEquals("u3", back.at("s3").username)
+    }
+
     private class MemoryVault : SessionVault {
         var saved: StoredSession? = null
         var last = Hints()

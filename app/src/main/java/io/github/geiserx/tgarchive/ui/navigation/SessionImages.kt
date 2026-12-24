@@ -11,6 +11,7 @@ import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import coil3.intercept.Interceptor
 import coil3.map.Mapper
+import coil3.memory.MemoryCache
 import coil3.network.DeDupeConcurrentRequestStrategy
 import coil3.network.NetworkClient
 import coil3.network.NetworkFetcher
@@ -26,6 +27,7 @@ import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.media.MediaPolicy
 import io.github.geiserx.tgarchive.session.Session
+import io.github.geiserx.tgarchive.ui.shared.Avatar
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -58,8 +60,9 @@ import okio.buffer
  *   `file:///android_asset/<path>`.
  * - Coil's service loader is off, so no fetcher with Coil's default client
  *   joins in, and there is no Coil disk cache: the session's HTTP cache holds
- *   the files and is wiped with the session. The memory cache is off too, so
- *   every image goes past the server's access check (the HTTP cache revalidates).
+ *   the files and is wiped with the session. Requests do not use the memory cache
+ *   either, so every image goes past the server's access check (the HTTP cache
+ *   revalidates). Only [Avatar] keeps its pictures there, to show while that check runs.
  *
  * Downloads stay bounded. Coil runs one request per URL at a time, and the
  * ones that waited revalidate through the HTTP cache. At most [LIST_ORIGINALS]
@@ -102,6 +105,7 @@ class SessionImages(
         return ImageLoader.Builder(app)
             .serviceLoaderEnabled(false)
             .diskCache(null)
+            .memoryCache { MemoryCache.Builder().maxSizeBytes(AVATAR_BYTES).build() }
             // No pre-network memory hits: a decoded image shows again only after
             // the server lets the request through, so a revoked file stays hidden.
             .memoryCachePolicy(CachePolicy.DISABLED)
@@ -125,6 +129,9 @@ class SessionImages(
 internal val ListOriginal = Extras.Key(default = false)
 
 private const val LIST_ORIGINALS = 3
+
+/** Room for the avatars of a few screens of chats. */
+private const val AVATAR_BYTES = 16L * 1024 * 1024
 
 /** A bigger original stays in the viewer: a list shows its thumbnail. */
 internal const val LIST_ORIGINAL_BYTES = 5L * 1024 * 1024

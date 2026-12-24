@@ -16,6 +16,7 @@ import io.github.geiserx.tgarchive.feature.thread.cells.CellContext
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.time.Instant
 import java.time.LocalDate
@@ -36,13 +37,13 @@ class ThreadScreenTest {
 
     private fun label(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
 
-    private fun render(anchor: Long? = null) {
+    private fun render(anchor: Long? = null, known: Chat? = null, topic: Topic? = null) {
         compose.setContent {
             TGArchiveTheme(darkTheme = true, dynamicColor = false) {
                 Box(if (wide.value) Modifier.size(520.dp, 320.dp) else Modifier.size(340.dp, 520.dp)) {
                     ThreadScreen(
                         session, Route.Thread("chat", topicId = 8, anchor = anchor), {}, null,
-                        { closed = true }, playback, onUnavailable = { unavailable = true },
+                        { closed = true }, playback, known = known, topic = topic, onUnavailable = { unavailable = true },
                     )
                 }
             }
@@ -70,6 +71,31 @@ class ThreadScreenTest {
         compose.onNodeWithContentDescription(label(R.string.chat_jump_to_latest)).performClick()
         assertVisible(200)
         assertTrue(repo.requests.contains(Cursor.Newest))
+    }
+
+    @Test fun aTopicIsTheTitleWithItsGroupUnderIt() {
+        // From a search hit or after a restart, only the route is known.
+        repo.topicName = "Routes"
+        render()
+        assertVisible(200)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Routes").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(ThreadHeaderTags.SUBTITLE, useUnmergedTree = true).assertTextEquals("Group")
+    }
+
+    @Test fun theNameFromTheListShowsWhileTheThreadLoadsAndWhenItFails() {
+        repo.chatFailure = ApiError.Offline
+        repo.failure = ApiError.Offline
+        val gate = CompletableDeferred<Unit>()
+        repo.gate = gate
+        render(known = Chat("chat", "supergroup", title = "Group"), topic = Topic(id = 8, title = "Routes"))
+        fun assertNamed() {
+            compose.onNodeWithText("Routes", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag(ThreadHeaderTags.SUBTITLE, useUnmergedTree = true).assertTextEquals("Group")
+        }
+        assertNamed()
+        gate.complete(Unit)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(ErrorBannerTags.BANNER).fetchSemanticsNodes().isNotEmpty() }
+        assertNamed()
     }
 
     @Test fun aHitInATallAlbumShowsItsOwnPicture() {
@@ -221,6 +247,8 @@ class ThreadScreenTest {
 }
 
 private class FakeThread : ArchiveRepository {
+    var chatFailure: ApiError? = null
+    var topicName: String? = null
     val requests = java.util.concurrent.CopyOnWriteArrayList<Cursor>()
     var gate: CompletableDeferred<Unit>? = null
     var empty = false
@@ -228,7 +256,10 @@ private class FakeThread : ArchiveRepository {
     var caption: Long? = null
     var reply = 100L to 20L
     var failure: ApiError? = null
-    override suspend fun chat(ref: String) = Chat(ref, "supergroup", title = "Group")
+    override suspend fun chat(ref: String): Chat {
+        chatFailure?.let { throw ArchiveException(it) }
+        return Chat(ref, "supergroup", title = "Group")
+    }
     override suspend fun messages(ref: String, limit: Int, cursor: Cursor, topicId: Long?): MessagePage {
         assertEquals(8L, topicId)
         requests += cursor
@@ -257,7 +288,7 @@ private class FakeThread : ArchiveRepository {
     override suspend fun chats(limit: Int, offset: Int, search: String?, archived: Boolean?, folderId: Long?) = error("unused")
     override suspend fun folders() = error("unused")
     override suspend fun archivedCount() = error("unused")
-    override suspend fun topics(ref: String) = error("unused")
+    override suspend fun topics(ref: String) = listOfNotNull(topicName?.let { Topic(id = 8, title = it) })
     override suspend fun search(query: String, limit: Int, offset: Int) = error("unused")
     override suspend fun stats() = error("unused")
     override fun source(request: MediaRequest) = MediaSource.Missing

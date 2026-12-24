@@ -1,8 +1,10 @@
 package io.github.geiserx.tgarchive.feature.thread
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
@@ -132,5 +134,31 @@ class MediaCellTest {
         compose.onNodeWithText(label(R.string.media_downloads_off)).performTouchInput { longClick() }
         compose.onNodeWithTag(DocumentCellTags.SAVE_AS).assertDoesNotExist()
         compose.onNodeWithTag(DocumentCellTags.DOWNLOAD).assertDoesNotExist()
+    }
+
+    @Test fun aLongFileNameKeepsItsEndingWhole() {
+        val name = mutableStateOf("")
+        compose.setContent {
+            TGArchiveTheme { MediaCell(MessageContent.Document(file.copy(type = "document", fileName = name.value)), 3, context) }
+        }
+        // Many lengths, because only some of them end a line inside the ending.
+        for (length in 8..60) {
+            val full = "cabin-trip-budget-".repeat(4).take(length) + ".pdf"
+            compose.runOnIdle { name.value = full }
+            // The node still says the whole name.
+            val node = compose.onNodeWithText(full, useUnmergedTree = true).assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
+            val layout = layouts.single()
+            val drawn = layout.layoutInput.text.text
+            val dot = drawn.lastIndexOf('.')
+            assertTrue("$drawn ends with its ending", drawn.endsWith(".pdf"))
+            assertEquals("the ending of $drawn is on one line", layout.getLineForOffset(dot), layout.getLineForOffset(drawn.length - 1))
+            assertTrue(layout.lineCount <= 2)
+            assertEquals("all of $drawn is drawn", drawn.length, layout.getLineEnd(layout.lineCount - 1))
+            for (line in 0 until layout.lineCount) assertTrue(layout.getLineRight(line) <= layout.layoutInput.constraints.maxWidth)
+            assertTrue("only a name that needs it is cut: $drawn", "…" in drawn || drawn.replace("\u200B", "") == full)
+            if (length < 20) assertFalse(drawn, "…" in drawn)
+        }
     }
 }

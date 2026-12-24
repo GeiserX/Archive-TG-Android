@@ -12,18 +12,20 @@
     <string name="api_error_bad_request">Your server did not accept this request.</string>
     <string name="api_error_setup_required">Your server has no login mode configured.</string>
     <string name="api_error_server_unavailable">Your server can\'t reach its database.</string>
-    <string name="api_error_server">Your server answered with an error (%1$d).</string>
+    <string name="api_error_server">Your server has a problem (error %1$d). Try again in a few minutes. If it goes on, check the server.</string>
+    <string name="api_error_status">Your server answered with an error (%1$d).</string>
     <string name="api_error_not_an_archive_server">This does not look like a Telegram-Archive server.</string>
     <string name="api_error_https_required">Remote servers need https. Put your server behind a reverse proxy with a certificate.</string>
     <string name="api_error_timed_out">Your server took too long to answer.</string>
-    <string name="api_error_certificate">Your server\'s certificate can\'t be trusted.</string>
-    <string name="api_error_offline">Can\'t reach your server. Check your connection and try again.</string>
+    <string name="api_error_certificate">This device doesn\'t trust your server\'s certificate. Your server needs a certificate from a public authority, such as Let\'s Encrypt.</string>
+    <string name="api_error_offline">Can\'t reach your server. Check your connection, and that your server is on.</string>
     <string name="api_error_decoding">Your server sent an answer this version can\'t read.</string>
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Enter your server\'s address, like archive.example.com, or paste a share link.</string>
     <string name="session_error_proxy_auth_unsupported">Proxy sign-in isn\'t supported in this version.</string>
     <string name="session_error_wrong_credentials">Wrong username or password.</string>
     <string name="session_error_invalid_link">This link is invalid, revoked or expired.</string>
+    <string name="session_error_other_server">This link is for another server. Tap Other Server and paste the link there.</string>
     <!-- The error banner (ErrorBanner). -->
     <string name="root_clear_failed_title">Your saved login is still on this device</string>
     <string name="root_clear_failed_message">Archive TG couldn\'t delete your saved login from this device. Until it\'s deleted, opening the app again could sign you back in. Try again.</string>
@@ -38,6 +40,12 @@
     <string name="connect_address_prompt">archive.example.com</string>
     <string name="connect_address_footer">The address you open your archive at in a browser. Remote servers need https; plain http works only on your local network.</string>
     <string name="connect_continue">Continue</string>
+    <string name="connect_error_offline">Nothing answers at this address. Check the address and its port, and that your server is on.</string>
+    <string name="connect_error_timed_out">This address took too long to answer. Check the address and its port, and that your server is on.</string>
+    <string name="connect_error_no_https">Nothing answers over https at this address. If your server uses plain http, type http:// in front of it.</string>
+    <string name="connect_link_ready">Your share link is for this server. Tap Continue to use it.</string>
+    <string name="share_link_none">The shared text has no share link for an archive. A share link looks like https://archive.example.com/#token=…</string>
+    <string name="share_link_signed_in">An archive is already open. To use the share link, go to Settings and tap %1$s first. The link stays ready until the app closes.</string>
     <string name="connect_paste_label">Have a share link?</string>
     <string name="connect_paste_footer">Paste a share link to open the archive it gives access to, without an account.</string>
     <string name="connect_setup_docs">How to set up sign-in on your server</string>

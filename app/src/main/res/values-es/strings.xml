@@ -9,18 +9,20 @@
     <string name="api_error_bad_request">Tu servidor no ha aceptado esta petición.</string>
     <string name="api_error_setup_required">Tu servidor no tiene ningún modo de inicio de sesión configurado.</string>
     <string name="api_error_server_unavailable">Tu servidor no puede conectar con su base de datos.</string>
-    <string name="api_error_server">Tu servidor ha respondido con un error (%1$d).</string>
+    <string name="api_error_server">Tu servidor tiene un problema (error %1$d). Vuelve a intentarlo en unos minutos. Si continúa, revisa el servidor.</string>
+    <string name="api_error_status">Tu servidor ha respondido con un error (%1$d).</string>
     <string name="api_error_not_an_archive_server">Esto no parece un servidor de Telegram-Archive.</string>
     <string name="api_error_https_required">Los servidores remotos necesitan https. Pon tu servidor detrás de un proxy inverso con certificado.</string>
     <string name="api_error_timed_out">Tu servidor ha tardado demasiado en responder.</string>
-    <string name="api_error_certificate">No se puede confiar en el certificado de tu servidor.</string>
-    <string name="api_error_offline">No se puede conectar con tu servidor. Comprueba la conexión y vuelve a intentarlo.</string>
+    <string name="api_error_certificate">Este dispositivo no confía en el certificado de tu servidor. Tu servidor necesita un certificado de una autoridad pública, como Let\'s Encrypt.</string>
+    <string name="api_error_offline">No se puede conectar con tu servidor. Comprueba tu conexión y que tu servidor esté encendido.</string>
     <string name="api_error_decoding">Tu servidor ha enviado una respuesta que esta versión no sabe leer.</string>
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Escribe la dirección de tu servidor, como archive.example.com, o pega un enlace compartido.</string>
     <string name="session_error_proxy_auth_unsupported">Esta versión no admite el inicio de sesión mediante proxy.</string>
     <string name="session_error_wrong_credentials">Usuario o contraseña incorrectos.</string>
     <string name="session_error_invalid_link">Este enlace no es válido, se ha revocado o ha caducado.</string>
+    <string name="session_error_other_server">Este enlace es de otro servidor. Toca Otro servidor y pégalo allí.</string>
     <!-- The error banner (ErrorBanner). -->
     <string name="root_clear_failed_title">Tu inicio de sesión sigue guardado en este dispositivo</string>
     <string name="root_clear_failed_message">Archive TG no ha podido borrar tu inicio de sesión de este dispositivo. Hasta que se borre, al volver a abrir la app podrías entrar de nuevo con él. Vuelve a intentarlo.</string>
@@ -35,6 +37,12 @@
     <string name="connect_address_prompt">archive.example.com</string>
     <string name="connect_address_footer">La dirección con la que abres tu archivo en el navegador. Los servidores remotos necesitan https; http sin cifrar solo funciona en tu red local.</string>
     <string name="connect_continue">Continuar</string>
+    <string name="connect_error_offline">Nada responde en esta dirección. Comprueba la dirección y su puerto, y que tu servidor esté encendido.</string>
+    <string name="connect_error_timed_out">Esta dirección ha tardado demasiado en responder. Comprueba la dirección y su puerto, y que tu servidor esté encendido.</string>
+    <string name="connect_error_no_https">Nada responde por https en esta dirección. Si tu servidor usa http sin cifrar, escribe http:// delante.</string>
+    <string name="connect_link_ready">Tu enlace compartido es de este servidor. Toca Continuar para usarlo.</string>
+    <string name="share_link_none">El texto compartido no tiene ningún enlace compartido de un archivo. Un enlace compartido es así: https://archive.example.com/#token=…</string>
+    <string name="share_link_signed_in">Ya hay un archivo abierto. Para usar el enlace compartido, ve a Ajustes y toca antes %1$s. El enlace queda listo hasta que se cierre la app.</string>
     <string name="connect_paste_label">¿Tienes un enlace compartido?</string>
     <string name="connect_paste_footer">Pega un enlace compartido para abrir el archivo al que da acceso, sin cuenta.</string>
     <string name="connect_setup_docs">Cómo configurar el inicio de sesión en tu servidor</string>
