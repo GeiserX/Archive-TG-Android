@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -189,6 +190,13 @@ internal fun ChatListContent(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 val listState = rememberLazyListState()
+                // The archived count can answer after the chats. The list keeps its place by key, so at the
+                // top a row that comes above the first one would stay hidden: keep the top instead. This
+                // runs before the list measures the new rows, so it still sees where the reader was.
+                DisposableEffect(showsArchivedRow, state.chats) {
+                    if (!listState.canScrollBackward) listState.requestScrollToItem(0)
+                    onDispose {}
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().testTag(ChatListTags.LIST),
