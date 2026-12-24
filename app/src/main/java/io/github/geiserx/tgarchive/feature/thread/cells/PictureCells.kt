@@ -148,15 +148,19 @@ private fun Original(
         val larger = shown == null || (file.width?.takeIf { it > 0 } ?: Int.MAX_VALUE) > shown.width
         if (!stretched || !larger) return@BoxWithConstraints
         val platform = LocalPlatformContext.current
-        val request = remember(model, platform, constraints) {
+        // Rounded up, so that a divider the reader drags does not start the picture over at every pixel.
+        val width = constraints.maxWidth.roundUp()
+        val height = constraints.maxHeight.roundUp()
+        val request = remember(model, platform, width, height) {
             ImageRequest.Builder(platform).data(model).apply { extras[ListOriginal] = true }
+                .size(width, height)
                 // Coil decodes to cover the cell. A panorama covers it at many times
                 // its width, so no side may pass twice the cell's.
                 .maxBitmapSize(Size(constraints.maxWidth * 2, constraints.maxHeight * 2))
                 .build()
         }
         // Coil sees no new request in a new maxBitmapSize, so a resized cell starts over here.
-        key(constraints) {
+        key(width, height) {
             AsyncImage(
                 model = request, imageLoader = loader, contentDescription = null, modifier = Modifier.fillMaxSize(),
                 contentScale = scale, onError = { onError(failureText(it.result.throwable)) },
@@ -164,6 +168,11 @@ private fun Original(
         }
     }
 }
+
+private fun Int.roundUp() = (this + CELL_STEP - 1) / CELL_STEP * CELL_STEP
+
+/** A resized cell loads its original again once a side passes a multiple of this many pixels. */
+private const val CELL_STEP = 128
 
 /** A photo, a video or an animation on its own: as wide as the bubble allows, and never taller than a phone's half. */
 @Composable

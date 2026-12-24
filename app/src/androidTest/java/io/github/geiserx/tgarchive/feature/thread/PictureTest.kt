@@ -96,13 +96,15 @@ class PictureTest {
 
     private fun names() = loads.map { it.first }
 
-    @Test fun theOriginalFollowsTheThumbnailAtTheCellsOwnSize() {
+    @Test fun theOriginalFollowsTheThumbnailAtTheSizeOfTheCell() {
         show(listOf(message()))
         compose.waitUntil(5_000) { loads.size == 2 }
         assertEquals(listOf("thumb-a", "original-a"), names())
         val cell = compose.onNodeWithTag("message.1").fetchSemanticsNode().size
-        assertEquals(Dimension(cell.width), loads.last().second.width)
-        assertEquals(Dimension(cell.height), loads.last().second.height)
+        // Rounded up, so a dragged divider does not ask again at every pixel.
+        fun step(pixels: Int) = Dimension((pixels + 127) / 128 * 128)
+        assertEquals(step(cell.width), loads.last().second.width)
+        assertEquals(step(cell.height), loads.last().second.height)
     }
 
     @Test fun aThumbnailThatIsSharpEnoughIsTheOnlyRequest() {

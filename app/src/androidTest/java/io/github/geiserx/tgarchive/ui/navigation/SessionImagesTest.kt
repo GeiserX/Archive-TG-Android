@@ -81,6 +81,7 @@ class SessionImagesTest {
     private var savesData = false
     private var preview = true
     private var thumbnail: () -> Unit = {}
+    private var thumbnailBody: MockResponseBody? = null
     private val images = SessionImages(app) { savesData }
     private var original: () -> MockResponse = { error("no original expected") }
 
@@ -91,6 +92,7 @@ class SessionImagesTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if ("/thumb/" in request.url.encodedPath) {
                     thumbnail()
+                    thumbnailBody?.let { return MockResponse.Builder().body(it).build() }
                     return if (preview) MockResponse.Builder().body(thumb.clone()).build() else MockResponse(code = 404)
                 }
                 originals += request
@@ -249,6 +251,31 @@ class SessionImagesTest {
         assertEquals(0, decoded.size)
     }
 
+    @Test fun aThumbnailEndedByClearInItsBodyIsNotFollowedByItsOriginal() {
+        val file = jpeg(320, 32)
+        val half = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        thumbnailBody = object : MockResponseBody {
+            override val contentLength = file.size
+            override fun writeTo(sink: BufferedSink) {
+                sink.write(file, contentLength / 2)
+                sink.flush()
+                half.countDown()
+                gate.await(20, TimeUnit.SECONDS)
+            }
+        }
+        original = { MockResponse(code = 404) }
+        show(1)
+        until { half.count == 0L }
+        Thread.sleep(500) // the reader has the first half and waits for the rest
+        images.clear()
+        until { compose.onAllNodesWithText(app.getString(R.string.media_failed), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        Thread.sleep(1_000)
+        gate.countDown()
+        assertEquals(0, originals.size)
+        assertEquals(0, decoded.size)
+    }
+
     @Test fun clearEndsALoadThatIsJustStarting() = runBlocking {
         val base = loader()
         // The interceptor that ends loads, and behind it a load that is cleared in its first step.
@@ -323,6 +350,25 @@ class SessionImagesTest {
         width = 200.dp
         until { originalsDecoded().size == 3 }
         assertTrue("narrower", originalsDecoded().last().second.width <= small * 2)
+    }
+
+    @Test fun aSlowlyDraggedDividerDoesNotReloadAtEveryStep() {
+        val body = jpeg(1600, 1200)
+        original = { MockResponse.Builder().body(body.clone()).build() }
+        fun originalsDecoded() = decoded.filter { "/thumb/" !in it.first }
+        width = 220.dp
+        show(1)
+        until { originalsDecoded().size == 1 }
+        repeat(20) {
+            width += 1.dp
+            compose.waitForIdle()
+            Thread.sleep(100)
+        }
+        // Twenty steps are under 128 px: each side passes at most one limit.
+        assertTrue("${originals.size} requests", originals.size <= 3)
+        until { originalsDecoded().size == originals.size }
+        val cell = compose.onNodeWithTag("message.1").fetchSemanticsNode().size.width
+        assertTrue("still sharp", originalsDecoded().last().second.width >= cell)
     }
 
     /** A picture that decodes, in a file of 8 MB. */
