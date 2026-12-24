@@ -75,6 +75,10 @@ class DemoSmokeTest {
         ).performClick()
         waitFor(hasContentDescription(pause, substring = true) and hasAnyAncestor(hasTestTag(message(VOICE))))
 
+        // A thread covers the tabs on a phone; Back brings them back.
+        if (phone) compose.onNodeWithTag(ShellTags.TAB_SEARCH).assertDoesNotExist()
+        leaveThread()
+
         // Search a word that only one message has, and open the hit at that message.
         compose.onNodeWithTag(ShellTags.TAB_SEARCH).performClick()
         waitFor(hasTestTag(SearchTags.FIELD))
@@ -85,6 +89,7 @@ class DemoSmokeTest {
         compose.onNodeWithTag(message(HIT)).assertIsDisplayed()
 
         // Settings -> leave the demo, back to Connect.
+        leaveThread()
         compose.onNodeWithTag(ShellTags.TAB_SETTINGS).performClick()
         waitFor(hasTestTag(SettingsTags.LIST))
         compose.onNodeWithTag(SettingsTags.LIST).performScrollToNode(hasTestTag(SettingsTags.EXIT))
@@ -95,6 +100,14 @@ class DemoSmokeTest {
         }
         waitFor(hasTestTag(RootTags.CONNECT))
         compose.onNodeWithTag(RootTags.READY).assertDoesNotExist()
+    }
+
+    private val phone get() = compose.activity.resources.configuration.screenWidthDp < 600
+
+    private fun leaveThread() {
+        if (!phone) return
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
     }
 
     private fun waitFor(matcher: SemanticsMatcher) {

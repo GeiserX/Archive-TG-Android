@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -94,11 +95,11 @@ internal fun entityText(
 }
 
 @Composable
-internal fun EntityText(text: String, entities: List<Entity>?) {
+internal fun EntityText(text: String, entities: List<Entity>?, onTextLayout: (TextLayoutResult) -> Unit = {}) {
     val accent = MaterialTheme.colorScheme.primary
     var revealed by remember(text, entities) { mutableStateOf(false) }
     val richText = remember(text, entities, accent, revealed) {
         entityText(text, entities.orEmpty(), accent, if (revealed) null else ({ revealed = true }))
     }
-    SelectionContainer { Text(richText, style = MaterialTheme.typography.bodyLarge) }
+    SelectionContainer { Text(richText, onTextLayout = onTextLayout, style = MaterialTheme.typography.bodyLarge) }
 }

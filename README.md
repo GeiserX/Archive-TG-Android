@@ -10,9 +10,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/GeiserX/TG-Archive-Android?style=flat-square" alt="License"></a>
 </p>
 
-TG Archive is the Android reader for [Telegram-Archive](https://github.com/GeiserX/Telegram-Archive), the open-source server you run yourself to back up your chats. Point the app at your server, sign in, and read, search and open your archived chats on your Android phone or tablet. It is read-only: it never changes your archive.
+Archive TG is the Android reader for [Telegram-Archive](https://github.com/GeiserX/Telegram-Archive), the open-source server you run yourself to back up your chats. Point the app at your server, sign in, and read, search and open your archived chats on your Android phone or tablet. It is read-only: it never changes your archive.
 
-TG Archive is part of the open-source Telegram-Archive project. It is independent of Telegram.
+Archive TG is part of the open-source Telegram-Archive project. It is independent of Telegram.
 
 ## Screenshots
 
@@ -34,7 +34,7 @@ The app is in early development: this build is the scaffold, and the features be
 
 1. Run a Telegram-Archive server with its viewer turned on. The [Telegram-Archive documentation](https://github.com/GeiserX/Telegram-Archive) covers the install, viewer accounts and share links. A server outside your home network needs https.
 2. Download the APK from [GitHub Releases](https://github.com/GeiserX/TG-Archive-Android/releases) and open it on your phone. Android asks you to allow installs from that source once. Google Play and F-Droid are planned.
-3. Open TG Archive, enter your server's address or paste a share link, and sign in.
+3. Open Archive TG, enter your server's address or paste a share link, and sign in.
 
 ### Build from source
 

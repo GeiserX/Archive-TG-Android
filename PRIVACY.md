@@ -1,6 +1,6 @@
-# Privacy Policy: TG Archive for Android
+# Privacy Policy: Archive TG for Android
 
-TG Archive is a read-only reader for a Telegram-Archive server that you run yourself. The app sends data only to the server you enter in it, and nothing to the developer. It has no developer server, no accounts of its own, no ads, no analytics, no crash reporting and no tracking, and we never sell or share data. It does not use Google Play Services.
+Archive TG is a read-only reader for a Telegram-Archive server that you run yourself. The app sends data only to the server you enter in it, and nothing to the developer. It has no developer server, no accounts of its own, no ads, no analytics, no crash reporting and no tracking, and we never sell or share data. It does not use Google Play Services.
 
 ## What the app sends, and where
 

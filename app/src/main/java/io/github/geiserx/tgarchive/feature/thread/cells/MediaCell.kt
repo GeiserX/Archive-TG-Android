@@ -2,11 +2,14 @@ package io.github.geiserx.tgarchive.feature.thread.cells
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,9 +24,11 @@ import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.media.MediaTarget
+import io.github.geiserx.tgarchive.feature.thread.FlowWithFooter
 import io.github.geiserx.tgarchive.feature.thread.MessageContent
 import io.github.geiserx.tgarchive.media.Playback
 import io.github.geiserx.tgarchive.feature.thread.nonBlank
+import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import kotlin.math.roundToLong
 
 internal class CellContext(
@@ -39,23 +44,34 @@ internal class CellContext(
     val onSaveAs: ((MediaTarget) -> Unit)? = null,
 )
 
+/**
+ * The attachment of message [id]. [footer] is the message's time when nothing
+ * stands under the attachment: a picture lays it over its corner, a file puts
+ * it on its last line.
+ */
 @Composable
-internal fun MediaCell(content: MessageContent, id: Long, context: CellContext) {
+internal fun MediaCell(
+    content: MessageContent,
+    id: Long,
+    context: CellContext,
+    modifier: Modifier = Modifier,
+    footer: (@Composable () -> Unit)? = null,
+) {
     fun target(file: MessageMedia) = MediaTarget(context.ref, id, file)
     when (content) {
         MessageContent.None -> Unit
-        is MessageContent.Photo -> PhotoCell(target(content.media), context)
-        is MessageContent.Video -> VideoCell(target(content.media), context)
-        is MessageContent.Animation -> AnimationCell(target(content.media), context)
-        is MessageContent.VideoNote -> VideoNoteCell(target(content.media), context)
-        is MessageContent.Audio -> AudioCell(target(content.media), context)
-        is MessageContent.Voice -> VoiceCell(target(content.media), context)
-        is MessageContent.Document -> DocumentCell(target(content.media), context)
-        is MessageContent.Sticker -> StickerCell(content, context)
-        is MessageContent.ContactCard -> ContactCell(content.contact)
-        is MessageContent.Location -> LocationCell(content, context)
-        is MessageContent.PollCard -> PollCell(content.poll)
-        is MessageContent.Unsupported -> UnsupportedCell(content.kind)
+        is MessageContent.Photo -> PictureCell(target(content.media), context, modifier, footer)
+        is MessageContent.Video -> PictureCell(target(content.media), context, modifier, footer)
+        is MessageContent.Animation -> PictureCell(target(content.media), context, modifier, footer)
+        is MessageContent.VideoNote -> VideoNoteCell(target(content.media), context, modifier, footer)
+        is MessageContent.Audio -> AudioCell(target(content.media), context, modifier, footer)
+        is MessageContent.Voice -> VoiceCell(target(content.media), context, modifier, footer)
+        is MessageContent.Document -> DocumentCell(target(content.media), context, modifier, footer)
+        is MessageContent.Sticker -> StickerCell(content, context, modifier, footer)
+        is MessageContent.ContactCard -> FlowWithFooter(footer, modifier) { ContactCell(content.contact) }
+        is MessageContent.Location -> LocationCell(content, context, modifier, footer)
+        is MessageContent.PollCard -> PollCell(content.poll, modifier, footer)
+        is MessageContent.Unsupported -> UnsupportedCell(content.kind, modifier, footer)
     }
 }
 
@@ -86,13 +102,21 @@ private val storagePrefix = Regex("^[0-9]+_(?=.)")
 internal fun MessageMedia.displayName() = fileName.nonBlank()?.replaceFirst(storagePrefix, "")
 
 @Composable
-internal fun MediaPlaceholder(title: String, compact: Boolean = false) {
-    Box(
-        Modifier.width(240.dp).heightIn(min = if (compact) 72.dp else 120.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(10.dp),
-        contentAlignment = Alignment.Center,
+internal fun MediaPlaceholder(
+    title: String, modifier: Modifier = Modifier, compact: Boolean = false, footer: (@Composable () -> Unit)? = null,
+) {
+    Column(
+        modifier.widthIn(min = 240.dp).heightIn(min = if (compact) 72.dp else 120.dp)
+            .background(ArchiveTheme.colors.bubbleInset, MaterialTheme.shapes.medium).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(title, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+        // The empty line above balances the time below, so the reason stays in the middle.
+        Spacer(Modifier.height(if (footer != null) 16.dp else 0.dp))
+        Text(
+            title, Modifier.align(Alignment.CenterHorizontally), textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(Modifier.align(Alignment.End)) { footer?.invoke() }
     }
 }
 
@@ -122,8 +146,8 @@ internal fun kindLabel(kind: String?): Int? = when (kind) {
 }
 
 @Composable
-private fun UnsupportedCell(kind: String) {
+private fun UnsupportedCell(kind: String, modifier: Modifier, footer: (@Composable () -> Unit)?) {
     val label = kindLabel(kind)?.let { stringResource(it) }
     val unsupported = stringResource(R.string.preview_kind_unsupported)
-    MediaPlaceholder(listOfNotNull(label, unsupported).distinct().joinToString(" · "), compact = true)
+    MediaPlaceholder(listOfNotNull(label, unsupported).distinct().joinToString(" · "), modifier, compact = true, footer = footer)
 }

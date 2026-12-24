@@ -1,4 +1,4 @@
-# TG Archive for Android
+# Archive TG for Android
 
 Build a native, read-only viewer for one self-hosted Telegram-Archive server.
 A reader can connect, browse backups, find a message, play media and share a permitted file.
@@ -13,11 +13,11 @@ Tablet layouts, the bundled demo and Ogg playback all shipped.
 
 | Decision | Reason |
 |---|---|
-| Keep the display name TG Archive and use `io.github.geiserx.tgarchive` for namespace and application ID. | The package matches the iOS identifier and the product stays recognizable. |
+| Keep the display name Archive TG and use `io.github.geiserx.tgarchive` for namespace and application ID. | The package matches the iOS identifier and the product stays recognizable. |
 | Use Kotlin, Compose and Material 3 in a single `:app` module. | One activity and a small set of related screens need no separate build boundaries. |
 | Follow the [scaffold](https://github.com/GeiserX/TG-Archive-Android/tree/f3c8e7a7118203ddf0243035ec9cb54f3d17e88b). Use its Gradle wrapper, version catalog, JVM 17, compile SDK 37.2 and target 37. | The scaffold pins compatible tools and exposes current platform behavior. |
 | Use minSdk 26 (Android 8.0). | This matches CashPilot and Pumperly, supplies native `java.time` and covers 99.0% of the reported device distribution. |
-| Keep a real dark scheme and a light scheme. Use dynamic colors from API 31 and teal fallbacks below it. | System appearance should work in every pane, dialog, loading state and error. |
+| Keep a real dark scheme and a light scheme. Use dynamic colors from API 31 and teal fallbacks below it. Offer System default, Light and Dark under Settings, Appearance. | System appearance should work in every pane, dialog, loading state and error. Some phones never report a dark setting to apps, so the choice must not depend on it. |
 | Use coroutines, immutable screen state, ViewModels and lifecycle-aware StateFlow collection. | Screen work cancels cleanly and survives configuration changes. |
 | Have `TGArchiveApp` own one manual `AppContainer`. Pass dependencies and event callbacks down. | Explicit constructors support fakes without Hilt or a service locator in every composable. |
 | Use OkHttp, kotlinx.serialization, Coil 3 and Media3. | One HTTP stack enforces the same access and caching rules for every type of content. |
@@ -205,12 +205,12 @@ G passes the loader via a scoped CompositionLocal. This avoids making list cells
 | Screen | Flow and behavior | Why |
 |---|---|---|
 | Chats and Archived | Load 50 at a time. Fetch folders and archived count concurrently on the unfiltered first page. Offer All, folder emoticon and title, pull refresh and server title search. Debounce typing by 300 ms. Apply folder changes immediately. Show Archived only for a positive count on the unfiltered root. Exclude folders on the archived page. | Server-side filtering and opaque refs preserve account scope. An optional side request should never hide the chat list. |
-| Chat row | Use title, joined names, @username, then Deleted account. Keep names with a deletion badge. Show forum icon, relative preview date and a single preview line. Use the same service and kind labels as the thread. | Two private chats can have the same name. The preview already reflects access and deletion filters. |
+| Chat row | Use title, joined names, @username, then Deleted account. Keep names with a deletion badge. Show forum icon, relative preview date and a single preview line beside a 52 dp avatar. Separate rows with space, never with lines. Use the same service and kind labels as the thread. | Two private chats can have the same name. The preview already reflects access and deletion filters. |
 | Topics | A forum opens topics in the list pane. Drop hidden rows and stably partition pinned first. Show emoji or RGB glyph, title fallback, count, last date, pin and lock. Allow closed topics to open. | Archived topics stay readable. Passing topic ID on every request prevents unrelated messages appearing. |
-| Thread | Load optional chat metadata and first page together. Show a local-day header, sender runs, selectable text, captions, replies, forwards, reactions and marks. Open media through the viewer callback. | A metadata failure must not hide readable messages. One row identity keeps the user's place. |
+| Thread | Load optional chat metadata and first page together. The header shows Back, the avatar, the title, and the member count, subscriber count or username the archive holds. Show a local-day header, sender runs, selectable text, captions, replies, forwards, reactions and marks. Open media through the viewer callback. | A metadata failure must not hide readable messages. One row identity keeps the user's place. |
 | Search | Debounce by 300 ms. Trim and cap at 500 Unicode code points on a grapheme boundary. Empty clears immediately. Page 20 results. Dedupe by ref and ID. Open even a forum hit directly in its thread. | The hit has a topic title but no topic ID. A global query must never invent one. |
 | Search results | Show sender, topic, chat, avatar, date, deleted and transcript indicators. Collapse whitespace. Highlight complete words matching any letter or number prefix. Fold case, accents and width. Show up to 180 characters. When the first match starts past 60, keep 40 before it. Mark clipped ends with ellipses. | Highlighting should explain a server match even in long messages. |
-| Settings | Show host and role. Show username for owner and viewer. Show the link label or generic role for tokens. Show open-server and demo states distinctly. Show download restrictions. Fetch stats on open, pull or retry. Respect show_stats and omit absent values. Offer Clear Cache, About and the applicable exit action. | The user needs to know where data lives and why an action may be missing. |
+| Settings | Group rows in cards on a tinted page. Show host and role. Show username for owner and viewer. Show the link label or generic role for tokens. Show open-server and demo states distinctly. Show download restrictions. Fetch stats on open, pull or retry. Respect show_stats and omit absent values. Offer Clear Cache, About and the applicable exit action. | The user needs to know where data lives and why an action may be missing. |
 | About | Show icon, name, version name and code, independence disclosure and links to Android privacy policy, source and GPL-3.0-or-later license. | A recipient can identify the build and find its corresponding source. |
 
 Each list distinguishes first load, empty, no matches, refreshing, loading more and error.
@@ -228,6 +228,8 @@ Do not drop the session.
 - Follow [cursor rules](API.md#messages). Serialize loads. A replacement pane waits for unfinished work and retries the sentinel when idle. Track the failed direction. Otherwise an edge spinner can outlive the only request.
 - Start a search jump with `before_id=anchor+1`. If the hit ends the page, load newer context before centring it. Highlight the hit. Hold automatic newer paging until initial placement finishes. A missing hit falls back to the newest loaded row. Jump to Latest replaces the window with a fresh newest page so it cannot leave a gap.
 - Break runs on local day, service row, direction or sender ID change. Use sender name when the ID is absent. Show incoming names and avatars only at the start of group runs. Reserve the column for later rows. Keep outgoing on the trailing side. This follows the current iOS model, which excludes private chats and channels.
+- Draw an album as one grid when consecutive photos and videos share a `grouped_id`. Every member must be available, come from one sender and not be deleted, and at most one may have a caption or reactions. Otherwise keep separate bubbles, because a grid would hide something. Each picture keeps its own message ID for search hits and the viewer.
+- Lay a bubble out with 2 dp to the next one of its run and 8 dp between runs. Pictures and maps reach the bubble's edges. The time stands on the last line of text when it fits and under it when it does not. On a picture without a caption it stands in a dark capsule, at 4.5:1 or better on any picture.
 - Render service actions as centred capsules. Prefer the stored sentence. Otherwise reuse the preview action table with the sender when known. Use a neutral event glyph for unknown actions so no invented action appears.
 - Compose spans on the original UTF-16 text. Validate ranges without integer overflow. Reject split surrogate pairs. Combine overlapping styles. Only open HTTP(S) with a host or email links. Add HTTPS for bare domains. Leave unsupported entities as text because entity loss must never erase the message.
 - Suppress replies to the topic or thread root. Otherwise show the sender and two lines of quote or media label. Use raw forward name. Show edited when `(editDate != null && editHide != true) || versionCount > 0` with absent count treated as zero. Keep muted deletions, pin and local time visible. See [row details](PARITY.md#thread-and-text).
@@ -238,6 +240,7 @@ Do not drop the session.
 Use one resizable edge-to-edge activity. Recompute [Material 3 adaptive list-detail](https://developer.android.com/develop/ui/compose/layouts/adaptive/list-detail)
 directives from the **window** and separating folds. Never lock orientation.
 Use a bottom bar on compact widths and a rail when space permits.
+A thread that covers the list on a compact width takes the place of the bar. Back returns to the list, and the bar returns with every tab as it was.
 Compact (<600 dp) and medium (600–839 dp) default to one pane.
 Expanded (≥840 dp) shows list and detail if both fit on safe sides of any hinge.
 Keep a single navigation model above changing pane layouts so resizing preserves identity.
@@ -259,6 +262,15 @@ Scope everything to the active session. Restore only after validating the sessio
 Keep search text, message objects, full server input, credentials and link drafts in ViewModel memory through rotation.
 Never serialize private content. Recreate missing pages after process death.
 Hide the keyboard on navigation without requiring a second tap on a row.
+
+## Light and dark
+
+`ui/theme/AppTheme.kt` keeps the choice in its own preferences file. Sign Out and Clear Cache do not touch it.
+From API 31 it sets the night mode of the app with `UiModeManager`, so the splash screen the system draws has the right color too.
+Below API 31 it uses AppCompat, and the launch theme turns the preview window off because the system would paint it in its own mode.
+A change recreates the activity, so Compose, the window background and the system bars change together.
+Dark is the reference: one plate, incoming bubbles a step above it and outgoing bubbles in a deep tint of the accent.
+Light puts white bubbles on a softly tinted thread. `ArchiveColorsTest` holds every text color at 4.5:1 or better.
 
 ## Media and files
 
@@ -288,7 +300,7 @@ Test a full read followed by a seek because they can share a URL.
 ### Cells and playback
 
 - Check session and media restrictions first. Suppress file requests and actions for blocked, missing or undownloaded media. Distinguish oversize, filtered, waiting, disabled, unsupported, missing preview and transport failure. Avatars remain available. Server access wins even if an old row allowed downloads.
-- Use 400 thumbnail URLs. Bound width to 240 dp and aspect ratio to 0.5–2.2 with 4:3 fallback. Video placeholders remain playable when thumbnail generation fails. Keep a 200 dp round note and a 160 dp sticker within pane width.
+- Use 400 thumbnail URLs. Bound a picture to 320 dp by 380 dp and its aspect ratio to 0.5–2.2 with 4:3 fallback. When the thumbnail has fewer pixels than the photo cell, load the original through the same access checks and decode it to the size of the cell, never larger. Keep the thumbnail until then, and for good if the original fails. Request neither for restricted media. Video placeholders remain playable when thumbnail generation fails. Keep a 200 dp round note and a 160 dp sticker within pane width.
 - Show a dark full-screen viewer with Done and permission-gated Share. Load a photo thumbnail while decoding the original to at most 4096 px on its long edge. Fit and centre, pinch, bounded pan and double tap at the gesture point between fit and 2.5×. Permit at least 4× zoom. Refit on size change so rotated photos stay reachable.
 - Use Media3 ExoPlayer controls for video and round notes. Loop animations muted. Use one active inline voice or audio player. Show loading, play, pause, elapsed time, progress, reset at end and unsupported or failed states. Format rounded time as m:ss or h:mm:ss. Pause on viewer entry or loss of audio focus. Release on dismissal, stop or session change so audio cannot outlive the session.
 - Play Ogg/Opus with Media3. Keep the latest nonblank finished transcript selectable under voice, audio or round video. Fold long text (>120 characters) to three lines with More and Less. Keep allowed transcripts readable on codec failure.

@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
@@ -32,6 +34,7 @@ import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
+import io.github.geiserx.tgarchive.ui.theme.ThemeMode
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -80,6 +83,7 @@ class SettingsScreenTest {
         var clears = 0
         var leaves = 0
         val languages = mutableListOf<String?>()
+        val themes = mutableListOf<ThemeMode>()
         val opened = mutableListOf<Route>()
         val links = mutableListOf<String>()
     }
@@ -89,6 +93,7 @@ class SettingsScreenTest {
         val calls = Calls()
         compose.setContent {
             var chosen by remember { mutableStateOf(language) }
+            var theme by remember { mutableStateOf(ThemeMode.SYSTEM) }
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, fontScale),
@@ -104,10 +109,12 @@ class SettingsScreenTest {
                         session = session,
                         state = state,
                         language = chosen,
+                        theme = theme,
                         onRefresh = { calls.refreshes++ },
                         onRetry = { calls.retries++ },
                         onClearCache = { calls.clears++ },
                         onLanguage = { chosen = it; calls.languages += it },
+                        onTheme = { theme = it; calls.themes += it },
                         onOpen = { calls.opened += it },
                         onLeave = { calls.leaves++ },
                     )
@@ -202,6 +209,18 @@ class SettingsScreenTest {
         compose.onNodeWithText(text(R.string.settings_disconnect_confirm_title)).assertIsDisplayed()
         compose.onNodeWithTag(SettingsTags.CONFIRM).performClick()
         compose.runOnIdle { assertEquals(1, calls.leaves) }
+    }
+
+    @Test fun appearanceOffersSystemLightAndDark() {
+        val calls = content(session(), SettingsState(loading = false))
+        val tags = listOf("system", "light", "dark").map { SettingsTags.THEME + it }
+        scrollTo(tags.last())
+        compose.onNodeWithTag(tags[0]).assertIsSelected()
+        compose.onNodeWithTag(tags[2]).assertIsNotSelected().assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithTag(tags[2]).assertIsSelected()
+        compose.onNodeWithTag(tags[0]).assertIsNotSelected()
+        compose.onNodeWithTag(tags[1]).performClick()
+        compose.runOnIdle { assertEquals(listOf(ThemeMode.DARK, ThemeMode.LIGHT), calls.themes) }
     }
 
     @Test fun languageLinksAndAbout() {

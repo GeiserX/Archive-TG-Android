@@ -55,9 +55,11 @@ internal fun PlaceMessages(
     list: LazyListState,
     placement: Placement,
     window: MessageWindow,
+    rows: ThreadRows,
 ) {
     val density = LocalDensity.current.density
     val latest by rememberUpdatedState(window)
+    val latestRows by rememberUpdatedState(rows)
     LaunchedEffect(list, viewport, density) {
         var handled = viewport.takeover
         snapshotFlow { list.layoutInfo.viewportSize to viewport.takeover }
@@ -75,13 +77,13 @@ internal fun PlaceMessages(
                 // Cancel this placement on another size change and keep the original target.
                 withFrameNanos { }
                 snapshotFlow { list.layoutInfo.totalItemsCount == latest.messages.size }.first { it }
-                val rows = latest
+                val loaded = latest
                 val id = if (manual) viewport.top else placement.anchor
-                val index = id?.let(rows::indexOf)?.takeIf { it >= 0 }
+                val index = id?.let(loaded::indexOf)?.takeIf { it >= 0 }?.let(latestRows::host)
                 if (manual && index != null) {
                     list.scrollToItem(index, viewport.offset)
                 } else {
-                    list.place(index ?: rows.messages.lastIndex, center = index != null)
+                    list.place(index ?: loaded.messages.lastIndex, center = index != null)
                 }
                 viewport.measured = size
                 viewport.ready = true
@@ -110,7 +112,7 @@ private suspend fun LazyListState.place(index: Int, center: Boolean) {
         withFrameNanos { }
         val info = layoutInfo
         val row = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return
-        val space = info.viewportSize.height - row.size
+        val space = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding - row.size
         val desired = if (center) (space / 2).coerceAtLeast(0) else space
         val delta = row.offset - desired
         if (abs(delta) <= 1 || abs(scrollBy(delta.toFloat())) < 1f) return

@@ -1,15 +1,8 @@
 package io.github.geiserx.tgarchive.ui.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.AnimatedPane
@@ -21,19 +14,17 @@ import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldDestinationIt
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.calculateThreePaneScaffoldValue
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.ui.shared.EmptyState
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
+import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 
 /**
  * The pane directive for the current window: Material 3 adaptive's own rule,
@@ -120,35 +111,13 @@ internal enum class EmptyDetail(val title: Int, val message: Int, val tag: Strin
 internal fun EmptyDetailPrompt(kind: EmptyDetail, modifier: Modifier = Modifier) {
     val title = stringResource(kind.title)
     val message = stringResource(kind.message)
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp)
-                .testTag(kind.tag)
+    Surface(modifier = modifier.fillMaxSize(), color = ArchiveTheme.colors.threadBackground) {
+        EmptyState(
+            icon = R.drawable.ic_tab_chats,
+            title = title,
+            hint = message,
+            modifier = Modifier.testTag(kind.tag)
                 .semantics(mergeDescendants = true) { contentDescription = "$title. $message" },
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_tab_chats),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(48.dp),
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 16.dp).widthIn(max = ArchiveDimens.formMaxWidth),
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp).widthIn(max = ArchiveDimens.formMaxWidth),
-            )
-        }
+        )
     }
 }

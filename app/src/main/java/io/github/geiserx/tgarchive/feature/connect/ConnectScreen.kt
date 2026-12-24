@@ -8,7 +8,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.*
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -31,8 +30,11 @@ import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.feature.settings.rememberLinkOpener
 import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.session.SessionStore
+import io.github.geiserx.tgarchive.ui.shared.AppMark
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
+import io.github.geiserx.tgarchive.ui.shared.FormCard
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
+import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 
 internal fun Context.pastedText(): String? {
     val clip = getSystemService(ClipboardManager::class.java)?.primaryClip ?: return null
@@ -91,58 +93,74 @@ internal fun ConnectForm(
         else model.submit(actions)
     }
 
-    Box(modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier.fillMaxSize().background(ArchiveTheme.colors.page).systemBarsPadding().displayCutoutPadding().imePadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         Column(
             Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(72.dp))
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-            Text(stringResource(R.string.connect_intro))
-            TextButton(onClick = { open("https://github.com/GeiserX/Telegram-Archive") }) {
-                Text(stringResource(R.string.connect_docs))
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                AppMark(64.dp)
+                Text(
+                    stringResource(R.string.app_name), Modifier.padding(top = 16.dp, bottom = 8.dp),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                Text(stringResource(R.string.connect_intro), style = MaterialTheme.typography.bodyLarge, color = muted)
+                TextButton(
+                    onClick = { open("https://github.com/GeiserX/Telegram-Archive") },
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                ) { Text(stringResource(R.string.connect_docs)) }
             }
-            OutlinedTextField(
-                model.address, model::edit, Modifier.fillMaxWidth().testTag("connect.address"),
-                enabled = !model.busy, singleLine = true,
-                label = { Text(stringResource(R.string.connect_address_label)) },
-                placeholder = { Text(stringResource(R.string.connect_address_prompt)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri,
-                    autoCorrectEnabled = false, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { submit() }),
-            )
-            Text(stringResource(R.string.connect_address_footer), style = MaterialTheme.typography.bodySmall)
-            model.error?.let { error ->
-                ErrorBanner(error.message(), onRetry = submit)
-                if (error == ApiError.SetupRequired) {
-                    TextButton(onClick = {
-                        open("https://github.com/GeiserX/Telegram-Archive/blob/main/docs/viewer/access.md")
-                    }) { Text(stringResource(R.string.connect_setup_docs)) }
+            FormCard {
+                OutlinedTextField(
+                    model.address, model::edit, Modifier.fillMaxWidth().testTag("connect.address"),
+                    enabled = !model.busy, singleLine = true,
+                    label = { Text(stringResource(R.string.connect_address_label)) },
+                    placeholder = { Text(stringResource(R.string.connect_address_prompt)) },
+                    shape = MaterialTheme.shapes.medium,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri,
+                        autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { submit() }),
+                )
+                Text(stringResource(R.string.connect_address_footer), style = MaterialTheme.typography.bodySmall, color = muted)
+                model.error?.let { error ->
+                    ErrorBanner(error.message(), onRetry = submit)
+                    if (error == ApiError.SetupRequired) {
+                        TextButton(onClick = {
+                            open("https://github.com/GeiserX/Telegram-Archive/blob/main/docs/viewer/access.md")
+                        }) { Text(stringResource(R.string.connect_setup_docs)) }
+                    }
+                }
+                Button(submit, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("connect.submit"),
+                    enabled = !model.busy && model.address.isNotBlank()) {
+                    if (model.busy) CircularProgressIndicator(Modifier.size(24.dp))
+                    else Text(stringResource(R.string.connect_continue))
                 }
             }
-            Button(submit, Modifier.fillMaxWidth().testTag("connect.submit"),
-                enabled = !model.busy && model.address.isNotBlank()) {
-                if (model.busy) CircularProgressIndicator(Modifier.size(24.dp))
-                else Text(stringResource(R.string.connect_continue))
-            }
-            Text(stringResource(R.string.connect_paste_label), style = MaterialTheme.typography.titleMedium)
-            OutlinedButton(onClick = {
-                context.pastedText()?.let {
-                    model.paste(it)
-                    if (model.error == null) submit()
+            FormCard {
+                Text(stringResource(R.string.connect_paste_label), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.connect_paste_footer), style = MaterialTheme.typography.bodyMedium, color = muted)
+                FilledTonalButton(onClick = {
+                    context.pastedText()?.let {
+                        model.paste(it)
+                        if (model.error == null) submit()
+                    }
+                }, enabled = !model.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("connect.paste")) {
+                    Text(stringResource(android.R.string.paste))
                 }
-            }, enabled = !model.busy, modifier = Modifier.testTag("connect.paste")) {
-                Text(stringResource(android.R.string.paste))
             }
-            Text(stringResource(R.string.connect_paste_footer))
-            HorizontalDivider()
-            OutlinedButton(onClick = { model.perform { actions.startDemo() } },
-                enabled = !model.busy, modifier = Modifier.fillMaxWidth().testTag("connect.demo")) {
-                Text(stringResource(R.string.connect_demo))
+            FormCard {
+                Text(stringResource(R.string.connect_demo_footer), style = MaterialTheme.typography.bodyMedium, color = muted)
+                FilledTonalButton(onClick = { model.perform { actions.startDemo() } },
+                    enabled = !model.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("connect.demo")) {
+                    Text(stringResource(R.string.connect_demo))
+                }
             }
-            Text(stringResource(R.string.connect_demo_footer))
-            if (cancel != null) TextButton(cancel, enabled = !model.busy) {
+            if (cancel != null) TextButton(cancel, Modifier.fillMaxWidth(), enabled = !model.busy) {
                 Text(stringResource(R.string.common_cancel))
             }
         }

@@ -4,7 +4,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +25,7 @@ import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.media.Playback
 import io.github.geiserx.tgarchive.media.PlaybackState
 import io.github.geiserx.tgarchive.media.PlaybackStatus
+import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -62,8 +63,8 @@ internal fun Transcript(file: MessageMedia, noDownload: Boolean) {
     val long = text.codePointCount(0, text.length) > 120
     val label = stringResource(R.string.chat_transcript)
     Column(
-        Modifier.width(240.dp).background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(8.dp))
-            .padding(8.dp).semantics { contentDescription = label },
+        Modifier.width(240.dp).background(ArchiveTheme.colors.bubbleInset, MaterialTheme.shapes.small)
+            .padding(10.dp).semantics { contentDescription = label },
     ) {
         SelectionContainer {
             Text(
@@ -71,8 +72,11 @@ internal fun Transcript(file: MessageMedia, noDownload: Boolean) {
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
             )
         }
-        if (long) TextButton(onClick = { expanded = !expanded }) {
-            Text(stringResource(if (expanded) R.string.chat_transcript_less else R.string.chat_transcript_more))
+        if (long) TextButton({ expanded = !expanded }, contentPadding = PaddingValues(vertical = 8.dp)) {
+            Text(
+                stringResource(if (expanded) R.string.chat_transcript_less else R.string.chat_transcript_more),
+                color = ArchiveTheme.colors.insetAccent,
+            )
         }
     }
 }
@@ -92,13 +96,17 @@ internal fun PlaybackProblem(file: MessageMedia, status: PlaybackStatus?) {
 }
 
 @Composable
-internal fun VoiceCell(target: MediaTarget, context: CellContext) = Sound(target, context, voice = true)
+internal fun VoiceCell(target: MediaTarget, context: CellContext, modifier: Modifier, footer: (@Composable () -> Unit)?) =
+    Sound(target, context, voice = true, modifier, footer)
 
 @Composable
-internal fun AudioCell(target: MediaTarget, context: CellContext) = Sound(target, context, voice = false)
+internal fun AudioCell(target: MediaTarget, context: CellContext, modifier: Modifier, footer: (@Composable () -> Unit)?) =
+    Sound(target, context, voice = false, modifier, footer)
 
 @Composable
-private fun Sound(target: MediaTarget, context: CellContext, voice: Boolean) {
+private fun Sound(
+    target: MediaTarget, context: CellContext, voice: Boolean, modifier: Modifier, footer: (@Composable () -> Unit)?,
+) {
     val file = target.media
     val reason = file.unavailable(context.noDownload)
     val state = if (reason == null) playbackFor(target, context.playback) else null
@@ -107,8 +115,11 @@ private fun Sound(target: MediaTarget, context: CellContext, voice: Boolean) {
     val progress = if (length > 0) ((state?.elapsedMs ?: 0L) / length).toFloat().coerceIn(0f, 1f) else 0f
     val label = stringResource(if (voice) R.string.preview_kind_voice else R.string.preview_kind_audio)
     val action = stringResource(if (active) R.string.chat_pause else R.string.chat_play)
-    Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val problem = reason != null || state?.status == PlaybackStatus.UNSUPPORTED || state?.status == PlaybackStatus.FAILED
+    // Something else stands under the controls, so the message's time goes under that.
+    val under = problem || file.transcriptText(context.noDownload) != null
+    Column(modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilledIconButton(
                 onClick = { context.playback.toggle(target) },
                 enabled = reason == null,
@@ -116,22 +127,28 @@ private fun Sound(target: MediaTarget, context: CellContext, voice: Boolean) {
             ) {
                 if (state?.status == PlaybackStatus.LOADING) {
                     CircularProgressIndicator(Modifier.size(24.dp), color = LocalContentColor.current)
-                } else Text(if (active) "Ⅱ" else "▶", Modifier.clearAndSetSemantics {})
+                } else Icon(painterResource(if (active) R.drawable.ic_pause else R.drawable.ic_play), contentDescription = null)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (!voice) Text(file.displayName() ?: label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (voice) WaveProgress(progress) else LinearProgressIndicator(
-                    progress = { progress }, modifier = Modifier.fillMaxWidth(),
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (!voice) Text(
+                    file.displayName() ?: label, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (voice) "🎙" else "♫", Modifier.clearAndSetSemantics {})
-                    timeText(file, state)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (voice) WaveProgress(progress) else LinearProgressIndicator(
+                    progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f), drawStopIndicator = {},
+                )
+                FlowWithFooter(footer.takeIf { !under }, Modifier.fillMaxWidth()) {
+                    timeText(file, state)?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
         if (reason != null) Text(stringResource(reason), style = MaterialTheme.typography.bodySmall)
         else PlaybackProblem(file, state?.status)
         Transcript(file, context.noDownload)
+        if (under && footer != null) FlowWithFooter(footer, Modifier.fillMaxWidth()) {}
     }
 }
 

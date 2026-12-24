@@ -1,6 +1,6 @@
 # TG-Archive-Android: agent notes
 
-TG Archive for Android is the read-only phone and tablet client for a self-hosted
+Archive TG for Android is the read-only phone and tablet client for a self-hosted
 [Telegram-Archive](https://github.com/GeiserX/Telegram-Archive) server. Kotlin and Jetpack Compose.
 It is the Android counterpart of [TG-Archive-iOS](https://github.com/GeiserX/TG-Archive-iOS) and
 aims for the same features. The design the code follows is [docs/DESIGN.md](docs/DESIGN.md), the
@@ -30,7 +30,7 @@ uses are in [docs/API.md](docs/API.md). Read them before changing anything.
 
 ## Naming and disclosure
 
-- The app is "TG Archive" everywhere: launcher label, store name, About screen. "Telegram" is never part
+- The app is "Archive TG" everywhere: launcher label, store name, About screen. "Telegram" is never part
   of the app name, store title, package name or icon.
 - The icon is the Telegram-Archive mark, the same as the iOS app's: an open ring that runs back around
   two message rows, in our teal. No paper plane. Never Telegram's own logo, in the icon or anywhere else.

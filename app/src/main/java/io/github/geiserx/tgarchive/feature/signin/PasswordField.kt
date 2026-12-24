@@ -23,6 +23,7 @@ internal fun PasswordField(model: SignInViewModel, submit: () -> Unit, modifier:
         modifier = modifier.testTag("signin.password"),
         enabled = !model.busy,
         label = { Text(stringResource(R.string.signin_password)) },
+        shape = MaterialTheme.shapes.medium,
         textObfuscationMode = if (model.reveal) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None,
             keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
@@ -39,5 +40,8 @@ internal fun PasswordField(model: SignInViewModel, submit: () -> Unit, modifier:
             Text(stringResource(if (model.reveal) R.string.signin_password_hide else R.string.signin_password_show))
         }
     }
-    Text(stringResource(R.string.signin_password_footer), style = MaterialTheme.typography.bodySmall)
+    Text(
+        stringResource(R.string.signin_password_footer), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

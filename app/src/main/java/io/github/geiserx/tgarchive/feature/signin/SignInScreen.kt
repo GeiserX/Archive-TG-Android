@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.feature.signin
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -31,7 +33,9 @@ import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.session.*
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
+import io.github.geiserx.tgarchive.ui.shared.FormCard
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
+import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -80,57 +84,76 @@ internal fun SignInForm(
             model.submit(actions, limited)
         }
     }
-    Box(modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+    Box(
+        modifier.fillMaxSize().background(ArchiveTheme.colors.page).systemBarsPadding().displayCutoutPadding().imePadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         Column(Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxSize().padding(horizontal = 16.dp)) {
             Column(
                 Modifier.weight(1f).fillMaxWidth().onSizeChanged { viewport = it }
                     .verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.signin_server), style = MaterialTheme.typography.labelLarge)
-                Text(phase.server.base, style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.signin_server_footer))
-                TextButton(onClick = { keyboard?.hide(); changeServer() }, enabled = !model.busy,
-                    modifier = Modifier.testTag("signin.changeServer")) {
-                    Text(stringResource(R.string.signin_change_server))
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                Text(
+                    stringResource(R.string.signin_title), Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                FormCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(R.string.signin_server), style = MaterialTheme.typography.labelLarge, color = muted)
+                        Text(phase.server.base, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(stringResource(R.string.signin_server_footer), style = MaterialTheme.typography.bodySmall, color = muted)
+                    FilledTonalButton(onClick = { keyboard?.hide(); changeServer() }, enabled = !model.busy,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("signin.changeServer")) {
+                        Text(stringResource(R.string.signin_change_server))
+                    }
                 }
                 phase.reason?.let {
-                    Text(stringResource(when (it) {
+                    Text(modifier = Modifier.padding(horizontal = 4.dp), text = stringResource(when (it) {
                         EndReason.EXPIRED -> R.string.signin_notice_expired
                         EndReason.ENDED -> R.string.api_error_unauthorized
                         EndReason.LOCAL_ONLY -> R.string.signin_notice_local_sign_out
                     }))
                 }
-                Text(stringResource(R.string.signin_method), style = MaterialTheme.typography.labelLarge)
-                PrimaryTabRow(selectedTabIndex = if (model.share) 1 else 0) {
-                    Tab(!model.share, { model.share = false }, Modifier.testTag("signin.accountTab"),
-                        enabled = !model.busy, text = { Text(stringResource(R.string.signin_method_account)) })
-                    Tab(model.share, { model.share = true }, Modifier.testTag("signin.linkTab"),
-                        enabled = !model.busy, text = { Text(stringResource(R.string.signin_method_link)) })
+                FormCard {
+                    Text(stringResource(R.string.signin_method), style = MaterialTheme.typography.titleMedium)
+                    PrimaryTabRow(
+                        selectedTabIndex = if (model.share) 1 else 0, containerColor = Color.Transparent,
+                    ) {
+                        Tab(!model.share, { model.share = false }, Modifier.testTag("signin.accountTab"),
+                            enabled = !model.busy, text = { Text(stringResource(R.string.signin_method_account)) })
+                        Tab(model.share, { model.share = true }, Modifier.testTag("signin.linkTab"),
+                            enabled = !model.busy, text = { Text(stringResource(R.string.signin_method_link)) })
+                    }
+                    if (model.share) {
+                        val available = with(density) { viewport.height.toDp() }.coerceAtLeast(48.dp)
+                        VisibleField(viewport, tokenFocus, { focusedField = "link" }, model.lastPaste) {
+                            ShareLinkField(model, available, submit, it)
+                        }
+                    } else {
+                        VisibleField(viewport, usernameFocus, { focusedField = "username" }) { field ->
+                            OutlinedTextField(
+                                model.username, { model.username = it },
+                                modifier = field.testTag("signin.username"),
+                                enabled = !model.busy, singleLine = true,
+                                label = { Text(stringResource(R.string.signin_username)) },
+                                shape = MaterialTheme.shapes.medium,
+                                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false,
+                                    capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
+                                keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
+                            )
+                        }
+                        VisibleField(viewport, passwordFocus, { focusedField = "password" }, model.lastPaste) {
+                            PasswordField(model, submit, it)
+                        }
+                    }
                 }
-                if (model.share) {
-                    val available = with(density) { viewport.height.toDp() }.coerceAtLeast(48.dp)
-                    VisibleField(viewport, tokenFocus, { focusedField = "link" }, model.lastPaste) {
-                        ShareLinkField(model, available, submit, it)
-                    }
-                } else {
-                    VisibleField(viewport, usernameFocus, { focusedField = "username" }) { field ->
-                        OutlinedTextField(
-                            model.username, { model.username = it },
-                            modifier = field.testTag("signin.username"),
-                            enabled = !model.busy, singleLine = true,
-                            label = { Text(stringResource(R.string.signin_username)) },
-                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false,
-                                capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
-                            keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
-                        )
-                    }
-                    VisibleField(viewport, passwordFocus, { focusedField = "password" }, model.lastPaste) {
-                        PasswordField(model, submit, it)
-                    }
-                }
-                Text(stringResource(R.string.signin_footer_one_session), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    stringResource(R.string.signin_footer_one_session), Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = muted,
+                )
                 val error = if (limited) ApiError.RateLimited else model.error
                 if (error != null) {
                     val banner = remember { BringIntoViewRequester() }
@@ -140,7 +163,7 @@ internal fun SignInForm(
                     LaunchedEffect(error) { banner.bringIntoView() }
                 }
             }
-            Button(submit, Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("signin.submit"),
+            Button(submit, Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 48.dp).testTag("signin.submit"),
                 enabled = model.canSubmit(limited)) {
                 if (model.busy) CircularProgressIndicator(Modifier.size(24.dp))
                 else Text(stringResource(R.string.signin_submit))

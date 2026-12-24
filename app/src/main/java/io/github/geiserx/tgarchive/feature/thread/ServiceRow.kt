@@ -49,7 +49,7 @@ private fun Capsule(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun ServiceRow(message: Message) {
     val sentence = message.text.nonBlank() ?: serviceSentence(message)
-    Capsule(sentence ?: "ⓘ  ${stringResource(R.string.chat_service)}")
+    Capsule(sentence ?: stringResource(R.string.chat_service))
 }
 
 // Same action table as the list preview. Replace with shared ServiceText when lane B lands.

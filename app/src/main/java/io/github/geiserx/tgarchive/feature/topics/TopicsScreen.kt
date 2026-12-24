@@ -43,7 +43,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,6 +54,7 @@ import io.github.geiserx.tgarchive.feature.chats.listMessage
 import io.github.geiserx.tgarchive.feature.chats.selectedRowBackground
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.shared.EmptyState
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.shared.displayTitle
 import io.github.geiserx.tgarchive.ui.shared.relativeDate
@@ -164,24 +164,11 @@ internal fun TopicsContent(
                 }
                 if (state.topics.isEmpty() && state.error == null && !state.unavailable) {
                     if (state.loaded && !state.loading) {
-                        Column(
-                            Modifier.fillMaxSize().padding(32.dp).testTag(TopicListTags.EMPTY),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.ic_chats_forum),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(48.dp),
-                            )
-                            Text(
-                                stringResource(R.string.topics_empty),
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(top = 12.dp),
-                            )
-                        }
+                        EmptyState(
+                            icon = R.drawable.ic_chats_forum,
+                            title = stringResource(R.string.topics_empty),
+                            modifier = Modifier.testTag(TopicListTags.EMPTY),
+                        )
                     } else if (!state.refreshing) {
                         Box(Modifier.fillMaxSize().testTag(TopicListTags.LOADING), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
@@ -206,7 +193,7 @@ internal fun Topic.titleText(): String = title?.trim()?.ifEmpty { null } ?: stri
 fun TopicRow(topic: Topic, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val large = density.fontScale >= LARGE_FONT_SCALE
-    val iconSize = (36.dp * density.fontScale).coerceAtMost(56.dp)
+    val iconSize = (44.dp * density.fontScale).coerceAtMost(64.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -214,7 +201,7 @@ fun TopicRow(topic: Topic, selected: Boolean, onClick: () -> Unit, modifier: Mod
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { this.selected = selected }
             .heightIn(min = ArchiveDimens.minTouchTarget)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag(TopicListTags.row(topic.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

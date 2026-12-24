@@ -50,9 +50,13 @@ val AvatarDefaultSize: Dp = 52.dp
 /** The avatar grows with the font scale but stops here, before it crowds the text. */
 val AvatarMaxSize: Dp = 80.dp
 
+/** How large a list row's avatar is at the reader's font scale. */
+@Composable
+internal fun avatarSide(): Dp = (AvatarDefaultSize * LocalDensity.current.fontScale).coerceAtMost(AvatarMaxSize)
+
 /**
  * A round avatar: the chat's or sender's photo from the archive, or its
- * initials on a colour picked from [ref].
+ * initials on a colour picked from [seed]: the chat, or in a thread the sender.
  *
  * The photo loads through the active session's image loader
  * ([LocalSessionImageLoader]), never Coil's singleton, with
@@ -69,9 +73,15 @@ val AvatarMaxSize: Dp = 80.dp
  * is decorative: TalkBack reads the title next to it, not the picture.
  */
 @Composable
-fun Avatar(ref: String, title: String, messageId: Long?, enabled: Boolean, modifier: Modifier = Modifier) {
-    val density = LocalDensity.current
-    val side = (AvatarDefaultSize * density.fontScale).coerceAtMost(AvatarMaxSize)
+fun Avatar(
+    ref: String,
+    title: String,
+    messageId: Long?,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    seed: String = ref,
+) {
+    val side = avatarSide()
     BoxWithConstraints(
         modifier = modifier
             .size(side)
@@ -100,10 +110,10 @@ fun Avatar(ref: String, title: String, messageId: Long?, enabled: Boolean, modif
                 )
             } else {
                 // The request has a fixed size, so the painter loads without being drawn.
-                Initials(ref, title, maxWidth)
+                Initials(seed, title, maxWidth)
             }
         } else {
-            Initials(ref, title, maxWidth)
+            Initials(seed, title, maxWidth)
         }
     }
 }
