@@ -7,13 +7,17 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -25,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -239,6 +244,28 @@ class MediaViewerTest {
     private fun roundVideoAction(): String? = runCatching {
         compose.onNodeWithTag(MediaViewerTags.VIDEO).fetchSemanticsNode().config[SemanticsActions.OnClick].label
     }.getOrNull()
+
+    @Test fun aRoundVideoLeavesRoomForItsTimeInALowWindow() {
+        val context = assetsContext()
+        val clip = video(1, type = "video_note").let { it.copy(media = it.media.copy(id = "long-clip.mp4")) }
+        val session = assetSession()
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides context) {
+                Box(Modifier.requiredHeight(320.dp).testTag("window")) { Viewer(session, listOf(clip)) }
+            }
+        }
+        val time = hasText(" / ", substring = true)
+        compose.waitUntil(10_000) { compose.onAllNodes(time, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val window = compose.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+        val circle = compose.onNodeWithTag(MediaViewerTags.VIDEO).fetchSemanticsNode()
+        val text = compose.onNode(time, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+        // The size it measured, not the part of it that shows.
+        assertTrue("time at ${text.positionInRoot}, ${text.size}, in $window", text.size.height > 0 &&
+            text.positionInRoot.y >= circle.positionInRoot.y + circle.size.height &&
+            text.positionInRoot.y + text.size.height <= window.bottom)
+        assertEquals("still a circle", circle.size.width.toFloat(), circle.size.height.toFloat(), 1f)
+        assertTrue("and still there", circle.size.height > 0)
+    }
 
     @Test fun goingToTheBackgroundPausesAPlayingClip() {
         val context = assetsContext()

@@ -213,6 +213,9 @@ class SessionImagesTest {
         assertEquals(listOf(true, false), decoded.map { "/thumb/" in it.first })
     }
 
+    /** The size a cell asks for: the next multiple of 128. */
+    private fun roundedUp(pixels: Int) = (pixels + 127) / 128 * 128
+
     @Test fun aPanoramaIsDecodedNearTheSizeOfItsCell() {
         val body = jpeg(4_000, 400)
         original = { MockResponse.Builder().body(body.clone()).build() }
@@ -220,7 +223,7 @@ class SessionImagesTest {
         until { decoded.any { "/thumb/" !in it.first } }
         val image = decoded.first { "/thumb/" !in it.first }.second
         val cell = compose.onNodeWithTag("message.1").fetchSemanticsNode().size
-        assertTrue("${image.width} px decoded for a cell of ${cell.width}", image.width in 321..cell.width * 2)
+        assertTrue("${image.width} px decoded for a cell of ${cell.width}", image.width in 321..roundedUp(cell.width) * 2)
     }
 
     @Test fun aFileTooBigForAListStaysOnItsThumbnail() {
@@ -349,7 +352,7 @@ class SessionImagesTest {
         assertTrue("wider", cell() > small && originalsDecoded().last().second.width > originalsDecoded().first().second.width)
         width = 200.dp
         until { originalsDecoded().size == 3 }
-        assertTrue("narrower", originalsDecoded().last().second.width <= small * 2)
+        assertTrue("narrower", originalsDecoded().last().second.width <= roundedUp(small) * 2)
     }
 
     @Test fun aSlowlyDraggedDividerDoesNotReloadAtEveryStep() {

@@ -155,8 +155,8 @@ private fun Original(
             ImageRequest.Builder(platform).data(model).apply { extras[ListOriginal] = true }
                 .size(width, height)
                 // Coil decodes to cover the cell. A panorama covers it at many times
-                // its width, so no side may pass twice the cell's.
-                .maxBitmapSize(Size(constraints.maxWidth * 2, constraints.maxHeight * 2))
+                // its width, so no side may pass twice the cell's, rounded up like the size.
+                .maxBitmapSize(Size(width * 2, height * 2))
                 .build()
         }
         // Coil sees no new request in a new maxBitmapSize, so a resized cell starts over here.

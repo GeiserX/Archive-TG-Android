@@ -343,8 +343,9 @@ internal fun RoundVideoPage(
     ) {
         Box(
             modifier = Modifier
+                // Smaller in a low window, so the time and the progress under it stay on the screen.
+                .weight(1f, fill = false)
                 .widthIn(max = 480.dp)
-                .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(CircleShape)
                 .clickable(onClickLabel = action) { if (player.isPlaying) player.pause() else player.play() }

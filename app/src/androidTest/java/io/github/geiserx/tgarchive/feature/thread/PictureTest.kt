@@ -23,6 +23,7 @@ import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
+import coil3.request.maxBitmapSize
 import coil3.size.Dimension
 import coil3.size.Size
 import io.github.geiserx.tgarchive.R
@@ -46,6 +47,7 @@ class PictureTest {
     @get:Rule val compose = createComposeRule()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val loads = CopyOnWriteArrayList<Pair<String, Size>>()
+    private val limits = CopyOnWriteArrayList<Size>()
     private var color = 0
     private var shown by mutableStateOf(emptyList<Message>())
     private val photo = MessageMedia(id = "a", type = "photo", downloaded = true, width = 1280, height = 853)
@@ -56,6 +58,7 @@ class PictureTest {
             add(object : Interceptor {
                 override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
                     val name = chain.request.data.toString().substringAfterLast('/')
+                    limits += chain.request.maxBitmapSize
                     loads += name to chain.size
                     if (name.startsWith("thumb") && thumbError != null) return ErrorResult(null, chain.request, thumbError)
                     if (name.startsWith("original") && originalError != null) return ErrorResult(null, chain.request, originalError)
@@ -105,6 +108,8 @@ class PictureTest {
         fun step(pixels: Int) = Dimension((pixels + 127) / 128 * 128)
         assertEquals(step(cell.width), loads.last().second.width)
         assertEquals(step(cell.height), loads.last().second.height)
+        // The limit for a panorama too, or it stays soft in a cell that grows within a step.
+        assertEquals(Size(step(cell.width).px * 2, step(cell.height).px * 2), limits.last())
     }
 
     @Test fun aThumbnailThatIsSharpEnoughIsTheOnlyRequest() {
