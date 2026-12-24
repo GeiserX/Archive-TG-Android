@@ -90,6 +90,29 @@ class MediaFilesTest {
         assertEquals("first", again.file.readText())
     }
 
+    @Test fun aSaveAfterEveryConnectionDiedWorksAtTheFirstTry() = runBlocking {
+        val bytes = ByteArray(300_000) { (it * 31).toByte() }
+        val together = CountDownLatch(5)
+        val dying = java.util.concurrent.atomic.AtomicBoolean(true)
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                if (!dying.get()) return MockResponse.Builder().body(Buffer().write(bytes)).build()
+                together.countDown()
+                together.await(10, TimeUnit.SECONDS)
+                return MockResponse.Builder().body("old").onResponseEnd(mockwebserver3.SocketEffect.ShutdownConnection).build()
+            }
+        }
+        val session = remote()
+        // Five downloads at once leave five connections, which the server closes while the picker is open.
+        List(5) { n -> async(Dispatchers.IO) { files.stage(session, document.copy(messageId = n + 10L), own = true) { session } } }.forEach { it.await() }
+        delay(200)
+        assertEquals(5, api.client.connectionPool.idleConnectionCount())
+        dying.set(false)
+        val saved = ByteArrayOutputStream()
+        files.export(PendingSave(session.generation, document), { session }, { saved }, {})
+        assertArrayEquals(bytes, saved.toByteArray())
+    }
+
     @Test fun serverAnswersBecomeReasonsAndLeaveNoFile() = runBlocking {
         val session = remote()
         for ((code, expected) in listOf(403 to FileFailure.DOWNLOADS_OFF, 404 to FileFailure.MISSING,
