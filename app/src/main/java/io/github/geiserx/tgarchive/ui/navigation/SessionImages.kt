@@ -132,6 +132,9 @@ internal const val LIST_ORIGINAL_BYTES = 5L * 1024 * 1024
 /** The original is left for the viewer: it is too big for a list, or Data Saver is on. */
 internal class LeftForViewer : IOException("Loads in the viewer only")
 
+/** [SessionImages.clear] ended the load. Nothing else loads in its place. */
+internal class LoadStopped : IOException("Stopped")
+
 private class ListOriginalLimit(private val savesData: () -> Boolean) : Interceptor {
     private val permits = Semaphore(LIST_ORIGINALS)
 
@@ -150,20 +153,23 @@ private class Loads : Interceptor {
     fun stop() = turn.getAndSet(Job()).cancel()
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult = coroutineScope {
+        // Taken before the load starts: a stop from here on ends it.
+        val turn = turn.get()
         val load = async { chain.proceed() }
-        val end = turn.get().invokeOnCompletion { load.cancel() }
+        val end = turn.invokeOnCompletion { load.cancel() }
         try {
             load.await()
         } catch (cancelled: CancellationException) {
             ensureActive() // the picture itself went away
-            ErrorResult(null, chain.request, IOException("Stopped", cancelled))
+            ErrorResult(null, chain.request, LoadStopped())
         } finally {
             end.dispose()
         }
     }
 }
 
-private fun Context.savesData(): Boolean {
+/** Data Saver is on for this app, and the network it uses now is metered. */
+internal fun Context.savesData(): Boolean {
     val network = getSystemService(ConnectivityManager::class.java) ?: return false
     return network.isActiveNetworkMetered &&
         network.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
@@ -174,16 +180,19 @@ private fun networkFetcher(client: OkHttpClient): NetworkFetcher.Factory {
     // The same pool, cache and rules, with an end to every body.
     val limited = client.newBuilder().addInterceptor { chain ->
         val response = chain.proceed(chain.request())
-        if (response.body.contentLength() > LIST_ORIGINAL_BYTES) {
+        // Closing a body alone reads on for a moment, to reuse the connection and fill the cache.
+        fun leave(): Nothing {
+            chain.call().cancel()
             response.close()
             throw LeftForViewer()
         }
+        if (response.body.contentLength() > LIST_ORIGINAL_BYTES) leave()
         val body = object : ForwardingSource(response.body.source()) {
             private var left = LIST_ORIGINAL_BYTES
             override fun read(sink: Buffer, byteCount: Long): Long {
-                val count = super.read(sink, byteCount)
+                val count = super.read(sink, minOf(byteCount, left + 1))
                 if (count > 0) left -= count
-                if (left < 0) throw LeftForViewer()
+                if (left < 0) leave()
                 return count
             }
         }.buffer()

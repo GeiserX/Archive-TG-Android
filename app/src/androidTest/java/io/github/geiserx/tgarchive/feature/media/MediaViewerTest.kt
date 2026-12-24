@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,6 +23,11 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import coil3.ColorImage
+import coil3.ImageLoader
+import coil3.intercept.Interceptor
+import coil3.request.ImageResult
+import coil3.request.SuccessResult
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ArchiveRepository
 import io.github.geiserx.tgarchive.api.MediaRequest
@@ -30,11 +36,14 @@ import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
+import io.github.geiserx.tgarchive.ui.navigation.ProvideSessionImageLoader
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -251,6 +260,46 @@ class MediaViewerTest {
         compose.onNodeWithTag(MediaViewerTags.PAGER).performTouchInput { swipeLeft() }
         compose.waitForIdle()
         assertEquals(2L, selections.last())
+    }
+
+    /** What the photo pages ask for while a finger holds the pager between the first two of three pages, and after it lets go. */
+    private fun originalsDuringASwipe(savesData: Boolean): Pair<List<String>, List<String>> {
+        val names = CopyOnWriteArrayList<String>()
+        val loader = ImageLoader.Builder(compose.activity).components {
+            add(object : Interceptor {
+                override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+                    names += chain.request.data.toString().substringAfterLast('/')
+                    return SuccessResult(ColorImage(0xff00ff00.toInt(), 40, 40), chain.request)
+                }
+            })
+        }.build()
+        val items = listOf(photo(1), photo(2), photo(3))
+        compose.setContent {
+            ProvideSessionImageLoader(loader) {
+                MediaViewer(assetSession(), items, items[0], {}, null, {}, savesData = { savesData })
+            }
+        }
+        compose.waitUntil(5_000) { names.isNotEmpty() }
+        val pager = compose.onNodeWithTag(MediaViewerTags.PAGER)
+        pager.performTouchInput {
+            down(centerRight)
+            repeat(8) { moveBy(Offset(-width / 12f, 0f)) }
+        }
+        compose.waitForIdle()
+        val held = names.toList()
+        pager.performTouchInput { up() }
+        compose.waitForIdle()
+        return held to names.toList()
+    }
+
+    @Test fun withDataSaverOnlyTheSettledPageLoads() {
+        val (held, settled) = originalsDuringASwipe(savesData = true)
+        assertEquals(listOf("1_photo"), held)
+        assertEquals(listOf("1_photo", "2_photo"), settled)
+    }
+
+    @Test fun withoutDataSaverTheNextPageLoadsDuringTheSwipe() {
+        assertTrue("2_photo" in originalsDuringASwipe(savesData = false).first)
     }
 
     @Test fun theScreenKeepsTheSwipedItemThroughRecreation() {

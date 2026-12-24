@@ -126,6 +126,12 @@ internal fun PhotoPage(
     }
 }
 
+/** A page that has not asked for its file yet. */
+@Composable
+internal fun WaitingPage(session: Session, target: MediaTarget, loader: ImageLoader?) {
+    if (loader != null) Thumbnail(session, target, loader)
+}
+
 @Composable
 private fun Thumbnail(session: Session, target: MediaTarget, loader: ImageLoader) {
     val model = remember(session, target) { MediaPolicy.thumbnail(session, target).imageModel() } ?: return

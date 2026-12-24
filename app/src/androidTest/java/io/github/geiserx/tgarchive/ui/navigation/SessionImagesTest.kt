@@ -16,6 +16,7 @@ import coil3.EventListener
 import coil3.Image
 import coil3.decode.DecodeResult
 import coil3.decode.Decoder
+import coil3.intercept.Interceptor
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.Options
@@ -34,25 +35,39 @@ import io.github.geiserx.tgarchive.session.ServerAddress
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
+import mockwebserver3.MockResponseBody
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
+import okhttp3.Request
 import okio.Buffer
+import okio.BufferedSink
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+
+private const val SLOW = 6 shl 20
 
 /** The session's image loader against a real server: what it downloads, how much at once, and when it stops. */
 class SessionImagesTest {
@@ -65,6 +80,7 @@ class SessionImagesTest {
     private lateinit var api: HttpArchiveApi
     private var savesData = false
     private var preview = true
+    private var thumbnail: () -> Unit = {}
     private val images = SessionImages(app) { savesData }
     private var original: () -> MockResponse = { error("no original expected") }
 
@@ -74,6 +90,7 @@ class SessionImagesTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if ("/thumb/" in request.url.encodedPath) {
+                    thumbnail()
                     return if (preview) MockResponse.Builder().body(thumb.clone()).build() else MockResponse(code = 404)
                 }
                 originals += request
@@ -106,6 +123,7 @@ class SessionImagesTest {
         }).build()
 
     private var visible by mutableStateOf(true)
+    private var width by mutableStateOf(360.dp)
 
     private fun show(count: Int, media: MessageMedia = MessageMedia(type = "photo", downloaded = true, width = 1600, height = 1200)) {
         val messages = (1L..count).map {
@@ -117,7 +135,7 @@ class SessionImagesTest {
         compose.setContent {
             TGArchiveTheme(darkTheme = true, dynamicColor = false) {
                 ProvideSessionImageLoader(loader) {
-                    Box(Modifier.width(360.dp)) { if (visible) MessageRow(row, cells, null, false, null) {} }
+                    Box(Modifier.width(width)) { if (visible) MessageRow(row, cells, null, false, null) {} }
                 }
             }
         }
@@ -174,6 +192,25 @@ class SessionImagesTest {
         assertEquals("one body; the others ask whether it may still show", listOf(200, 304, 304), sent.sorted())
     }
 
+    @Test fun aPictureLoadsAtTheFirstTryAfterEveryConnectionDied() {
+        val together = CountDownLatch(5)
+        original = {
+            together.countDown()
+            together.await(10, TimeUnit.SECONDS)
+            MockResponse.Builder().body("old").onResponseEnd(SocketEffect.ShutdownConnection).build()
+        }
+        List(5) { n ->
+            thread { api.client.newCall(Request.Builder().url("http://127.0.0.1:${server.port}/media/ref/old$n").build()).execute().use { it.body.string() } }
+        }.forEach { it.join() }
+        Thread.sleep(200)
+        assertEquals(5, api.client.connectionPool.idleConnectionCount())
+        val body = jpeg(1600, 1200)
+        original = { MockResponse.Builder().body(body.clone()).build() }
+        show(1)
+        until { decoded.size == 2 }
+        assertEquals(listOf(true, false), decoded.map { "/thumb/" in it.first })
+    }
+
     @Test fun aPanoramaIsDecodedNearTheSizeOfItsCell() {
         val body = jpeg(4_000, 400)
         original = { MockResponse.Builder().body(body.clone()).build() }
@@ -193,6 +230,100 @@ class SessionImagesTest {
     }
 
     private val open get() = compose.onAllNodesWithText(app.getString(R.string.media_open), useUnmergedTree = true).fetchSemanticsNodes()
+
+    @Test fun aThumbnailEndedByClearIsNotFollowedByItsOriginal() {
+        val asked = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        thumbnail = {
+            asked.countDown()
+            gate.await(20, TimeUnit.SECONDS)
+        }
+        original = { MockResponse(code = 404) }
+        show(1)
+        until { asked.count == 0L }
+        images.clear()
+        until { compose.onAllNodesWithText(app.getString(R.string.media_failed), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        gate.countDown()
+        Thread.sleep(1_000)
+        assertEquals(0, originals.size)
+        assertEquals(0, decoded.size)
+    }
+
+    @Test fun clearEndsALoadThatIsJustStarting() = runBlocking {
+        val base = loader()
+        // The interceptor that ends loads, and behind it a load that is cleared in its first step.
+        val slow = base.newBuilder().components {
+            add(base.components.interceptors.first())
+            add(Interceptor {
+                images.clear()
+                awaitCancellation()
+            })
+        }.build()
+        // Starts the load where it is launched, so the clear comes before the next line runs.
+        val inPlace = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+        }
+        val request = ImageRequest.Builder(app).data("http://127.0.0.1/any").interceptorCoroutineContext(inPlace).build()
+        val result = withTimeoutOrNull(5_000) { slow.execute(request) }
+        assertTrue("$result", (result as? ErrorResult)?.throwable is LoadStopped)
+    }
+
+    /** Six megabytes in small steps, so that a reader who stays gets all of it. */
+    private inner class Slow(override val contentLength: Long) : MockResponseBody {
+        val sent = AtomicInteger()
+        val ended = CountDownLatch(1)
+        @Volatile var cut = false
+        override fun writeTo(sink: BufferedSink) {
+            val part = ByteArray(32 * 1024)
+            try {
+                while (sent.get() < SLOW) {
+                    sink.write(part).flush()
+                    sent.addAndGet(part.size)
+                    Thread.sleep(0, 200_000)
+                }
+            } catch (e: IOException) {
+                cut = true
+                throw e
+            } finally {
+                ended.countDown()
+            }
+        }
+    }
+
+    /** Shows a photo whose original is [body] and returns once the server is done with it. */
+    private fun cutOff(body: Slow) {
+        preview = false
+        original = { MockResponse.Builder().body(body).build() }
+        show(1, MessageMedia(type = "photo", downloaded = true))
+        until { open.isNotEmpty() }
+        assertTrue(body.ended.await(20, TimeUnit.SECONDS))
+        assertTrue("the server sent all ${body.sent} bytes", body.cut)
+    }
+
+    @Test fun aFileThatSaysItIsTooBigIsCutOffAtOnce() {
+        val body = Slow(SLOW.toLong())
+        cutOff(body)
+        assertTrue("${body.sent} bytes", body.sent.get() < SLOW * 3 / 4)
+    }
+
+    @Test fun aFileOfUnknownSizeIsCutOffAtTheLimit() = cutOff(Slow(-1))
+
+    @Test fun aResizedPanoramaIsDecodedForItsNewCell() {
+        val body = jpeg(4_000, 400)
+        original = { MockResponse.Builder().body(body.clone()).build() }
+        fun originalsDecoded() = decoded.filter { "/thumb/" !in it.first }
+        fun cell() = compose.onNodeWithTag("message.1").fetchSemanticsNode().size.width
+        width = 200.dp
+        show(1, MessageMedia(type = "photo", downloaded = true, width = 4_000, height = 400))
+        until { originalsDecoded().size == 1 }
+        val small = cell()
+        width = 360.dp
+        until { originalsDecoded().size == 2 }
+        assertTrue("wider", cell() > small && originalsDecoded().last().second.width > originalsDecoded().first().second.width)
+        width = 200.dp
+        until { originalsDecoded().size == 3 }
+        assertTrue("narrower", originalsDecoded().last().second.width <= small * 2)
+    }
 
     /** A picture that decodes, in a file of 8 MB. */
     private fun big() = jpeg(1600, 1200).apply { write(ByteArray(8 shl 20)) }

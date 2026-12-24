@@ -80,7 +80,11 @@ internal class ThreadViewport(
     }
 }
 
-/** Placement is driven by navigation and measured size, never by the list's scroll offset. */
+/**
+ * Placement is driven by navigation, measured size and the members of the
+ * target's album, never by the list's scroll offset. Paging can complete an
+ * album around the target, which moves it.
+ */
 @Composable
 internal fun PlaceMessages(
     viewport: ThreadViewport,
@@ -94,9 +98,14 @@ internal fun PlaceMessages(
     val latestRows by rememberUpdatedState(rows)
     LaunchedEffect(list, viewport, density) {
         var handled = viewport.takeover
-        snapshotFlow { list.layoutInfo.viewportSize to viewport.takeover }
-            .filter { (size, _) -> size.width > 0 && size.height > 0 }
-            .collectLatest { (size, takeover) ->
+        fun album(): List<Long> {
+            val index = placement.anchor?.let(latest::indexOf)?.takeIf { it >= 0 } ?: return emptyList()
+            return latestRows.rows[latestRows.host(index)].album.map { it.id }
+        }
+        var placed = album()
+        snapshotFlow { Triple(list.layoutInfo.viewportSize, viewport.takeover, album()) }
+            .filter { (size) -> size.width > 0 && size.height > 0 }
+            .collectLatest { (size, takeover, album) ->
                 if (handled != takeover) {
                     handled = takeover
                     viewport.measured = size
@@ -104,7 +113,7 @@ internal fun PlaceMessages(
                     return@collectLatest
                 }
                 val manual = viewport.manual
-                if (viewport.ready && !size.changedFrom(viewport.measured, density)) return@collectLatest
+                if (viewport.ready && !size.changedFrom(viewport.measured, density) && (manual || album == placed)) return@collectLatest
                 viewport.ready = false
                 // Cancel this placement on another size change and keep the original target.
                 withFrameNanos { }
@@ -122,6 +131,7 @@ internal fun PlaceMessages(
                         list.scrollBy(viewport.toPicture(id, list.layoutInfo))
                     }
                 }
+                placed = album
                 viewport.measured = size
                 viewport.ready = true
             }

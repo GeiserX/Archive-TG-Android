@@ -86,6 +86,17 @@ class ThreadScreenTest {
         assertWhole(20)
     }
 
+    @Test fun aTargetKeepsItsPlaceWhenPagingCompletesItsAlbum() {
+        // The first page starts at 151, in the middle of the album.
+        repo.album = 146L..155L
+        repo.reply = 200L to 155L
+        render()
+        assertVisible(200)
+        compose.onNodeWithTag("reply.155").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("message.146").fetchSemanticsNodes().isNotEmpty() }
+        assertWhole(155)
+    }
+
     @Test fun aHitOnTheCaptionOfATallAlbumShowsTheWords() {
         repo.album = 91L..100L
         repo.caption = 91
@@ -167,6 +178,7 @@ private class FakeThread : ArchiveRepository {
     var empty = false
     var album = LongRange.EMPTY
     var caption: Long? = null
+    var reply = 100L to 20L
     var failure: ApiError? = null
     override suspend fun chat(ref: String) = Chat(ref, "supergroup", title = "Group")
     override suspend fun messages(ref: String, limit: Int, cursor: Cursor, topicId: Long?): MessagePage {
@@ -184,7 +196,7 @@ private class FakeThread : ArchiveRepository {
         val messages = (end downTo maxOf(1L, end - limit + 1)).filter { it <= 200L }.map { id ->
             Message(
                 id, Instant.ofEpochSecond(id), text = "Row $id", senderName = "A",
-                replyToMsgId = if (id == 100L) 20 else null, replyToText = if (id == 100L) "Row 20" else null,
+                replyToMsgId = reply.second.takeIf { id == reply.first }, replyToText = "Row ${reply.second}".takeIf { id == reply.first },
             ).let {
                 if (id !in album) it else it.copy(
                     text = it.text.takeIf { id == caption }, replyToMsgId = null, rawData = RawData(groupedId = "g"),

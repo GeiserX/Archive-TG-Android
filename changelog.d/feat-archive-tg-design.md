@@ -3,3 +3,4 @@
 - Photos in a chat are sharp: the small preview shows first, then the full picture replaces it. With Data Saver on, the full picture loads when you open it. Photos and videos sent as an album show as one grid.
 - The help under the password field names the buttons as they appear on the screen.
 - Messages, the chat list and every other screen have a new look. A chat shows its photo and member count at the top and uses the whole screen of a phone. Back returns to the list and its tabs.
+- Search, pictures and Save As… work at the first try after the app was in the background. Before, they could fail once while the server was up.

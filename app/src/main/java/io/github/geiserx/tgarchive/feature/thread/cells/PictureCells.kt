@@ -49,6 +49,7 @@ import io.github.geiserx.tgarchive.media.PlaybackStatus
 import io.github.geiserx.tgarchive.ui.navigation.LIST_ORIGINAL_BYTES
 import io.github.geiserx.tgarchive.ui.navigation.LeftForViewer
 import io.github.geiserx.tgarchive.ui.navigation.ListOriginal
+import io.github.geiserx.tgarchive.ui.navigation.LoadStopped
 import io.github.geiserx.tgarchive.ui.navigation.LocalSessionImageLoader
 import io.github.geiserx.tgarchive.ui.theme.ArchiveShape
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
@@ -101,12 +102,14 @@ internal fun ArchivePicture(
     // The first picture as decoded, in pixels; null until it has loaded.
     var loaded by remember(model) { mutableStateOf<IntSize?>(null) }
     var failure by remember(model) { mutableIntStateOf(0) }
+    // Refused by the server, or ended by Clear Cache: the original does not load either.
+    var final by remember(model) { mutableStateOf(false) }
     var originalFailure by remember(original) { mutableIntStateOf(0) }
     val problem = if (model == null || loader == null) R.string.media_missing else failure
     val refused = R.string.media_downloads_off
     val shown = loaded
     val tooBig = (file.fileSize ?: 0) > LIST_ORIGINAL_BYTES
-    val sharpens = original != null && !tooBig && originalFailure == 0 && problem != refused && (problem != 0 || shown != null)
+    val sharpens = original != null && !tooBig && originalFailure == 0 && !final && (problem != 0 || shown != null)
     Box(Modifier.fillMaxSize().alpha(LocalPictureAlpha.current)) {
         if (problem == 0) AsyncImage(
             model = model,
@@ -115,7 +118,10 @@ internal fun ArchivePicture(
             modifier = Modifier.fillMaxSize(),
             contentScale = scale,
             onSuccess = { loaded = IntSize(it.result.image.width, it.result.image.height) },
-            onError = { failure = failureText(it.result.throwable) },
+            onError = {
+                failure = failureText(it.result.throwable)
+                final = failure == refused || it.result.throwable is LoadStopped
+            },
         )
         if (sharpens) Original(checkNotNull(original), checkNotNull(loader), file, shown, scale) { originalFailure = it }
     }
@@ -149,10 +155,13 @@ private fun Original(
                 .maxBitmapSize(Size(constraints.maxWidth * 2, constraints.maxHeight * 2))
                 .build()
         }
-        AsyncImage(
-            model = request, imageLoader = loader, contentDescription = null, modifier = Modifier.fillMaxSize(),
-            contentScale = scale, onError = { onError(failureText(it.result.throwable)) },
-        )
+        // Coil sees no new request in a new maxBitmapSize, so a resized cell starts over here.
+        key(constraints) {
+            AsyncImage(
+                model = request, imageLoader = loader, contentDescription = null, modifier = Modifier.fillMaxSize(),
+                contentScale = scale, onError = { onError(failureText(it.result.throwable)) },
+            )
+        }
     }
 }
 
