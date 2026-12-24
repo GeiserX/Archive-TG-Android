@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.ImageLoader
@@ -64,7 +65,8 @@ private fun failureText(error: Throwable): Int = when ((error as? HttpException)
 /**
  * One picture, filling its cell. With [sharpen], a photo's thumbnail shows
  * first and the original replaces it once loaded, decoded to the cell's own
- * size. If the original fails, the thumbnail stays.
+ * size. If the original fails, the thumbnail stays; if the server refuses the
+ * original, the picture says so too.
  */
 @Composable
 internal fun ArchivePicture(
@@ -78,8 +80,8 @@ internal fun ArchivePicture(
 ) {
     val loader = LocalSessionImageLoader.current
     val model = pictureModel(file, context, thumbnail, loader)
-    // Pixels across the first picture as decoded; 0 until it has loaded.
-    var loaded by remember(model) { mutableIntStateOf(0) }
+    // The first picture as decoded, in pixels; null until it has loaded.
+    var loaded by remember(model) { mutableStateOf<IntSize?>(null) }
     var failure by remember(model) { mutableIntStateOf(0) }
     val problem = if (model == null || loader == null) R.string.media_missing else failure
     if (problem == 0) AsyncImage(
@@ -88,33 +90,40 @@ internal fun ArchivePicture(
         contentDescription = null,
         modifier = Modifier.fillMaxSize(),
         contentScale = scale,
-        onSuccess = { loaded = it.result.image.width.coerceAtLeast(1) },
+        onSuccess = { loaded = IntSize(it.result.image.width, it.result.image.height) },
         onError = { failure = failureText(it.result.throwable) },
     )
     when {
-        !sharpen || problem == 0 && loaded == 0 -> if (problem != 0) fallback(problem)
-        else -> Original(file, context, loader, loaded, scale) { if (problem != 0) fallback(problem) }
+        !sharpen || problem == 0 && loaded == null -> if (problem != 0) fallback(problem)
+        else -> Original(file, context, loader, loaded, scale) { refused ->
+            if (problem != 0) fallback(problem)
+            else if (refused == R.string.media_downloads_off) Badge(
+                stringResource(refused), Modifier.align(Alignment.TopStart).padding(6.dp),
+            )
+        }
     }
-    if (loaded > 0 && problem == 0) overlay()
+    if (loaded != null && problem == 0) overlay()
 }
 
-/** The original over a thumbnail [shown] pixels wide, unless that one is already sharp enough. */
+/** The original over a thumbnail of [shown] pixels, unless that one already fills the cell. [missing] gets the reason it failed, or 0. */
 @Composable
 private fun Original(
-    file: MessageMedia, context: CellContext, loader: ImageLoader?, shown: Int, scale: ContentScale, missing: @Composable () -> Unit,
+    file: MessageMedia, context: CellContext, loader: ImageLoader?, shown: IntSize?, scale: ContentScale,
+    missing: @Composable BoxScope.(Int) -> Unit,
 ) {
     val model = pictureModel(file, context, thumbnail = false, loader)
-    var failed by remember(model) { mutableStateOf(false) }
-    if (model == null || loader == null || failed) {
-        missing()
+    var failure by remember(model) { mutableIntStateOf(0) }
+    if (model == null || loader == null || failure != 0) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) { missing(failure) }
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val needed = minOf(constraints.maxWidth, file.width?.takeIf { it > 0 } ?: Int.MAX_VALUE)
+        val stretched = shown == null || shown.width < constraints.maxWidth || shown.height < constraints.maxHeight
+        val larger = shown == null || (file.width?.takeIf { it > 0 } ?: Int.MAX_VALUE) > shown.width
         // Coil sizes the decode from these constraints, so a list never holds a full-size bitmap.
-        if (shown < needed) AsyncImage(
+        if (stretched && larger) AsyncImage(
             model = model, imageLoader = loader, contentDescription = null, modifier = Modifier.fillMaxSize(),
-            contentScale = scale, onError = { failed = true },
+            contentScale = scale, onError = { failure = failureText(it.result.throwable) },
         )
     }
 }

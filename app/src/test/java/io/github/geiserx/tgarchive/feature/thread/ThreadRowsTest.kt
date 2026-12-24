@@ -50,6 +50,34 @@ class ThreadRowsTest {
         assertTrue("more than an album holds", rows(*Array(11) { photo(it + 1L) }).rows.none { it.hidden })
     }
 
+    @Test fun anAlbumKeepsEveryReplyForwardPinAndEditOrStaysApart() {
+        val marked = mapOf<String, (Message) -> Message>(
+            "reply" to { it.copy(replyToMsgId = 90, replyToText = "Where?") },
+            "forward" to { it.copy(rawData = it.rawData?.copy(forwardFromName = "Wren")) },
+            "pin" to { it.copy(isPinned = true) },
+            "edit" to { it.copy(versionCount = 1) },
+        )
+        for ((why, mark) in marked) {
+            val one = rows(mark(photo(1)), photo(2)).rows
+            assertTrue("$why: a grid", one[0].hidden)
+            assertEquals("$why: the marked member leads", 1L, one[1].lead.id)
+            assertTrue("$why on all", rows(mark(photo(1)), mark(photo(2))).rows[0].hidden)
+            assertTrue(
+                "$why: a caption on another member would hide it",
+                rows(mark(photo(1)), photo(2).copy(text = "caption")).rows.none { it.hidden },
+            )
+        }
+        val differ = rows(photo(1).copy(replyToMsgId = 90, replyToText = "a"), photo(2).copy(replyToMsgId = 91, replyToText = "b")).rows
+        assertTrue(differ.none { it.hidden })
+    }
+
+    @Test fun anAlbumOverMidnightKeepsBothDayHeaders() {
+        val midnight = Instant.parse("2026-12-24T00:00:00Z")
+        val rows = rows(photo(1).copy(date = midnight.minusSeconds(1)), photo(2).copy(date = midnight)).rows
+        assertEquals(listOf(true, true), rows.map { it.startsDay })
+        assertTrue(rows.none { it.hidden })
+    }
+
     @Test fun runsStartAndEndWithTheSender() {
         val rows = rows(text(1), text(2), text(3, "B"), text(4)).rows
         assertEquals(listOf(true, false, true, true), rows.map { it.startsRun })

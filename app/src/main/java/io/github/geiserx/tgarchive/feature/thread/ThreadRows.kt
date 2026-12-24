@@ -18,7 +18,7 @@ internal data class ThreadRow(
     val hidden: Boolean = false,
 ) {
     /** The message whose caption, reactions and marks stand under an album. */
-    val lead: Message get() = album.firstOrNull { it.hasCaption } ?: message
+    val lead: Message get() = album.lead() ?: message
 }
 
 /**
@@ -37,6 +37,17 @@ private const val ALBUM_MAX = 10
 private val Message.hasCaption: Boolean
     get() = !text.isNullOrBlank() || reactions.orEmpty().any { it.count > 0 } || takenBack > 0
 
+/** What a bubble shows around the picture, apart from the caption and the reactions. */
+private data class Marks(val reply: Quote?, val forwarded: String?, val pinned: Boolean, val edited: Boolean)
+
+private val NoMarks = Marks(null, null, pinned = false, edited = false)
+
+private val Message.marks: Marks
+    get() = Marks(quote(null), rawData?.forwardFromName.nonBlank(), isPinned, edited)
+
+private fun List<Message>.lead(): Message? =
+    firstOrNull { it.hasCaption } ?: firstOrNull { it.marks != NoMarks } ?: lastOrNull()
+
 internal fun List<Message>.threadRows(zone: ZoneId, noDownload: Boolean): ThreadRows {
     val hosts = IntArray(size) { it }
     val blocks = mutableListOf<IntRange>()
@@ -47,7 +58,7 @@ internal fun List<Message>.threadRows(zone: ZoneId, noDownload: Boolean): Thread
         if (group != null) {
             while (end < lastIndex && this[end + 1].rawData?.groupedId.nonBlank() == group) end++
         }
-        if (subList(start, end + 1).isAlbum(noDownload)) {
+        if (subList(start, end + 1).isAlbum(zone, noDownload)) {
             blocks += start..end
             for (i in start..end) hosts[i] = end
         } else {
@@ -72,13 +83,18 @@ internal fun List<Message>.threadRows(zone: ZoneId, noDownload: Boolean): Thread
 
 /**
  * One grid only when nothing would be lost in it: every member is a picture
- * that may load, from one sender, none deleted, and at most one has a caption.
+ * that may load, from one sender on one local day, none deleted, at most one
+ * has a caption, and the lead shows every reply, forward, pin and edit mark.
  */
-private fun List<Message>.isAlbum(noDownload: Boolean): Boolean {
+private fun List<Message>.isAlbum(zone: ZoneId, noDownload: Boolean): Boolean {
+    if (size !in 2..ALBUM_MAX || count { it.hasCaption } > 1) return false
     val first = first()
-    return size in 2..ALBUM_MAX && count { it.hasCaption } <= 1 && all { message ->
+    val day = first.date.atZone(zone).toLocalDate()
+    val shown = lead()?.marks
+    return all { message ->
         val content = message.content()
         (content is MessageContent.Photo || content is MessageContent.Video) &&
+            message.date.atZone(zone).toLocalDate() == day && message.marks.let { it == NoMarks || it == shown } &&
             message.media?.unavailable(noDownload) == null && !message.service && !message.isDeleted &&
             message.isOutgoing == first.isOutgoing && message.senderId == first.senderId && message.sender == first.sender
     }

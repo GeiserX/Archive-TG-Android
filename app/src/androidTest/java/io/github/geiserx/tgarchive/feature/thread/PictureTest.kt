@@ -2,6 +2,9 @@ package io.github.geiserx.tgarchive.feature.thread
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
@@ -13,6 +16,8 @@ import coil3.ColorImage
 import coil3.ImageLoader
 import coil3.decode.DataSource
 import coil3.intercept.Interceptor
+import coil3.network.HttpException
+import coil3.network.NetworkResponse
 import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.ImageResult
@@ -42,21 +47,24 @@ class PictureTest {
     private val loads = CopyOnWriteArrayList<Pair<String, Size>>()
     private val photo = MessageMedia(id = "a", type = "photo", downloaded = true, width = 1280, height = 853)
 
-    private fun loader(thumbWidth: Int, originalFails: Boolean) = ImageLoader.Builder(context)
+    private fun loader(thumbWidth: Int, thumbHeight: Int, originalError: Throwable?) = ImageLoader.Builder(context)
         .diskCache(null).memoryCachePolicy(CachePolicy.DISABLED)
         .components {
             add(object : Interceptor {
                 override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
                     val name = chain.request.data.toString().substringAfterLast('/')
                     loads += name to chain.size
-                    if (name.startsWith("original") && originalFails) return ErrorResult(null, chain.request, IllegalStateException())
-                    val width = if (name.startsWith("thumb")) thumbWidth else 960
-                    return SuccessResult(ColorImage(0xff00ff00.toInt(), width, width * 2 / 3), chain.request, DataSource.DISK)
+                    if (name.startsWith("original") && originalError != null) return ErrorResult(null, chain.request, originalError)
+                    val thumb = name.startsWith("thumb")
+                    return SuccessResult(ColorImage(0xff00ff00.toInt(), if (thumb) thumbWidth else 960, if (thumb) thumbHeight else 640), chain.request, DataSource.DISK)
                 }
             })
         }.build()
 
-    private fun show(messages: List<Message>, noDownload: Boolean = false, thumbWidth: Int = 100, originalFails: Boolean = false) {
+    private fun show(
+        messages: List<Message>, noDownload: Boolean = false, thumbWidth: Int = 100, thumbHeight: Int = thumbWidth * 2 / 3,
+        originalError: Throwable? = null,
+    ) {
         val cells = CellContext("ref", noDownload, { request ->
             when (request) {
                 is MediaRequest.Thumb -> MediaSource.Asset("thumb-${request.key}")
@@ -67,7 +75,7 @@ class PictureTest {
         val row = messages.threadRows(ZoneOffset.UTC, noDownload).rows.last()
         compose.setContent {
             TGArchiveTheme(darkTheme = true, dynamicColor = false) {
-                ProvideSessionImageLoader(loader(thumbWidth, originalFails)) {
+                ProvideSessionImageLoader(loader(thumbWidth, thumbHeight, originalError)) {
                     Box(Modifier.size(360.dp, 600.dp).testTag("root")) { MessageRow(row, cells, null, false, null) {} }
                 }
             }
@@ -94,13 +102,37 @@ class PictureTest {
         assertEquals(listOf("thumb-a"), names())
     }
 
+    @Test fun aWideThumbnailTooLowForTheCellIsReplacedToo() {
+        show(listOf(message(media = photo.copy(width = 8_000, height = 2_000))), thumbWidth = 4_000, thumbHeight = 10)
+        compose.waitUntil(5_000) { loads.size == 2 }
+        assertEquals(listOf("thumb-a", "original-a"), names())
+    }
+
+    @Test fun aRefusedOriginalSaysSoOverTheThumbnail() {
+        show(listOf(message()), originalError = HttpException(NetworkResponse(code = 403)))
+        compose.waitUntil(5_000) { loads.size == 2 }
+        compose.waitForIdle()
+        compose.onNodeWithText(context.getString(R.string.media_downloads_off), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test fun anUnknownServiceActionHasAGlyphAndAKnownOneItsSentence() {
+        val service = Message(1, Instant.EPOCH, rawData = RawData(actionType = "new_action"))
+        var message by mutableStateOf(service)
+        compose.setContent { TGArchiveTheme { ServiceRow(message) } }
+        compose.onNodeWithTag("service.glyph", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.chat_service)).assertIsDisplayed()
+        message = service.copy(text = "Esme joined")
+        compose.onNodeWithText("Esme joined").assertIsDisplayed()
+        compose.onNodeWithTag("service.glyph", useUnmergedTree = true).assertDoesNotExist()
+    }
+
     @Test fun aVideoKeepsItsThumbnail() {
         show(listOf(message(media = photo.copy(type = "video"))))
         assertEquals(listOf("thumb-a"), names())
     }
 
     @Test fun aFailedOriginalLeavesTheThumbnailWithoutAnError() {
-        show(listOf(message()), originalFails = true)
+        show(listOf(message()), originalError = IllegalStateException())
         compose.waitUntil(5_000) { loads.size == 2 }
         compose.waitForIdle()
         compose.onNodeWithText(context.getString(R.string.media_failed)).assertDoesNotExist()
