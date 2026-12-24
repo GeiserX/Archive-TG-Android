@@ -89,7 +89,10 @@ internal class MessageWindow private constructor(
 
         fun first(page: MessagePage, anchored: Boolean): MessageWindow {
             if (page.full && page.messages.isEmpty()) throw ArchiveException(ApiError.Decoding)
-            return MessageWindow(Empty.merge(page), page.full, anchored && page.messages.isNotEmpty())
+            // An anchored page is by id. Imported history can have older dates on higher ids, so only
+            // a page by date can tell that nothing older is left.
+            val around = anchored && page.messages.isNotEmpty()
+            return MessageWindow(Empty.merge(page), page.full || around, around)
         }
     }
 }

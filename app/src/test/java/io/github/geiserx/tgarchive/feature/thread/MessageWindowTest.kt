@@ -29,6 +29,20 @@ class MessageWindowTest {
         assertFalse(newer.hasNewer)
     }
 
+    @Test fun aWindowAroundAMessageReachesItsStartOnlyByDate() {
+        // Ids 7 and 8 were imported later, with older dates: a short page by id does not have them.
+        val anchored = MessageWindow.first(MessagePage(listOf(c, b), 0), anchored = true)
+        assertTrue(anchored.hasOlder)
+        assertEquals(Cursor.Before(date, 2), anchored.older)
+        val imported = listOf(Message(8, date.minusSeconds(3)), Message(7, date.minusSeconds(4)))
+        val start = anchored.prepend(MessagePage(imported, 0))
+        assertEquals(listOf(7L, 8L, 2L, 3L), start.messages.map { it.id })
+        assertFalse(start.hasOlder)
+        // The newest page is by date already, and an empty one has nothing before it.
+        assertFalse(MessageWindow.first(MessagePage(listOf(c, b), 0), anchored = false).hasOlder)
+        assertFalse(MessageWindow.first(MessagePage(emptyList(), 0), anchored = true).hasOlder)
+    }
+
     @Test fun latestCopyWinsEvenWhenItMoves() {
         val revised = a.copy(date = date.plusSeconds(1), text = "new")
         val merged = window.prepend(MessagePage(listOf(b, a, revised), 0))
