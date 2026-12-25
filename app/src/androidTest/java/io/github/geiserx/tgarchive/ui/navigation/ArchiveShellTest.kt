@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.ui.navigation
 
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.WindowSize
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -27,9 +30,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveRepository
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
+import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
@@ -105,6 +110,32 @@ class ArchiveShellTest {
         var enabled = false
         compose.runOnUiThread { enabled = compose.activity.onBackPressedDispatcher.hasEnabledCallbacks() }
         return enabled
+    }
+
+    @Test
+    fun theConnectionBannerCountsThePauseOfTheServerDown() {
+        val problem = mutableStateOf<ApiError>(ApiError.TooManyRequests(until = SystemClock.elapsedRealtime() + 3_600_000))
+        var retries = 0
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                ArchiveShell(
+                    session = reader,
+                    loginKey = rememberLoginKey(reader),
+                    screens = FakeScreens,
+                    connectionProblem = problem.value,
+                    onRetryConnectionProblem = { retries++ },
+                )
+            }
+        }
+        val retry = compose.onNodeWithTag(ErrorBannerTags.RETRY)
+        retry.assertIsDisplayed().assertIsNotEnabled().performClick()
+        assertEquals(0, retries)
+        compose.runOnIdle { problem.value = ApiError.TooManyRequests() }
+        retry.assertIsEnabled().performClick()
+        assertEquals(1, retries)
+        compose.runOnIdle { problem.value = ApiError.SetupRequired }
+        retry.assertDoesNotExist()
+        compose.onNodeWithTag(ShellTags.CONNECTION_BANNER).assertIsDisplayed()
     }
 
     @Test

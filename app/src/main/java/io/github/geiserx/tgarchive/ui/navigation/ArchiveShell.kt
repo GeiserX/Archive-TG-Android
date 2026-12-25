@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.window.core.layout.WindowSizeClass
 import coil3.ImageLoader
+import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
@@ -59,7 +60,7 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
  * @param loginKey the login's [rememberLoginKey]; saved state is kept per key.
  * @param imageLoader the session's Coil loader, provided to every screen as
  *   [LocalSessionImageLoader].
- * @param connectionProblem a sentence to show above the tabs, or null.
+ * @param connectionProblem what the banner above the tabs says, or null.
  * @param onRetryConnectionProblem checks the restored login with the server again.
  */
 @Composable
@@ -69,7 +70,7 @@ fun ArchiveShell(
     screens: ShellScreens,
     modifier: Modifier = Modifier,
     imageLoader: ImageLoader? = null,
-    connectionProblem: String? = null,
+    connectionProblem: ApiError? = null,
     onDismissConnectionProblem: () -> Unit = {},
     onRetryConnectionProblem: (() -> Unit)? = null,
     retryingConnectionProblem: Boolean = false,
@@ -103,7 +104,7 @@ fun ArchiveShell(
                         if (session.isDemo) DemoBanner(onExit = onExitDemo)
                         if (connectionProblem != null) {
                             ErrorBanner(
-                                message = connectionProblem,
+                                error = connectionProblem,
                                 onRetry = onRetryConnectionProblem,
                                 retrying = retryingConnectionProblem,
                                 onDismiss = onDismissConnectionProblem,

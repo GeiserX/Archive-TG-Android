@@ -23,12 +23,12 @@ internal fun IOException.failure() = when (this) {
     else -> ApiError.Offline
 }
 
-/** When a `Retry-After` header, seconds or a date, lets the next request through. Null when there is none to wait for. */
-internal fun retryAt(headers: Headers, now: Long = System.currentTimeMillis()): Long? {
+/** How many milliseconds a `Retry-After` header, seconds or a date, asks to wait. Null when there is nothing to wait for. */
+internal fun retryAfter(headers: Headers, now: Long = System.currentTimeMillis()): Long? {
     val value = headers["Retry-After"]?.trim() ?: return null
     val seconds = value.toLongOrNull()
-    val at = if (seconds != null) now + seconds.coerceIn(0, 366L * 24 * 3600) * 1000 else headers.getDate("Retry-After")?.time
-    return at?.takeIf { it > now }
+    val wait = if (seconds != null) seconds.coerceIn(0, 366L * 24 * 3600) * 1000 else headers.getDate("Retry-After")?.let { it.time - now }
+    return wait?.takeIf { it > 0 }
 }
 
 internal fun statusError(status: Int, operation: Operation, body: String, retryAt: Long? = null): ApiError = when (status) {

@@ -9,10 +9,9 @@ import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -98,17 +97,26 @@ class ErrorBannerTest {
 
     @Test
     fun aRetryWaitsForAsLongAsTheServerAsked() {
-        val error = mutableStateOf<ApiError>(ApiError.TooManyRequests(System.currentTimeMillis() + 3_600_000))
+        // The clock of the test, so nothing here waits for real.
+        val clock = compose.mainClock
+        val error = ApiError.TooManyRequests(until = clock.currentTime + 90_000)
         var retries = 0
+        var dismissals = 0
         compose.setContent {
-            TGArchiveTheme(dynamicColor = false) { ErrorBanner(error.value, onRetry = { retries++ }) }
+            TGArchiveTheme(dynamicColor = false) {
+                ErrorBanner(error, onRetry = { retries++ }, onDismiss = { dismissals++ }, elapsed = { clock.currentTime })
+            }
         }
-        compose.onNodeWithTag(ErrorBannerTags.RETRY).assertIsNotEnabled().performClick()
+        val retry = compose.onNodeWithTag(ErrorBannerTags.RETRY)
+        retry.assertIsNotEnabled().performClick()
+        clock.advanceTimeBy(80_000)
+        retry.assertIsNotEnabled().performClick()
         assertEquals("the server asked for a pause", 0, retries)
+        compose.onNodeWithTag(ErrorBannerTags.DISMISS).performClick()
+        assertEquals(1, dismissals)
         // The wait ends by itself, with no other change on the screen.
-        compose.runOnIdle { error.value = ApiError.TooManyRequests(System.currentTimeMillis() + 1_500) }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(ErrorBannerTags.RETRY) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
+        clock.advanceTimeBy(11_000)
+        retry.assertIsEnabled().performClick()
         assertEquals(1, retries)
     }
 

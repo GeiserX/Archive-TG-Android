@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.feature.chats
 
+import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.api.ArchiveRepository
+import io.github.geiserx.tgarchive.api.pauses
 import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.Folder
 import io.github.geiserx.tgarchive.api.showingRetry
@@ -72,6 +74,7 @@ class ChatListModel(
     private val repository: ArchiveRepository,
     val archived: Boolean,
     private val scope: CoroutineScope,
+    private val elapsed: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val _state = MutableStateFlow(ChatListState())
     val state: StateFlow<ChatListState> = _state.asStateFlow()
@@ -96,14 +99,15 @@ class ChatListModel(
 
     /**
      * Shows [query]. Does nothing when it already shows (coming back to the
-     * list keeps its pages), unless the last attempt at it failed with no rows.
+     * list keeps its pages), unless the last attempt at it failed with no rows
+     * and the server asked for no pause since.
      */
     fun open(query: ChatQuery) {
         val wanted = query.normalized(archived)
         val current = _state.value
         if (wanted == requested) {
             val failedWithNoRows = current.appliedQuery == wanted && current.chats.isEmpty() && current.error != null
-            if (!failedWithNoRows) return
+            if (!failedWithNoRows || current.error.pauses(elapsed)) return
         }
         val typing = current.appliedQuery != null && wanted.folderId == current.appliedQuery.folderId &&
             wanted.search != current.appliedQuery.search

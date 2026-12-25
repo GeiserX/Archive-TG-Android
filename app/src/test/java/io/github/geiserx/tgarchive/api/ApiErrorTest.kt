@@ -32,12 +32,18 @@ class ApiErrorTest {
 
     @Test fun aServerCanSayWhenTheNextRequestMayCome() {
         val now = 784_111_770_000 // 7 s before the date below.
-        fun at(value: String) = retryAt(headersOf("Retry-After", value), now)
-        assertEquals(now + 120_000, at("120"))
-        assertEquals(784_111_777_000, at("Sun, 06 Nov 1994 08:49:37 GMT"))
-        for (nothing in listOf("0", "-5", "soon", "Sun, 06 Nov 1994 08:49:20 GMT")) assertNull(nothing, at(nothing))
-        assertNull(retryAt(headersOf(), now))
-        assertTrue("no overflow", checkNotNull(at("${Long.MAX_VALUE}")) > now)
+        fun after(value: String) = retryAfter(headersOf("Retry-After", value), now)
+        assertEquals(120_000L, after("120"))
+        assertEquals(7_000L, after("Sun, 06 Nov 1994 08:49:37 GMT"))
+        for (nothing in listOf("0", "-5", "soon", "Sun, 06 Nov 1994 08:49:20 GMT")) assertNull(nothing, after(nothing))
+        assertNull(retryAfter(headersOf(), now))
+        assertTrue("no overflow", checkNotNull(after("${Long.MAX_VALUE}")) > 0)
+    }
+
+    @Test fun onlyAPauseThatIsNotOverHoldsBackARequest() {
+        assertTrue(ApiError.TooManyRequests(until = 1_000).pauses { 999 })
+        assertFalse(ApiError.TooManyRequests(until = 1_000).pauses { 1_000 })
+        for (error in listOf(ApiError.TooManyRequests(), ApiError.Offline, null)) assertFalse("$error", error.pauses { 0 })
     }
 
     @Test fun eachCauseHasItsOwnSentence() {

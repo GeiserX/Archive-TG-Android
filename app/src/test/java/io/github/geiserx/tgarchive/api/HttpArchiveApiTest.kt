@@ -29,7 +29,7 @@ class HttpArchiveApiTest {
     private val server = MockWebServer().apply { start() }
     private val base = ServerAddress.parse(server.url("/a%20b").toString())
     private val ended = AtomicInteger()
-    private val api by lazy { HttpArchiveApi(base, folder.newFolder()) { ended.incrementAndGet() } }
+    private val api by lazy { HttpArchiveApi(base, folder.newFolder(), elapsed = { 5_000 }) { ended.incrementAndGet() } }
 
     @After fun close() {
         api.close()
@@ -182,16 +182,9 @@ class HttpArchiveApiTest {
     }
 
     @Test fun aBusyServerIsNotTooManySignIns() = runBlocking {
-        val before = System.currentTimeMillis()
         answer("{}", 429, "Retry-After", "90")
-        val error = try {
-            api.stats()
-            null
-        } catch (failure: ArchiveException) {
-            failure.error
-        }
-        val wait = checkNotNull((error as ApiError.TooManyRequests).until) - before
-        assertTrue("$wait", wait in 90_000..120_000)
+        // The end of the pause is on the clock that a change of the date does not move.
+        failure(ApiError.TooManyRequests(until = 5_000 + 90_000)) { api.stats() }
         answer("{}", 429, "Retry-After", "90")
         failure(ApiError.RateLimited) { api.login("reader", "p") }
         answer(code = 429)

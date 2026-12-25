@@ -29,7 +29,26 @@ class TopicListModelTest {
      */
     private fun TestScope.modelScope() = CoroutineScope(StandardTestDispatcher(testScheduler))
 
-    private fun TestScope.model(repo: FakeListRepository) = TopicListModel(repo, "forum", modelScope())
+    private fun TestScope.model(repo: FakeListRepository) = TopicListModel(repo, "forum", modelScope()) { elapsed }
+
+    private var elapsed = 0L
+
+    @Test fun comingBackDoesNotAskAgainDuringAPauseTheServerAskedFor() = runTest {
+        val busy = ApiError.TooManyRequests(until = 90_000)
+        val repo = FakeListRepository(topics = { throw ArchiveException(busy) })
+        val model = model(repo)
+        model.open()
+        advanceUntilIdle()
+        elapsed = 89_999
+        model.open()
+        advanceUntilIdle()
+        assertEquals(1, repo.topicCalls)
+        assertEquals("the banner stays", busy, model.state.value.error)
+        elapsed = 90_000
+        model.open()
+        advanceUntilIdle()
+        assertEquals(2, repo.topicCalls)
+    }
 
     private fun topic(id: Long, pinned: Boolean = false, hidden: Boolean = false, closed: Boolean = false) =
         Topic(id = id, title = "T$id", isPinned = pinned, isHidden = hidden, isClosed = closed)

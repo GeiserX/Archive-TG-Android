@@ -20,10 +20,17 @@ import io.github.geiserx.tgarchive.api.model.SearchPage
 import io.github.geiserx.tgarchive.api.model.Topic
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.Headers.Companion.headersOf
+import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,6 +128,36 @@ class Media3PlaybackTest {
         bindAssets()
         main { playback.toggle(target("absent.ogg", "voice")) }
         assertEquals(PlaybackStatus.FAILED, awaitState { it.status == PlaybackStatus.FAILED }.status)
+    }
+
+    /** Media3 alone would ask three more times within seconds. */
+    @Test fun aServerThatAsksForAPauseIsNotAskedAgain() {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse(429, headersOf("Retry-After", "60"), "")
+        }
+        server.start()
+        val failure = AtomicReference<PlaybackStatus>()
+        val events = object : PlayerEngine.Events {
+            override fun ready(durationMs: Long?) = Unit
+            override fun pausedBySystem() = Unit
+            override fun ended() = Unit
+            override fun failed(status: PlaybackStatus) = failure.set(status)
+        }
+        lateinit var engine: PlayerEngine
+        main {
+            engine = ExoPlayerEngine(instrumentation.targetContext, OkHttpClient())
+            engine.load(MediaSource.Remote(server.url("/voice.ogg")), events)
+        }
+        try {
+            val deadline = SystemClock.uptimeMillis() + 15_000
+            while (failure.get() == null && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(25)
+            assertEquals(PlaybackStatus.FAILED, failure.get())
+            assertEquals(1, server.requestCount)
+        } finally {
+            main { engine.release() }
+            server.close()
+        }
     }
 
     @Test fun startingASecondItemStopsTheFirst() {

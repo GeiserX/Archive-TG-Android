@@ -31,8 +31,10 @@ class SessionStoreTest {
 
     @After fun close() = server.close()
 
+    private var elapsed = 5_000L
+
     private fun store(scope: CoroutineScope, cacheDir: File? = null) = SessionStore(vault, scope,
-        { error("Unexpected demo") }, { generation, ending -> wipes += generation to ending }, cacheDir)
+        { error("Unexpected demo") }, { generation, ending -> wipes += generation to ending }, cacheDir, elapsed = { elapsed })
 
     /** An HTTP cache directory holding one file of a previous launch. */
     private fun cacheWithEntry(): Pair<File, File> {
@@ -238,6 +240,27 @@ class SessionStoreTest {
         // Nothing is pending any more: no request.
         store.retryPendingVerification()
         assertEquals(2, server.requestCount)
+    }
+
+    @Test fun comingBackAsksAgainOnlyAfterThePauseTheServerAskedFor() = runBlocking {
+        vault.saved = record()
+        val store = store(this)
+        server.enqueue(MockResponse(429, headersOf("Retry-After", "120"), ""))
+        store.restore()
+        withTimeout(3000) { store.verificationPending.first { it } }
+        assertEquals(ApiError.TooManyRequests(until = 125_000), store.connectionProblem.value)
+        reply(signedIn)
+        elapsed = 124_999
+        store.retryPendingVerification()
+        // Closing the banner does not end the pause.
+        store.dismissConnectionProblem()
+        store.retryPendingVerification()
+        assertEquals(1, server.requestCount)
+        assertTrue(store.verificationPending.value)
+        elapsed = 125_000
+        store.retryPendingVerification()
+        assertEquals(2, server.requestCount)
+        assertFalse(store.verificationPending.value)
     }
 
     @Test fun anUnreadableLoginOnRetryWarnsAndStaysPending() = runBlocking {

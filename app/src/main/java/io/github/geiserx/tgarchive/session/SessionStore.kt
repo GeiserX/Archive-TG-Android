@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive.session
 
 import android.content.Context
+import android.os.SystemClock
 import io.github.geiserx.tgarchive.api.*
 import io.github.geiserx.tgarchive.api.model.AuthCheck
 import io.github.geiserx.tgarchive.api.model.LoginResponse
@@ -50,6 +51,7 @@ class SessionStore internal constructor(
     private val cleanup: suspend (generation: Long, ending: Boolean) -> Unit,
     private val cacheDir: File?,
     private val now: () -> Long = System::currentTimeMillis,
+    private val elapsed: () -> Long = SystemClock::elapsedRealtime,
 ) : SessionActions {
     constructor(
         context: Context,
@@ -79,6 +81,8 @@ class SessionStore internal constructor(
     private val warning = MutableStateFlow<ApiError?>(null)
     val connectionProblem = warning.asStateFlow()
     private val unchecked = MutableStateFlow(false)
+    // Why the last check failed. It outlives the warning, which the reader can close.
+    @Volatile private var checkFailure: ApiError? = null
 
     /**
      * The restored login's role and download policy are still unconfirmed:
@@ -116,7 +120,7 @@ class SessionStore internal constructor(
     }
 
     private fun client(server: ServerAddress, generation: Long, cookie: Cookie? = null) =
-        HttpArchiveApi(server, cacheDir, ViewerCookieJar(server, cookie, now)) {
+        HttpArchiveApi(server, cacheDir, ViewerCookieJar(server, cookie, now), elapsed = elapsed) {
             scope.launch { sessionEnded(generation) }
         }
 
@@ -191,9 +195,9 @@ class SessionStore internal constructor(
         }
     }
 
-    /** [retryVerification], only while the last check of the restored login failed. */
+    /** [retryVerification], only while the last check of the restored login failed, and not in a pause the server asked for. */
     suspend fun retryPendingVerification() {
-        if (unchecked.value) retryVerification()
+        if (unchecked.value && !checkFailure.pauses(elapsed)) retryVerification()
     }
 
     /** Retry from the connection banner without creating a new server session. */
@@ -246,6 +250,7 @@ class SessionStore internal constructor(
                         leave(logout = false)
                     } else {
                         setWarning(error.error, WarningSource.VERIFICATION)
+                        checkFailure = error.error
                         unchecked.value = true
                     }
                 }

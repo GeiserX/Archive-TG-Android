@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.ui.shared
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -107,18 +108,27 @@ fun ErrorBanner(
 
 /** The banner of [error], with a Retry only where the same try can work, and only once the server takes it. */
 @Composable
-fun ErrorBanner(error: ApiError, onRetry: (() -> Unit)?, modifier: Modifier = Modifier, message: String = error.message()) =
-    ErrorBanner(message, modifier, onRetry = onRetry.takeIf { error.canRetry }, wait = error.waitSeconds())
+fun ErrorBanner(
+    error: ApiError,
+    onRetry: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    message: String = error.message(),
+    onDismiss: (() -> Unit)? = null,
+    retrying: Boolean = false,
+    elapsed: () -> Long = SystemClock::elapsedRealtime,
+) = ErrorBanner(
+    message, modifier, onRetry.takeIf { error.canRetry }, onDismiss, retrying = retrying, wait = error.waitSeconds(elapsed),
+)
 
 /** The seconds left of the pause the server asked for with this error, counting down to 0. */
 @Composable
-internal fun ApiError?.waitSeconds(): Long {
+private fun ApiError.waitSeconds(elapsed: () -> Long): Long {
     val until = (this as? ApiError.TooManyRequests)?.until ?: return 0
-    var now by remember(until) { mutableLongStateOf(System.currentTimeMillis()) }
+    var now by remember(until) { mutableLongStateOf(elapsed()) }
     LaunchedEffect(until) {
         while (now < until) {
             delay(minOf(until - now, 1_000))
-            now = System.currentTimeMillis()
+            now = elapsed()
         }
     }
     return (until - now + 999).coerceAtLeast(0) / 1_000

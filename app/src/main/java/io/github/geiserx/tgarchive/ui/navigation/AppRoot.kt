@@ -43,7 +43,6 @@ import io.github.geiserx.tgarchive.PendingShareLink
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.RETRY_SHOWS_MS
-import io.github.geiserx.tgarchive.api.canRetry
 import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.feature.connect.ConnectScreen
 import io.github.geiserx.tgarchive.feature.settings.SettingsViewModel
@@ -52,7 +51,6 @@ import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionStore
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
-import io.github.geiserx.tgarchive.ui.shared.waitSeconds
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -147,17 +145,15 @@ fun AppRoot(
                 }
                 key(loginKey) {
                     val session = current.session
-                    val mayRetry = problem?.canRetry == true && problem.waitSeconds() == 0L
                     Box(Modifier.fillMaxSize().testTag(RootTags.READY)) {
                         ArchiveShell(
                             session = session,
                             loginKey = loginKey,
                             screens = screens,
                             imageLoader = imageLoaderFor(session),
-                            connectionProblem = problem?.message(),
+                            connectionProblem = problem,
                             onDismissConnectionProblem = store::dismissConnectionProblem,
-                            onRetryConnectionProblem = { retry { store.retryVerification() } }
-                                .takeIf { mayRetry },
+                            onRetryConnectionProblem = { retry { store.retryVerification() } },
                             retryingConnectionProblem = retrying,
                             onExitDemo = { scope.launch { store.signOut() } },
                         )

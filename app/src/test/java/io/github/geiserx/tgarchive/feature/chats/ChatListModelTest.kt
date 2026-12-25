@@ -29,7 +29,26 @@ class ChatListModelTest {
     private fun TestScope.modelScope() = CoroutineScope(StandardTestDispatcher(testScheduler))
 
     private fun TestScope.model(repo: FakeListRepository, archived: Boolean = false) =
-        ChatListModel(repo, archived, modelScope())
+        ChatListModel(repo, archived, modelScope()) { elapsed }
+
+    private var elapsed = 0L
+
+    @Test fun comingBackDoesNotAskAgainDuringAPauseTheServerAskedFor() = runTest {
+        val busy = ApiError.TooManyRequests(until = 90_000)
+        val repo = FakeListRepository(chats = { throw ArchiveException(busy) })
+        val model = model(repo)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        elapsed = 89_999
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertEquals(1, repo.calls.size)
+        assertEquals("the banner stays", busy, model.state.value.error)
+        elapsed = 90_000
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertEquals(2, repo.calls.size)
+    }
 
     private fun refs(model: ChatListModel) = model.state.value.chats.map { it.ref }
 

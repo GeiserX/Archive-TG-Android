@@ -22,7 +22,10 @@ sealed interface ApiError {
     /** Too many sign-ins. Both ways to sign in wait. */
     data object RateLimited : ApiError
 
-    /** Too many requests of another kind. The server takes the next one after [until] (epoch milliseconds), when it said so. */
+    /**
+     * Too many requests of another kind. The server takes the next one after [until], when it said so:
+     * a time on `SystemClock.elapsedRealtime()`, which a change of the device's date does not move.
+     */
     data class TooManyRequests(val until: Long? = null) : ApiError
     data object DatabaseUnavailable : ApiError
     data object Timeout : ApiError
@@ -46,6 +49,12 @@ val ApiError.canRetry: Boolean
         is ApiError.TooManyRequests -> true
         else -> false
     }
+
+/** The server asked for a pause that is not over yet, so nothing may ask again by itself. */
+internal fun ApiError?.pauses(elapsed: () -> Long): Boolean {
+    val until = (this as? ApiError.TooManyRequests)?.until ?: return false
+    return until > elapsed()
+}
 
 /** How long a retry shows that it tries, even when it fails at once. */
 internal const val RETRY_SHOWS_MS = 700L

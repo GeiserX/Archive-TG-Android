@@ -1,11 +1,13 @@
 package io.github.geiserx.tgarchive.feature.topics
 
+import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.api.ArchiveRepository
+import io.github.geiserx.tgarchive.api.pauses
 import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.Topic
 import io.github.geiserx.tgarchive.api.showingRetry
@@ -52,15 +54,17 @@ class TopicListModel(
     private val repository: ArchiveRepository,
     val ref: String,
     private val scope: CoroutineScope,
+    private val elapsed: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val _state = MutableStateFlow(TopicListState())
     val state: StateFlow<TopicListState> = _state.asStateFlow()
     private var job: Job? = null
 
-    /** Loads once, or again after a failure. */
+    /** Loads once, or again after a failure, but not during a pause the server asked for. */
     fun open() {
         val current = _state.value
         if ((current.loaded && current.error == null) || current.unavailable || job?.isActive == true) return
+        if (current.error.pauses(elapsed)) return
         load(refreshing = false)
     }
 
