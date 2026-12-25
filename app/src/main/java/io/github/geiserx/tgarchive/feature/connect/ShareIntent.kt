@@ -21,11 +21,25 @@ fun Intent.sharedLink(): SharedLink? {
         Intent.ACTION_SEND -> getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
         else -> null
     } ?: return null
-    val words = text.split(Regex("\\s+")).filter(String::isNotEmpty)
+    return text.sharedLink()
+}
+
+/** Any app can send a text of any length, and it is read on the main thread. */
+internal const val SHARED_TEXT_MAX = 16_384
+
+/** The start of a long text, without a word the cut goes through: half a link has half a token. */
+private fun String.start(): String = when {
+    length <= SHARED_TEXT_MAX -> this
+    this[SHARED_TEXT_MAX].isWhitespace() -> take(SHARED_TEXT_MAX)
+    else -> take(SHARED_TEXT_MAX).dropLastWhile { !it.isWhitespace() }
+}
+
+internal fun String.sharedLink(): SharedLink {
+    val words = start().split(Regex("\\s+")).filter(String::isNotEmpty)
     var error: ApiError = ApiError.InvalidLink
     for (word in words) {
         // Beside other words, a sentence's own marks can touch the link. A token has none at its end.
-        val raw = if (words.size == 1) word else word.trimStart('(', '[', '<', '"', '\'', '«', '“').trimEnd(*ClosingMarks)
+        val raw = if (words.size == 1 && length <= SHARED_TEXT_MAX) word else word.trimStart('(', '[', '<', '"', '\'', '«', '“').trimEnd(*ClosingMarks)
         if (ShareLink.fragment(raw) == null) continue
         val link = if (raw.startsWith("tgarchive://", true)) "https://" + raw.substringAfter("://") else raw
         try {
