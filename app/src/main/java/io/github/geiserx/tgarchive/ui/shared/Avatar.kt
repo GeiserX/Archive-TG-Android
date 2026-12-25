@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +32,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
 import coil3.compose.AsyncImagePainter
 import coil3.compose.asPainter
 import coil3.compose.rememberAsyncImagePainter
@@ -41,12 +43,13 @@ import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.ui.navigation.LocalSessionImageLoader
 import java.text.BreakIterator
 import java.util.Locale
+import java.util.WeakHashMap
 
 /**
- * How often a server refused each kept photo, so every avatar that still shows that one looks again.
- * By photo: another one can be gone from the memory cache, and its avatar must keep what it shows.
+ * The photos a session's server refused last, so every avatar of one hides it, also one that loaded it before.
+ * A photo leaves this list when it loads again. The list goes with its loader. Main thread only.
  */
-private val refusals = mutableStateMapOf<MemoryCache.Key, Int>()
+private val refusals = WeakHashMap<ImageLoader, SnapshotStateMap<MemoryCache.Key, Unit>>()
 
 /** Test tags of [Avatar]. */
 object AvatarTags {
@@ -115,20 +118,24 @@ fun Avatar(
             val painter = rememberAsyncImagePainter(model = request, imageLoader = loader)
             val state by painter.state.collectAsState()
             val kept = MemoryCache.Key("avatar:$ref:$messageId")
+            val refused = remember(loader) { refusals.getOrPut(loader) { mutableStateMapOf() } }
             val gone = (state as? AsyncImagePainter.State.Error)?.result?.throwable?.isRefusal() == true
             LaunchedEffect(state, loader) {
                 val image = (state as? AsyncImagePainter.State.Success)?.result?.image
-                if (image != null && image.shareable) loader.memoryCache?.set(kept, MemoryCache.Value(image))
+                if (image != null) {
+                    if (image.shareable) loader.memoryCache?.set(kept, MemoryCache.Value(image))
+                    refused.remove(kept)
+                }
                 if (gone) {
                     loader.memoryCache?.remove(kept)
                     // Also when the cache had dropped it already: an avatar can still show it.
-                    refusals[kept] = (refusals[kept] ?: 0) + 1
+                    refused[kept] = Unit
                 }
             }
             val shown = when {
+                gone || kept in refused -> null
                 state is AsyncImagePainter.State.Success -> painter
-                gone -> null
-                else -> remember(state, kept, loader, refusals[kept]) { loader.memoryCache?.get(kept)?.image?.asPainter(context) }
+                else -> remember(state, kept, loader) { loader.memoryCache?.get(kept)?.image?.asPainter(context) }
             }
             if (shown != null) {
                 Image(

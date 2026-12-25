@@ -155,6 +155,33 @@ class AvatarTest {
     @Test
     fun aRefusalReachesThemAlsoWhenTheCacheDroppedThePhoto() = refuseBesideAShownPhoto(dropped = true)
 
+    @Test
+    fun aRefusalReachesAnAvatarThatLoadedThePhotoAndANewLoadBringsItBack() {
+        var now: Exception? = null
+        val avatars = mutableStateOf(1)
+        val loader = loader { now }
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                ProvideSessionImageLoader(loader) {
+                    Column {
+                        repeat(avatars.value) { Avatar(ref = "C9uWzfb7", title = "Weekend Hikers", messageId = 41L, enabled = true) }
+                        Avatar(ref = "other", title = "Book Club", messageId = 7L, enabled = true)
+                    }
+                }
+            }
+        }
+        fun count(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().size
+        compose.waitUntil(5_000) { count(AvatarTags.IMAGE) == 2 }
+        // The first avatar stays on screen, as the list beside an open chat.
+        compose.runOnIdle { now = HttpException(NetworkResponse(code = 403)); avatars.value = 2 }
+        compose.waitUntil(5_000) { count(AvatarTags.INITIALS) == 2 }
+        assertEquals("another photo stays", 1, count(AvatarTags.IMAGE))
+        compose.runOnIdle { now = null; avatars.value = 3 }
+        compose.waitUntil(5_000) { count(AvatarTags.IMAGE) == 3 }
+        assertEquals("the refused request itself is not repeated", 1, count(AvatarTags.INITIALS))
+        assertEquals(4, requests.size)
+    }
+
     /** Two avatars show photos they kept. Then the server refuses one of the photos to a third avatar. */
     private fun refuseBesideAShownPhoto(dropped: Boolean) {
         var now: Exception? = null
