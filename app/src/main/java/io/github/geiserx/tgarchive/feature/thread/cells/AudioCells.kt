@@ -3,6 +3,7 @@ package io.github.geiserx.tgarchive.feature.thread.cells
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -12,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
@@ -120,7 +122,11 @@ private fun Sound(
     // Something else stands under the controls, so the message's time goes under that.
     val under = problem || file.transcriptText(context.noDownload) != null
     Column(modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // A tap beside the button works too. TalkBack has the button, so this adds nothing for it to read.
+        val tap = if (reason != null) Modifier else Modifier.pointerInput(target, context) {
+            detectTapGestures { context.playback.toggle(target) }
+        }
+        Row(tap, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilledIconButton(
                 onClick = { context.playback.toggle(target) },
                 enabled = reason == null,

@@ -2,6 +2,7 @@ package io.github.geiserx.tgarchive.feature.thread
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
@@ -85,6 +86,34 @@ class MediaCellTest {
             }), substring = true)).performClick()
             compose.runOnIdle { assertEquals(kind, playback.state.value.target?.media?.type) }
         }
+    }
+
+    @Test fun aTapBesideTheButtonPlaysAndPauses() {
+        val noDownload = mutableStateOf(false)
+        var taps = 0
+        val counting = object : Playback by playback {
+            override fun toggle(target: MediaTarget) { taps++ }
+        }
+        val media = file.copy(type = "voice", duration = 14.0, transcript = Transcript(status = "done", text = "ab ".repeat(60)))
+        compose.setContent {
+            TGArchiveTheme {
+                MediaCell(MessageContent.Voice(media), 3, CellContext("ref", noDownload.value, { MediaSource.Missing }, counting, {}))
+            }
+        }
+        val wave = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        wave.performTouchInput { click() }
+        compose.runOnIdle { assertEquals(1, taps) }
+        compose.onNodeWithText("0:14").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(2, taps) }
+        // The button counts once, and the transcript under the row is not part of it.
+        compose.onNode(hasContentDescription(label(R.string.preview_kind_voice), substring = true)).performClick()
+        compose.runOnIdle { assertEquals(3, taps) }
+        compose.onNodeWithText(label(R.string.chat_transcript_more)).performClick()
+        compose.onNodeWithText(label(R.string.chat_transcript_less)).assertExists()
+        compose.runOnIdle { assertEquals(3, taps) }
+        compose.runOnIdle { noDownload.value = true }
+        wave.performTouchInput { click() }
+        compose.runOnIdle { assertEquals(3, taps) }
     }
 
     @Test fun blockedAudioNeverResolvesOrShowsTranscript() {
