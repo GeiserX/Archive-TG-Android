@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -39,6 +40,8 @@ internal fun LinkCard(preview: LinkPreview, modifier: Modifier = Modifier) {
     val url = preview.url
     val spoken = listOfNotNull(stringResource(R.string.chat_link_preview), preview.site, preview.title, preview.description)
         .joinToString(". ")
+    // Large words fill two lines with half a title. The card then grows instead.
+    val whole = LocalDensity.current.fontScale >= WHOLE_FROM
     Column(
         modifier.heightIn(min = 48.dp).clip(ArchiveShape.quote)
             .background(ArchiveTheme.colors.bubbleInset)
@@ -52,12 +55,15 @@ internal fun LinkCard(preview: LinkPreview, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
     ) {
         preview.site?.let { Words(it, MaterialTheme.typography.labelMedium, 1, ArchiveTheme.colors.insetAccent) }
-        preview.title?.let { Words(it, MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), 2) }
-        preview.description?.let { Words(it, MaterialTheme.typography.bodyMedium, 4) }
+        preview.title?.let { Words(it, MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), if (whole) Int.MAX_VALUE else 2) }
+        preview.description?.let { Words(it, MaterialTheme.typography.bodyMedium, if (whole) Int.MAX_VALUE else 4) }
     }
 }
 
 internal const val LINK_CARD = "message.link"
+
+/** The font scale from which a card shows its title and description whole. */
+private const val WHOLE_FROM = 1.5f
 
 /** Reads in the direction of its own language, and starts beside the bar in either one. */
 @Composable

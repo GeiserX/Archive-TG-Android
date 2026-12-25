@@ -10,9 +10,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -112,12 +114,33 @@ class LinkCardTest {
         compose.onAllNodes(hasText(":", substring = true), useUnmergedTree = true).assertCountEquals(1)
     }
 
-    @Test fun longTextsAreCutAtTwiceTheSize() {
-        val long = "word ".repeat(200)
-        show(Webpage("https://example.org", long, long, long), fontScale = 2f)
-        // One, two and four lines. All of them is far taller.
-        val line = with(compose.density) { 20.dp.toPx() } * 2
-        assertTrue("${bounds(card).height}", bounds(card).height in line * 6..line * 8)
+    /** How many lines the card gives [text]. */
+    private fun lines(text: String): Int {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
+        return layouts.single().lineCount
+    }
+
+    private val site = "site ".repeat(60).trim()
+    private val title = "title ".repeat(60).trim()
+    private val description = "description ".repeat(60).trim()
+
+    @Test fun longTextsAreCutBelowOneAndAHalfTimesTheSize() {
+        show(Webpage("https://example.org", site, title, description), fontScale = 1.4f)
+        assertEquals(listOf(1, 2, 4), listOf(site, title, description).map(::lines))
+        assertTrue(bounds(card).right <= bounds(compose.onNodeWithTag("message.1")).right)
+    }
+
+    @Test fun largeTitleAndDescriptionAreWhole() {
+        show(Webpage("https://example.org", site, title, description), fontScale = 1.5f)
+        assertEquals(1, lines(site))
+        assertTrue("${lines(title)}", lines(title) > 10)
+        assertTrue("${lines(description)}", lines(description) > 20)
+        // The card holds every line, and the time stays under it.
+        val line = with(compose.density) { 20.dp.toPx() } * 1.5f
+        assertTrue(bounds(card).height >= line * (lines(title) + lines(description)))
+        assertTrue(bounds(card).bottom <= time().top)
         assertTrue(bounds(card).right <= bounds(compose.onNodeWithTag("message.1")).right)
     }
 
