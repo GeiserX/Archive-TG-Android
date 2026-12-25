@@ -16,6 +16,7 @@ import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -286,22 +287,40 @@ class MediaFilesTest {
     }
 
     @Test fun aProviderThatNeverNamesTheFileHoldsNothingUp() = runBlocking {
-        repeat(2) { server.enqueue(MockResponse(200, headersOf(), "bytes")) }
+        server.enqueue(MockResponse(200, headersOf(), "bytes"))
         val session = remote()
         val never = CountDownLatch(1)
+        val asked = CountDownLatch(1)
         try {
-            fun save(asked: CountDownLatch) = files.startExport(
-                files.takeSave(files.holdSave(session.generation, document))!!, { session },
-                output = { Destination() }, discard = {}, name = { asked.countDown(); never.await(); "late.pdf" },
-            )!!
-            withTimeout(5_000) { save(CountDownLatch(1)).join() }
-            assertNull(files.notice(session.generation)!!.let { it.saved ?: it.failure })
-            // Clear Cache and sign-out do not wait for it either.
-            val asked = CountDownLatch(1)
-            val job = save(asked)
+            val job = files.startExport(files.takeSave(files.holdSave(session.generation, document))!!, { session },
+                output = { Destination() }, discard = {}, name = { asked.countDown(); never.await(); "late.pdf" })!!
             assertTrue(asked.await(5, TimeUnit.SECONDS))
+            // Clear Cache and sign-out do not wait for it.
             withTimeout(5_000) { files.cancelAll() }
             assertTrue(job.isCompleted)
+        } finally {
+            never.countDown()
+        }
+    }
+
+    @Test fun aHungNameIsNotAskedForAgainUntilItsProviderAnswers() = runBlocking {
+        val session = remote()
+        val never = CountDownLatch(1)
+        val asked = AtomicInteger()
+        suspend fun save(): FileNotice {
+            server.enqueue(MockResponse(200, headersOf(), "bytes"))
+            files.startExport(files.takeSave(files.holdSave(session.generation, document))!!, { session },
+                output = { Destination() }, discard = {}, name = { asked.incrementAndGet(); never.await(); "plan.pdf" })!!.join()
+            return files.notice(session.generation)!!
+        }
+        try {
+            withTimeout(10_000) {
+                repeat(3) { assertNull(save().let { it.saved ?: it.failure }) }
+                assertEquals("one thread waits, however many files are saved", 1, asked.get())
+                never.countDown()
+                // Once the provider answers, the next save has its name again.
+                while (save().saved != "plan.pdf") delay(20)
+            }
         } finally {
             never.countDown()
         }
@@ -330,7 +349,7 @@ class MediaFilesTest {
             val release = CountDownLatch(1)
             val reached = CountDownLatch(1)
             fun hang(at: String) { if (at == hangs) { reached.countDown(); release.await(20, TimeUnit.SECONDS) } }
-            val written = java.util.concurrent.atomic.AtomicInteger()
+            val written = AtomicInteger()
             val closed = CountDownLatch(1)
             val to = object : OutputStream() {
                 override fun write(b: Int) = error("in blocks")

@@ -122,6 +122,8 @@ class MediaFiles(
     private val running = mutableSetOf<Job>()
     private val saves = mutableMapOf<String, PendingSave>()
     private val exportIds = AtomicLong()
+    // A provider is still being asked for a name. It can hang, so only one is asked at a time.
+    private val naming = AtomicBoolean()
     // Renames, trims and pins of staged files happen one at a time.
     private val staging = Any()
     // Staged files exports still read, with how many read each; trimming and deletes skip them.
@@ -331,8 +333,12 @@ class MediaFiles(
                 // The reader may have picked another name, and the provider may have changed it.
                 // Asked apart from this job: sign-out and Clear Cache wait for the job, not for a slow provider.
                 val saved = CompletableDeferred<String?>()
-                detached { saved.complete(try { name() } catch (_: RuntimeException) { null }) }
-                FileNotice(null, saved = withTimeoutOrNull(NAME_WAIT_MS) { saved.await() })
+                val asks = naming.compareAndSet(false, true)
+                if (asks) detached {
+                    val found = try { name() } catch (_: RuntimeException) { null } finally { naming.set(false) }
+                    saved.complete(found)
+                }
+                FileNotice(null, saved = if (asks) withTimeoutOrNull(NAME_WAIT_MS) { saved.await() } else null)
             } catch (e: MediaFileException) {
                 FileNotice(e.failure)
             } catch (e: CancellationException) {

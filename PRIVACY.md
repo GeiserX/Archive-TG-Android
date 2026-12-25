@@ -20,7 +20,7 @@ None of this is included in Android backups or in a transfer to a new device.
 
 Signing out asks your server to end the session and removes the session, the cache and the temporary file copies from the device. The last server address and the usernames stay, so the next sign-in can fill them in; uninstalling removes them. If your server cannot be reached at that moment, the device is still cleared, and the session on the server stays open until it expires. If the device refuses to delete the saved session, the app says so and asks you to try again. Settings also has Clear Cache. Uninstalling the app removes everything it stored in its own storage.
 
-A file you save with Save As goes where you choose, such as Downloads or a cloud drive. It is yours from then on: signing out or uninstalling does not delete it, and the place you chose decides who else can see it.
+A file you save with Save As goes where you choose, such as Downloads or a cloud drive. It is yours from then on: signing out or uninstalling does not delete it, and the place you chose decides who else can see it. If you sign out or clear the cache during a save and that place does not answer, an unfinished file can stay there.
 
 ## Your server
 

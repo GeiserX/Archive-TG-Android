@@ -334,7 +334,7 @@ Use ACTION_VIEW for documents, ACTION_SEND with chooser, preview and MIME for Sh
 and ACTION_CREATE_DOCUMENT for Save As. Prefer the supplied MIME, then extension, then generic bytes.
 After a save, show "Saved" with the name the document got, for 4 seconds. When the provider gives no name, show "Saved" alone: the reader can have changed the name in the picker. Show a failure for 10 seconds. A rotation does not start the time again, and a message the reader saw does not come back.
 Both last longer when an accessibility service asks for it, close with their X, and leave with the screen they belong to.
-A document provider is another app and can hang. Sign Out and Clear Cache wait two seconds at most for a stopped save. The save then writes nothing more, and its document goes when the provider answers.
+A document provider is another app and can hang. Sign Out and Clear Cache wait two seconds at most for a stopped save. The save then writes nothing more, and its document goes when the provider answers. If the app ends before that, the unfinished document stays at the provider. Ask one provider at a time for a name, so hung ones do not hold a thread for each save.
 Handle no compatible app and chooser cancellation. Stage the original only on explicit demand.
 Recheck the current generation and restrictions before transfer. Never expose the private URL or cookie.
 Wipe the staging directory on session end and cache clear. Explain that a user-saved external copy survives.

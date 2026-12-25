@@ -3,10 +3,12 @@ package io.github.geiserx.tgarchive.ui.navigation
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.geiserx.tgarchive.api.ApiError
@@ -65,10 +67,14 @@ class KnownChatsTest {
         compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     }
 
+    /** The text in the thread's header: a wide window shows the list with the same name beside it. */
+    private fun header(text: String) =
+        compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag(ThreadHeaderTags.HEADER)), useUnmergedTree = true)
+
     @Test fun aChatKeepsTheNameOfItsRow() {
         show(forum = false)
         waitFor(ThreadHeaderTags.HEADER)
-        compose.onNodeWithText("Weekend Hikers", useUnmergedTree = true).assertIsDisplayed()
+        header("Weekend Hikers").assertIsDisplayed()
     }
 
     @Test fun aForumAndItsTopicKeepTheNamesOfTheirRows() {
@@ -77,7 +83,7 @@ class KnownChatsTest {
         compose.onNodeWithTag(TopicListTags.TITLE).assertTextEquals("Weekend Hikers")
         compose.onNodeWithTag(TopicListTags.row(9)).performClick()
         waitFor(ThreadHeaderTags.SUBTITLE)
-        compose.onNodeWithText("Routes", useUnmergedTree = true).assertIsDisplayed()
+        header("Routes").assertIsDisplayed()
         compose.onNodeWithTag(ThreadHeaderTags.SUBTITLE, useUnmergedTree = true).assertTextEquals("Weekend Hikers")
     }
 }
