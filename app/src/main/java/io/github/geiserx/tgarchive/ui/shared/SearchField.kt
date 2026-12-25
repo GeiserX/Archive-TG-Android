@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -43,8 +44,9 @@ import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
  *
  * A text field opens the keyboard whenever it gets the focus, and Android gives
  * the focus to the first field it finds when a window is new or loses its
- * focused view. So on touch the field refuses the focus until the reader asks
- * for it: a press, the X, or TalkBack. Arrow keys reach it as before.
+ * focused view. So on touch the field takes the focus only while the reader asks
+ * for it: a press, the X, or TalkBack. Once the focus is gone, only the reader
+ * can bring it back. Arrow keys reach the field as before.
  */
 @Composable
 fun SearchField(
@@ -59,30 +61,43 @@ fun SearchField(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val view = LocalView.current
-    var asked by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    fun ask() {
+        asking = true
+        focus.requestFocus()
+        asking = false
+    }
     TextField(
         value = value,
         onValueChange = onChange,
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
             .focusRequester(focus)
             // The view's own answer at that moment: a value kept in the composition can be old after a recreation.
-            .focusProperties { canFocus = asked || !view.isInTouchMode }
+            .focusProperties { canFocus = asking || focused || !view.isInTouchMode }
+            .onFocusChanged { focused = it.isFocused }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val _ = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    asked = true
+                    // The field takes the focus when the finger lifts. A scroll that starts here lifts without it.
+                    asking = true
+                    try {
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Final)
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        asking = false
+                    }
                 }
             }
             .semantics {
                 onClick {
-                    asked = true
-                    focus.requestFocus()
+                    ask()
                     keyboard?.show()
                     true
                 }
                 requestFocus {
-                    asked = true
-                    focus.requestFocus()
+                    ask()
                     true
                 }
             }
@@ -94,9 +109,8 @@ fun SearchField(
                 IconButton(
                     onClick = {
                         onChange("")
-                        asked = true
                         // Clearing means typing something else: keep the caret and the keyboard.
-                        focus.requestFocus()
+                        ask()
                         keyboard?.show()
                     },
                     modifier = Modifier.testTag(clearTag),

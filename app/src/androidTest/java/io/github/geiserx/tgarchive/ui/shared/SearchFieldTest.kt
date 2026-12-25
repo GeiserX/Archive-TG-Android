@@ -10,8 +10,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -23,7 +26,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import org.junit.Assert.assertEquals
@@ -65,6 +71,60 @@ class SearchFieldTest {
         compose.onNodeWithTag("field").assertIsNotFocused()
         compose.onNodeWithTag("field").performClick()
         compose.onNodeWithTag("field").assertIsFocused()
+    }
+
+    /** A tap counts once: after the reader left the field, a closed dialog or a returning window opens no keyboard. */
+    @Test fun afterTheReaderLeftNothingBringsTheCaretBack() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        lateinit var view: View
+        lateinit var focus: FocusManager
+        var dialog by mutableStateOf(false)
+        compose.setContent {
+            view = LocalView.current
+            focus = LocalFocusManager.current
+            TGArchiveTheme(dynamicColor = false) {
+                SearchField("walk", {}, "Search", "Clear", "clear", onSubmit = {}, modifier = Modifier.testTag("field"))
+                if (dialog) Dialog(onDismissRequest = {}) { Box(Modifier.size(48.dp).testTag("dialog")) }
+            }
+        }
+        val field = compose.onNodeWithTag("field")
+        field.performClick()
+        field.assertIsFocused()
+        compose.runOnIdle { focus.clearFocus() }
+        field.assertIsNotFocused()
+        compose.runOnIdle { dialog = true }
+        compose.onNodeWithTag("dialog").assertExists()
+        compose.runOnIdle { dialog = false }
+        compose.onNodeWithTag("dialog").assertDoesNotExist()
+        compose.runOnIdle {
+            view.clearFocus()
+            view.requestFocus()
+        }
+        field.assertIsNotFocused()
+        // The next tap works again.
+        field.performClick()
+        field.assertIsFocused()
+    }
+
+    @Test fun aScrollThatStartsOnTheFieldIsNoTap() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            TGArchiveTheme(dynamicColor = false) {
+                Box(Modifier.size(320.dp, 480.dp)) {
+                    SearchField("", {}, "Search", "Clear", "clear", onSubmit = {}, modifier = Modifier.testTag("field"))
+                }
+            }
+        }
+        val field = compose.onNodeWithTag("field")
+        field.performTouchInput { swipe(center, center + Offset(0f, 200.dp.toPx())) }
+        field.assertIsNotFocused()
+        compose.runOnIdle {
+            view.clearFocus()
+            view.requestFocus()
+        }
+        field.assertIsNotFocused()
     }
 
     @Test fun clearingKeepsTheCaretAndTheKeyboard() {
