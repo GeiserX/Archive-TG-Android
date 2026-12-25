@@ -27,6 +27,7 @@ import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -81,6 +82,57 @@ class ChatListTest {
         assertEquals(listOf(Route.Archived, Route.Topics("club"), Route.Thread("hikers")), opened)
         // A tab root shows no Back button.
         compose.onNodeWithTag(ChatListTags.BACK).assertDoesNotExist()
+    }
+
+    @Test
+    fun theArchivedEntryShowsWhenItsCountComesAfterTheChats() {
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakeListRepository(chats = { ChatsPage((0 until 40).map { chat("c$it") }) }, archivedCount = { 2 })
+        repo.sideGate = gate
+        show(repo)
+        waitForTag(ChatListTags.row("c0"))
+        compose.waitForIdle()
+        gate.complete(Unit)
+        waitForTag(ChatListTags.ARCHIVED)
+        compose.waitForIdle()
+        compose.onNodeWithTag(ChatListTags.ARCHIVED).assertIsDisplayed()
+    }
+
+    @Test
+    fun aLateArchivedEntryDoesNotMoveAReaderWhoScrolledDown() {
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakeListRepository(chats = { ChatsPage((0 until 40).map { chat("c$it") }) }, archivedCount = { 2 })
+        repo.sideGate = gate
+        show(repo)
+        waitForTag(ChatListTags.row("c0"))
+        compose.onNodeWithTag(ChatListTags.LIST).performScrollToIndex(20)
+        val before = compose.onNodeWithTag(ChatListTags.row("c20")).fetchSemanticsNode().boundsInRoot
+        gate.complete(Unit)
+        // The folders and the count come together.
+        compose.waitUntil(5_000) { repo.sideCalls >= 2 }
+        compose.waitForIdle()
+        assertEquals(before, compose.onNodeWithTag(ChatListTags.row("c20")).fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithTag(ChatListTags.LIST).performScrollToIndex(0)
+        compose.onNodeWithTag(ChatListTags.ARCHIVED).assertIsDisplayed()
+    }
+
+    @Test
+    fun aRotationKeepsThePlaceOfAScrolledList() {
+        val model = freshModel(FakeListRepository(chats = { ChatsPage((0 until 40).map { chat("c$it") }) }))
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                ChatListContent(model, selected = null, onOpen = { opened += it }, onBack = null)
+            }
+        }
+        waitForTag(ChatListTags.row("c0"))
+        compose.onNodeWithTag(ChatListTags.LIST).performScrollToIndex(20)
+        val before = compose.onNodeWithTag(ChatListTags.row("c20")).fetchSemanticsNode().boundsInRoot
+        // The model stays, as it does through a rotation; the screen is made again.
+        restoration.emulateSavedInstanceStateRestore()
+        waitForTag(ChatListTags.row("c20"))
+        compose.waitForIdle()
+        assertEquals(before, compose.onNodeWithTag(ChatListTags.row("c20")).fetchSemanticsNode().boundsInRoot)
     }
 
     @Test

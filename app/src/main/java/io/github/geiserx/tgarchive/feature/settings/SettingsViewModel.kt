@@ -7,6 +7,7 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.api.model.ArchiveStats
+import io.github.geiserx.tgarchive.api.showingRetry
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionActions
@@ -67,12 +68,12 @@ class SettingsViewModel(
     }
 
     /** `GET /api/stats` on open, on pull and on Retry. A new load replaces a running one. */
-    fun load(refresh: Boolean = false) {
+    fun load(refresh: Boolean = false, retry: Boolean = false) {
         loadJob?.cancel()
         current.update { it.copy(loading = it.stats == null, refreshing = refresh, error = null, failed = null) }
         loadJob = viewModelScope.launch {
             try {
-                val stats = session.repository.stats()
+                val stats = showingRetry(retry) { session.repository.stats() }
                 current.update { it.copy(stats = stats, loading = false, refreshing = false) }
             } catch (error: CancellationException) {
                 throw error
@@ -89,17 +90,18 @@ class SettingsViewModel(
     /** The banner's Retry: repeats the action that failed, a stats load or a cache clear. */
     fun retry() {
         when (current.value.failed) {
-            SettingsAction.CLEAR_CACHE -> clearCache()
-            SettingsAction.LOAD_STATS, null -> load()
+            SettingsAction.CLEAR_CACHE -> clearCache(retry = true)
+            // Figures that stay hide the loading row, so the pull indicator shows the try.
+            SettingsAction.LOAD_STATS, null -> load(refresh = current.value.stats != null, retry = true)
         }
     }
 
-    fun clearCache() {
+    fun clearCache(retry: Boolean = false) {
         if (current.value.clearing) return
         current.update { it.copy(clearing = true, cacheCleared = false, error = null, failed = null) }
         viewModelScope.launch {
             try {
-                actions.clearCache()
+                showingRetry(retry) { actions.clearCache() }
                 current.update { it.copy(clearing = false, cacheCleared = true) }
             } catch (error: CancellationException) {
                 throw error

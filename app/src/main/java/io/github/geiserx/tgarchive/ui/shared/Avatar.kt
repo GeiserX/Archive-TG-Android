@@ -10,8 +10,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,12 +32,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImagePainter
+import coil3.compose.asPainter
 import coil3.compose.rememberAsyncImagePainter
+import coil3.memory.MemoryCache
+import coil3.network.HttpException
 import coil3.request.ImageRequest
 import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.ui.navigation.LocalSessionImageLoader
 import java.text.BreakIterator
 import java.util.Locale
+
+/**
+ * How often a server refused each kept photo, so every avatar that still shows that one looks again.
+ * By photo: another one can be gone from the memory cache, and its avatar must keep what it shows.
+ */
+private val refusals = mutableStateMapOf<MemoryCache.Key, Int>()
 
 /** Test tags of [Avatar]. */
 object AvatarTags {
@@ -50,9 +61,13 @@ val AvatarDefaultSize: Dp = 52.dp
 /** The avatar grows with the font scale but stops here, before it crowds the text. */
 val AvatarMaxSize: Dp = 80.dp
 
+/** How large a list row's avatar is at the reader's font scale. */
+@Composable
+internal fun avatarSide(): Dp = (AvatarDefaultSize * LocalDensity.current.fontScale).coerceAtMost(AvatarMaxSize)
+
 /**
  * A round avatar: the chat's or sender's photo from the archive, or its
- * initials on a colour picked from [ref].
+ * initials on a colour picked from [seed]: the chat, or in a thread the sender.
  *
  * The photo loads through the active session's image loader
  * ([LocalSessionImageLoader]), never Coil's singleton, with
@@ -62,16 +77,24 @@ val AvatarMaxSize: Dp = 80.dp
  *
  * No request is sent when [enabled] is false (the row has no `avatar_url`) or
  * outside a session (no loader). The initials show until the photo has
- * loaded, and stay when it fails.
+ * loaded, and stay when it fails. A photo that showed once stays in the
+ * loader's memory and shows while it loads again, and when the server is slow
+ * or fails. Only a server that refuses it, or no longer has it, ends that.
  *
  * The default size is 52 dp scaled with the font, at most 80 dp. A size in
  * [modifier] wins, so the thread can draw smaller sender avatars. The avatar
  * is decorative: TalkBack reads the title next to it, not the picture.
  */
 @Composable
-fun Avatar(ref: String, title: String, messageId: Long?, enabled: Boolean, modifier: Modifier = Modifier) {
-    val density = LocalDensity.current
-    val side = (AvatarDefaultSize * density.fontScale).coerceAtMost(AvatarMaxSize)
+fun Avatar(
+    ref: String,
+    title: String,
+    messageId: Long?,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    seed: String = ref,
+) {
+    val side = avatarSide()
     BoxWithConstraints(
         modifier = modifier
             .size(side)
@@ -91,22 +114,41 @@ fun Avatar(ref: String, title: String, messageId: Long?, enabled: Boolean, modif
             }
             val painter = rememberAsyncImagePainter(model = request, imageLoader = loader)
             val state by painter.state.collectAsState()
-            if (state is AsyncImagePainter.State.Success) {
+            val kept = MemoryCache.Key("avatar:$ref:$messageId")
+            val gone = (state as? AsyncImagePainter.State.Error)?.result?.throwable?.isRefusal() == true
+            LaunchedEffect(state, loader) {
+                val image = (state as? AsyncImagePainter.State.Success)?.result?.image
+                if (image != null && image.shareable) loader.memoryCache?.set(kept, MemoryCache.Value(image))
+                if (gone) {
+                    loader.memoryCache?.remove(kept)
+                    // Also when the cache had dropped it already: an avatar can still show it.
+                    refusals[kept] = (refusals[kept] ?: 0) + 1
+                }
+            }
+            val shown = when {
+                state is AsyncImagePainter.State.Success -> painter
+                gone -> null
+                else -> remember(state, kept, loader, refusals[kept]) { loader.memoryCache?.get(kept)?.image?.asPainter(context) }
+            }
+            if (shown != null) {
                 Image(
-                    painter = painter,
+                    painter = shown,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().testTag(AvatarTags.IMAGE),
                 )
             } else {
                 // The request has a fixed size, so the painter loads without being drawn.
-                Initials(ref, title, maxWidth)
+                Initials(seed, title, maxWidth)
             }
         } else {
-            Initials(ref, title, maxWidth)
+            Initials(seed, title, maxWidth)
         }
     }
 }
+
+/** The server answered that this login has no such picture. */
+private fun Throwable.isRefusal() = this is HttpException && response.code in setOf(401, 403, 404, 410)
 
 @Composable
 private fun Initials(seed: String, title: String, side: Dp) {

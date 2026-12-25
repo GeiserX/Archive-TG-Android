@@ -84,7 +84,7 @@ fun SearchRow(
             .then(if (selected) Modifier.background(ArchiveTheme.colors.selectedRow) else Modifier)
             .semantics(mergeDescendants = true) { this.selected = selected }
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag(SearchTags.row(hit.chat.ref, hit.id)),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,

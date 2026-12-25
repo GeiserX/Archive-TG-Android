@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.WindowSize
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -48,6 +49,8 @@ class ArchiveShellTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val phone = DpSize(411.dp, 891.dp)
+    /** One pane, with the rail: the thread covers the list and the tabs stay in reach. */
+    private val medium = DpSize(700.dp, 900.dp)
     private val tablet = DpSize(1280.dp, 800.dp)
 
     /** A Pixel 8 turned on its side: a wide window with a compact height. */
@@ -233,7 +236,7 @@ class ArchiveShellTest {
 
     @Test
     fun aListThatLeftWhileHiddenStartsAfresh() {
-        compose.setContent { Shell(phone) }
+        compose.setContent { Shell(medium) }
         tap("open.archived")
         tap("count")
         compose.onNodeWithTag("count").assertTextEquals("count 1")
@@ -304,7 +307,7 @@ class ArchiveShellTest {
 
     @Test
     fun searchAndChatsKeepSeparateThreads() {
-        compose.setContent { Shell(phone) }
+        compose.setContent { Shell(medium) }
         tap("open.a")
         tap(ShellTags.TAB_SEARCH)
         compose.onNodeWithTag("search").assertIsDisplayed()
@@ -349,13 +352,32 @@ class ArchiveShellTest {
     }
 
     @Test
-    fun aPhoneThreadHidesTheListButKeepsTheTabs() {
+    fun aPhoneThreadHidesTheListAndTheTabsUntilBack() {
         compose.setContent { Shell(phone) }
+        tap("count")
         tap("open.a")
-        compose.onNodeWithTag(ShellTags.TAB_CHATS).assertIsDisplayed()
         compose.onNodeWithTag("chats.list").assertDoesNotExist()
         compose.onNodeWithTag(ShellTags.DETAIL_PANE).assertIsDisplayed()
+        for (tab in listOf(ShellTags.TAB_CHATS, ShellTags.TAB_SEARCH, ShellTags.TAB_SETTINGS)) {
+            compose.onNodeWithTag(tab).assertDoesNotExist()
+        }
+        pressBack()
+        compose.onNodeWithTag(ShellTags.TAB_CHATS).assertIsDisplayed().assertIsSelected()
+        compose.onNodeWithTag("count").assertTextEquals("count 1")
     }
+
+    @Test
+    fun aRailStaysBesideTheThread() {
+        for (size in listOf(medium, tablet)) {
+            if (size == medium) compose.setContent { Shell(railSize) } else compose.runOnIdle { railSize = tablet }
+            compose.waitForIdle()
+            if (size == medium) tap("open.a")
+            compose.onNodeWithTag("thread").assertIsDisplayed()
+            compose.onNodeWithTag(ShellTags.TAB_SETTINGS).assertIsDisplayed()
+        }
+    }
+
+    private var railSize by mutableStateOf(medium)
 }
 
 /** Screens that report their route and offer the navigation a real screen would. */

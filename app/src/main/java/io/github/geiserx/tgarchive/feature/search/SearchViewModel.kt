@@ -9,6 +9,7 @@ import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.api.ArchiveRepository
 import io.github.geiserx.tgarchive.api.model.SearchResult
+import io.github.geiserx.tgarchive.api.showingRetry
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -110,7 +111,9 @@ class SearchViewModel(
     }
 
     /** The next page, when the server has one and nothing else is loading. */
-    fun loadMore() {
+    fun loadMore() = loadMore(retry = false)
+
+    private fun loadMore(retry: Boolean) {
         val current = mutableState.value
         val query = current.appliedQuery ?: return
         if (!current.canLoadMore || load != null) return
@@ -119,7 +122,7 @@ class SearchViewModel(
         val offset = current.nextOffset
         // Undispatched, so the load is registered before this returns and a
         // second call in the same frame cannot start the same page again.
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { runLoad { loadPage(query, offset, it) } }
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { runLoad { loadPage(query, offset, it, retry) } }
     }
 
     /** After an error: the next page when rows show, else the first page again. */
@@ -128,11 +131,13 @@ class SearchViewModel(
         val query = current.appliedQuery ?: return
         // Only the query still in the field is retried; another one has its own search.
         if (normalized(this.query) != query) return
-        mutableState.update { it.copy(error = null) }
         if (current.results.isEmpty()) {
-            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { runLoad { loadFirstPage(query, it) } }
+            // Nothing answers this query until the load does, so the field can leave it and come back.
+            mutableState.update { it.copy(error = null, appliedQuery = null) }
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { runLoad { loadFirstPage(query, it, retry = true) } }
         } else {
-            loadMore()
+            mutableState.update { it.copy(error = null) }
+            loadMore(retry = true)
         }
     }
 
@@ -180,9 +185,9 @@ class SearchViewModel(
     private suspend fun isCurrent(generation: Long) =
         generation == this.generation && currentCoroutineContext().isActive
 
-    private suspend fun loadFirstPage(query: String, generation: Long) {
+    private suspend fun loadFirstPage(query: String, generation: Long, retry: Boolean = false) {
         try {
-            val page = repository.search(query, limit = PAGE_SIZE, offset = 0)
+            val page = showingRetry(retry) { repository.search(query, limit = PAGE_SIZE, offset = 0) }
             if (!isCurrent(generation)) return
             mutableState.update {
                 it.copy(
@@ -197,7 +202,8 @@ class SearchViewModel(
                 )
             }
         } catch (failure: ArchiveException) {
-            if (!isCurrent(generation)) return
+            // A retry fails late: the field can already ask for another query.
+            if (!isCurrent(generation) || normalized(this.query) != query) return
             mutableState.update {
                 // A failed new query shows no rows from the one before.
                 val base = if (it.appliedQuery != query) {
@@ -210,9 +216,9 @@ class SearchViewModel(
         }
     }
 
-    private suspend fun loadPage(query: String, offset: Int, generation: Long) {
+    private suspend fun loadPage(query: String, offset: Int, generation: Long, retry: Boolean) {
         try {
-            val page = repository.search(query, limit = PAGE_SIZE, offset = offset)
+            val page = showingRetry(retry) { repository.search(query, limit = PAGE_SIZE, offset = offset) }
             if (!isCurrent(generation) || mutableState.value.appliedQuery != query) return
             mutableState.update { current ->
                 val known = current.results.mapTo(HashSet()) { it.key }

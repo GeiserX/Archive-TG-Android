@@ -2,6 +2,7 @@ package io.github.geiserx.tgarchive.feature.chats
 
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
+import io.github.geiserx.tgarchive.api.RETRY_SHOWS_MS
 import io.github.geiserx.tgarchive.api.model.ChatsPage
 import io.github.geiserx.tgarchive.api.model.Folder
 import kotlinx.coroutines.CompletableDeferred
@@ -288,6 +289,7 @@ class ChatListModelTest {
         first = listOf("new", "a")
         val sideBefore = repo.sideCalls
         model.retry()
+        assertTrue("the rows stay, so the pull indicator shows the try", model.state.value.refreshing)
         advanceUntilIdle()
         // The refresh is retried: offset zero, with the side requests, not the next page.
         assertEquals(0, repo.calls.last().offset)
@@ -398,5 +400,18 @@ class ChatListModelTest {
     @Test fun uniqueKeepsTheFirstOfEachRef() {
         assertEquals(listOf("a", "b"), ChatListModel.unique(page("a", "b", "a").chats).map { it.ref })
         assertEquals(emptyList<String>(), ChatListModel.unique(ChatsPage(emptyList()).chats).map { it.ref })
+    }
+
+    @Test fun aRetryThatFailsAtOnceStillShowsThatItTries() = runTest {
+        val model = model(FakeListRepository(chats = { throw ArchiveException(ApiError.Offline) }))
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        model.retry()
+        advanceTimeBy(RETRY_SHOWS_MS - 100)
+        runCurrent()
+        assertNull(model.state.value.error)
+        assertTrue(model.state.value.loading)
+        advanceUntilIdle()
+        assertEquals(ApiError.Offline, model.state.value.error)
     }
 }

@@ -5,7 +5,13 @@
          AppCompatActivity (per-app languages below Android 13). DayNight follows
          the system, and window_background has a values-night variant, so a cold
          start in dark mode never flashes white. -->
-    <style name="Theme.TGArchive" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <style name="Base.Theme.TGArchive" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
+    </style>
+    <!-- No preview window: Android 11 and earlier paint it in the system's mode,
+         so a reader who chose Dark on a light phone would see a light flash.
+         Android 12 knows the app's own mode (values-v31). -->
+    <style name="Theme.TGArchive" parent="Base.Theme.TGArchive">
+        <item name="android:windowDisablePreview">true</item>
     </style>
 </resources>

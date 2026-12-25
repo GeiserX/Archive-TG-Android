@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -11,11 +12,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.*
 import io.github.geiserx.tgarchive.api.model.*
+import io.github.geiserx.tgarchive.feature.thread.cells.CellContext
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
@@ -32,13 +37,13 @@ class ThreadScreenTest {
 
     private fun label(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
 
-    private fun render(anchor: Long? = null) {
+    private fun render(anchor: Long? = null, known: Chat? = null, topic: Topic? = null) {
         compose.setContent {
             TGArchiveTheme(darkTheme = true, dynamicColor = false) {
                 Box(if (wide.value) Modifier.size(520.dp, 320.dp) else Modifier.size(340.dp, 520.dp)) {
                     ThreadScreen(
                         session, Route.Thread("chat", topicId = 8, anchor = anchor), {}, null,
-                        { closed = true }, playback, onUnavailable = { unavailable = true },
+                        { closed = true }, playback, known = known, topic = topic, onUnavailable = { unavailable = true },
                     )
                 }
             }
@@ -68,6 +73,86 @@ class ThreadScreenTest {
         assertTrue(repo.requests.contains(Cursor.Newest))
     }
 
+    @Test fun aTopicIsTheTitleWithItsGroupUnderIt() {
+        // From a search hit or after a restart, only the route is known.
+        repo.topicName = "Routes"
+        render()
+        assertVisible(200)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Routes").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(ThreadHeaderTags.SUBTITLE, useUnmergedTree = true).assertTextEquals("Group")
+    }
+
+    @Test fun theNameFromTheListShowsWhileTheThreadLoadsAndWhenItFails() {
+        repo.chatFailure = ApiError.Offline
+        repo.failure = ApiError.Offline
+        val gate = CompletableDeferred<Unit>()
+        repo.gate = gate
+        render(known = Chat("chat", "supergroup", title = "Group"), topic = Topic(id = 8, title = "Routes"))
+        fun assertNamed() {
+            compose.onNodeWithText("Routes", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag(ThreadHeaderTags.SUBTITLE, useUnmergedTree = true).assertTextEquals("Group")
+        }
+        assertNamed()
+        gate.complete(Unit)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(ErrorBannerTags.BANNER).fetchSemanticsNodes().isNotEmpty() }
+        assertNamed()
+    }
+
+    @Test fun aHitInATallAlbumShowsItsOwnPicture() {
+        repo.album = 91L..100L
+        render(anchor = 100)
+        assertWhole(100)
+        repeat(2) {
+            compose.runOnIdle { wide.value = !wide.value }
+            assertWhole(100)
+        }
+    }
+
+    @Test fun aReplyToTheLastPictureOfATallAlbumShowsIt() {
+        repo.album = 11L..20L
+        render(anchor = 100)
+        assertVisible(100)
+        compose.onNodeWithTag("reply.20").performClick()
+        assertWhole(20)
+    }
+
+    @Test fun aTargetKeepsItsPlaceWhenPagingCompletesItsAlbum() {
+        // The first page starts at 151, in the middle of the album.
+        repo.album = 146L..155L
+        repo.reply = 200L to 155L
+        render()
+        assertVisible(200)
+        compose.onNodeWithTag("reply.155").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("message.146").fetchSemanticsNodes().isNotEmpty() }
+        assertWhole(155)
+    }
+
+    @Test fun aHitOnTheCaptionOfATallAlbumShowsTheWords() {
+        repo.album = 91L..100L
+        repo.caption = 91
+        render(anchor = 91)
+        repeat(3) {
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Row 91", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            val list = compose.onNodeWithTag("thread.list").fetchSemanticsNode().boundsInRoot
+            val words = compose.onNodeWithText("Row 91", useUnmergedTree = true).fetchSemanticsNode()
+            val top = words.positionInRoot.y
+            assertTrue("words at $top in $list", top >= list.top - 1 && top + words.size.height <= list.bottom + 1)
+            compose.runOnIdle { wide.value = !wide.value }
+        }
+    }
+
+    /** All of the picture is inside the list, not only its edge. */
+    private fun assertWhole(id: Long) {
+        assertVisible(id)
+        val list = compose.onNodeWithTag("thread.list").fetchSemanticsNode().boundsInRoot
+        fun tile() = compose.onNodeWithTag("message.$id").fetchSemanticsNode().let {
+            androidx.compose.ui.geometry.Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
+        }
+        compose.waitForIdle()
+        assertTrue("picture ${tile()} in $list", tile().top >= list.top - 1 && tile().bottom <= list.bottom + 1)
+    }
+
     @Test fun manualScrollReplacesSearchAnchorAcrossResize() {
         render(anchor = 100)
         assertVisible(100)
@@ -85,6 +170,50 @@ class ThreadScreenTest {
         compose.onNodeWithTag("thread.list").performScrollToIndex(0)
         compose.waitUntil(5000) { repo.requests.any { it is Cursor.Before } }
         assertVisible(151)
+    }
+
+    @Test fun theStartOfTheArchiveShowsOnlyWhenNothingOlderIsLeft() {
+        val start = compose.onNodeWithText(label(R.string.chat_topic_start))
+        render()
+        assertVisible(200)
+        compose.onNodeWithTag("thread.list").performScrollToIndex(0)
+        compose.waitUntil(5_000) { repo.requests.any { it is Cursor.Before } }
+        compose.waitForIdle()
+        start.assertDoesNotExist()
+        compose.waitUntil(10_000) {
+            compose.onNodeWithTag("thread.list").performScrollToIndex(0)
+            compose.onAllNodesWithTag("message.1").fetchSemanticsNodes().isNotEmpty()
+        }
+        // The last page was full, so only the next, empty one tells.
+        compose.waitUntil(10_000) {
+            compose.onNodeWithTag("thread.list").performScrollToIndex(0)
+            compose.onAllNodesWithText(label(R.string.chat_topic_start)).fetchSemanticsNodes().isNotEmpty()
+        }
+        start.assertIsDisplayed()
+        assertTrue(start.getBoundsInRoot().bottom <= compose.onNodeWithTag("message.1").getBoundsInRoot().top)
+    }
+
+    @Test fun theStartNamesAChatOrATopic() {
+        val topic = mutableStateOf<Long?>(null)
+        val row = listOf(Message(1, Instant.EPOCH, text = "hello")).threadRows(ZoneOffset.UTC, false).rows.single()
+        val cells = CellContext("chat", false, { MediaSource.Missing }, playback, {})
+        compose.setContent { TGArchiveTheme { MessageRow(row, cells, topic.value, false, null, first = true) {} } }
+        compose.onNodeWithText(label(R.string.chat_start)).assertIsDisplayed()
+        compose.runOnIdle { topic.value = 8 }
+        compose.onNodeWithText(label(R.string.chat_topic_start)).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.chat_start)).assertDoesNotExist()
+    }
+
+    @Test fun aDayOfAnotherYearShowsItsYear() {
+        val today = LocalDate.now()
+        val thisYear = today.withDayOfYear(if (today.dayOfYear > 10) 1 else 100)
+        val day = mutableStateOf(LocalDate.of(2019, 3, 4))
+        compose.setContent { TGArchiveTheme { DayHeader(day.value) } }
+        compose.onNodeWithText("2019", substring = true).assertIsDisplayed()
+        compose.runOnIdle { day.value = thisYear }
+        compose.onNodeWithText("2019", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("${today.year}", substring = true).assertDoesNotExist()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
     }
 
     @Test fun loadingThenEmpty() {
@@ -118,11 +247,19 @@ class ThreadScreenTest {
 }
 
 private class FakeThread : ArchiveRepository {
+    var chatFailure: ApiError? = null
+    var topicName: String? = null
     val requests = java.util.concurrent.CopyOnWriteArrayList<Cursor>()
     var gate: CompletableDeferred<Unit>? = null
     var empty = false
+    var album = LongRange.EMPTY
+    var caption: Long? = null
+    var reply = 100L to 20L
     var failure: ApiError? = null
-    override suspend fun chat(ref: String) = Chat(ref, "supergroup", title = "Group")
+    override suspend fun chat(ref: String): Chat {
+        chatFailure?.let { throw ArchiveException(it) }
+        return Chat(ref, "supergroup", title = "Group")
+    }
     override suspend fun messages(ref: String, limit: Int, cursor: Cursor, topicId: Long?): MessagePage {
         assertEquals(8L, topicId)
         requests += cursor
@@ -138,15 +275,20 @@ private class FakeThread : ArchiveRepository {
         val messages = (end downTo maxOf(1L, end - limit + 1)).filter { it <= 200L }.map { id ->
             Message(
                 id, Instant.ofEpochSecond(id), text = "Row $id", senderName = "A",
-                replyToMsgId = if (id == 100L) 20 else null, replyToText = if (id == 100L) "Row 20" else null,
-            )
+                replyToMsgId = reply.second.takeIf { id == reply.first }, replyToText = "Row ${reply.second}".takeIf { id == reply.first },
+            ).let {
+                if (id !in album) it else it.copy(
+                    text = it.text.takeIf { id == caption }, replyToMsgId = null, rawData = RawData(groupedId = "g"),
+                    media = MessageMedia("m$id", type = "photo", downloaded = true, width = 600, height = 1200),
+                )
+            }
         }
         return MessagePage(messages, 0)
     }
     override suspend fun chats(limit: Int, offset: Int, search: String?, archived: Boolean?, folderId: Long?) = error("unused")
     override suspend fun folders() = error("unused")
     override suspend fun archivedCount() = error("unused")
-    override suspend fun topics(ref: String) = error("unused")
+    override suspend fun topics(ref: String) = listOfNotNull(topicName?.let { Topic(id = 8, title = it) })
     override suspend fun search(query: String, limit: Int, offset: Int) = error("unused")
     override suspend fun stats() = error("unused")
     override fun source(request: MediaRequest) = MediaSource.Missing

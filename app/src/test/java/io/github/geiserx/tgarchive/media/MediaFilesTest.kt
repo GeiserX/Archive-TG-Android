@@ -16,6 +16,7 @@ import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -88,6 +89,29 @@ class MediaFilesTest {
         val again = files.stage(session, document) { session }
         assertEquals("\"v1\"", server.takeRequest(3, TimeUnit.SECONDS)!!.headers["If-None-Match"])
         assertEquals("first", again.file.readText())
+    }
+
+    @Test fun aSaveAfterEveryConnectionDiedWorksAtTheFirstTry() = runBlocking {
+        val bytes = ByteArray(300_000) { (it * 31).toByte() }
+        val together = CountDownLatch(5)
+        val dying = java.util.concurrent.atomic.AtomicBoolean(true)
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                if (!dying.get()) return MockResponse.Builder().body(Buffer().write(bytes)).build()
+                together.countDown()
+                together.await(10, TimeUnit.SECONDS)
+                return MockResponse.Builder().body("old").onResponseEnd(mockwebserver3.SocketEffect.ShutdownConnection).build()
+            }
+        }
+        val session = remote()
+        // Five downloads at once leave five connections, which the server closes while the picker is open.
+        List(5) { n -> async(Dispatchers.IO) { files.stage(session, document.copy(messageId = n + 10L), own = true) { session } } }.forEach { it.await() }
+        delay(200)
+        assertEquals(5, api.client.connectionPool.idleConnectionCount())
+        dying.set(false)
+        val saved = ByteArrayOutputStream()
+        files.export(PendingSave(session.generation, document), { session }, { saved }, {})
+        assertArrayEquals(bytes, saved.toByteArray())
     }
 
     @Test fun serverAnswersBecomeReasonsAndLeaveNoFile() = runBlocking {
@@ -237,6 +261,123 @@ class MediaFilesTest {
         assertEquals(FileFailure.SESSION_ENDED, checked.failure(session.generation))
         checked.dismissFailure()
         assertNull(checked.failure(session.generation))
+    }
+
+    @Test fun aFinishedSaveAsTellsTheNameOfTheFile() = runBlocking {
+        repeat(3) { server.enqueue(MockResponse(200, headersOf(), "bytes")) }
+        val session = remote()
+        suspend fun save(name: () -> String?): String? {
+            val save = files.takeSave(files.holdSave(session.generation, document))!!
+            files.startExport(save, { session }, output = { Destination() }, discard = {}, name = name)!!.join()
+            assertFalse(files.exportBusy)
+            assertNull(files.failure(session.generation))
+            return files.notice(session.generation)?.saved
+        }
+        assertEquals("plan (1).pdf", save { "plan (1).pdf" })
+        // The reader can rename the file in the picker, so our own name could be wrong.
+        assertNull(save { null })
+        // The bytes are written, whatever the provider does afterwards.
+        assertNull(save { throw SecurityException("gone") })
+        assertNull(files.notice(session.generation)!!.failure)
+        // A notice that is no longer the one shown closes nothing.
+        val old = files.notice(session.generation)!!
+        files.fail(session.generation, FileFailure.NO_APP)
+        files.dismiss(session.generation, old)
+        assertEquals(FileFailure.NO_APP, files.failure(session.generation))
+    }
+
+    @Test fun aProviderThatNeverNamesTheFileHoldsNothingUp() = runBlocking {
+        server.enqueue(MockResponse(200, headersOf(), "bytes"))
+        val session = remote()
+        val never = CountDownLatch(1)
+        val asked = CountDownLatch(1)
+        try {
+            val job = files.startExport(files.takeSave(files.holdSave(session.generation, document))!!, { session },
+                output = { Destination() }, discard = {}, name = { asked.countDown(); never.await(); "late.pdf" })!!
+            assertTrue(asked.await(5, TimeUnit.SECONDS))
+            // Clear Cache and sign-out do not wait for it.
+            withTimeout(5_000) { files.cancelAll() }
+            assertTrue(job.isCompleted)
+        } finally {
+            never.countDown()
+        }
+    }
+
+    @Test fun aHungNameIsNotAskedForAgainUntilItsProviderAnswers() = runBlocking {
+        val session = remote()
+        val never = CountDownLatch(1)
+        val asked = AtomicInteger()
+        suspend fun save(): FileNotice {
+            server.enqueue(MockResponse(200, headersOf(), "bytes"))
+            files.startExport(files.takeSave(files.holdSave(session.generation, document))!!, { session },
+                output = { Destination() }, discard = {}, name = { asked.incrementAndGet(); never.await(); "plan.pdf" })!!.join()
+            return files.notice(session.generation)!!
+        }
+        try {
+            withTimeout(10_000) {
+                repeat(3) { assertNull(save().let { it.saved ?: it.failure }) }
+                assertEquals("one thread waits, however many files are saved", 1, asked.get())
+                never.countDown()
+                // Once the provider answers, the next save has its name again.
+                while (save().saved != "plan.pdf") delay(20)
+            }
+        } finally {
+            never.countDown()
+        }
+    }
+
+    @Test fun aSavedNoticeComesBackAfterAFailureOnlyIfNobodySawIt() = runBlocking {
+        repeat(2) { server.enqueue(MockResponse(200, headersOf(), "bytes")) }
+        val session = remote()
+        for (seen in listOf(false, true)) {
+            files.startExport(files.takeSave(files.holdSave(session.generation, document))!!, { session },
+                output = { Destination() }, discard = {}, name = { "plan.pdf" })!!.join()
+            val saved = files.notice(session.generation)!!
+            if (seen) saved.shown = FileNotice.Shown("thread", 0)
+            files.fail(session.generation, FileFailure.NO_APP)
+            assertEquals(FileFailure.NO_APP, files.failure(session.generation))
+            files.dismissFailure()
+            assertEquals(saved.takeUnless { seen }, files.notice(session.generation))
+            files.dismissFailures()
+        }
+    }
+
+    @Test fun aProviderThatHangsDoesNotHoldUpSignOut() = runBlocking {
+        val session = remote()
+        for (hangs in listOf("open", "write", "discard")) {
+            server.enqueue(MockResponse(200, headersOf(), Buffer().write(ByteArray(300_000)).readUtf8()))
+            val release = CountDownLatch(1)
+            val reached = CountDownLatch(1)
+            fun hang(at: String) { if (at == hangs) { reached.countDown(); release.await(20, TimeUnit.SECONDS) } }
+            val written = AtomicInteger()
+            val closed = CountDownLatch(1)
+            val to = object : OutputStream() {
+                override fun write(b: Int) = error("in blocks")
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    hang("write")
+                    // "discard" hangs only after a failed copy.
+                    if (hangs == "discard") throw IOException("ENOSPC")
+                    written.addAndGet(len)
+                }
+                override fun close() = closed.countDown()
+            }
+            val discarded = CountDownLatch(1)
+            val job = files.startExport(files.takeSave(files.holdSave(session.generation, document))!!, { session },
+                output = { hang("open"); to }, discard = { hang("discard"); discarded.countDown() })!!
+            try {
+                assertTrue(hangs, reached.await(5, TimeUnit.SECONDS))
+                withTimeout(6_000) { files.cancelAll() }
+                assertTrue(hangs, job.isCompleted)
+                assertNull(hangs, files.exporting)
+                assertEquals("$hangs: the document goes only once the provider lets go", 1L, discarded.count)
+            } finally {
+                release.countDown()
+            }
+            // Then the copy stops: at most the block the provider already had.
+            assertTrue(hangs, closed.await(5, TimeUnit.SECONDS))
+            assertTrue(hangs, discarded.await(5, TimeUnit.SECONDS))
+            assertTrue("$hangs: ${written.get()} bytes", written.get() <= if (hangs == "write") 64 * 1024 else 0)
+        }
     }
 
     @Test fun cancelAllRightAfterASaveAsStartsStopsIt() = runBlocking {

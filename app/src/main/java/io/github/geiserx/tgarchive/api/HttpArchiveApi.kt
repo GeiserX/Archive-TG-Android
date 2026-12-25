@@ -35,12 +35,18 @@ class HttpArchiveApi internal constructor(
     @Volatile internal var active = false
     @Volatile internal var noDownload = false
 
+    private val connections = ConnectionPool()
+
     // The same client is passed to Coil, Media3 and document downloads.
     val client: OkHttpClient = OkHttpClient.Builder().apply {
         cookieJar(jar)
         followRedirects(false)
         followSslRedirects(false)
-        retryOnConnectionFailure(false)
+        // Connections die while they wait: Android closes them soon after the app leaves
+        // the screen, and servers close idle ones. OkHttp then sends the request again on
+        // another one, never a OneShotBody and never once an answer has started.
+        retryOnConnectionFailure(true)
+        connectionPool(connections)
         readTimeout(30, TimeUnit.SECONDS)
         cacheDir?.let { cache(Cache(it, 300L * 1024 * 1024)) }
         if (!server.url.isHttps) {
@@ -57,6 +63,9 @@ class HttpArchiveApi internal constructor(
             if (stopped.get() && operation != Operation.LOGOUT) throw IOException("Session closed")
             if (!server.contains(request.url)) throw IOException("Outside archive")
             if (operation == null && noDownload && !isAvatar(request.url)) throw IOException("Restricted")
+            // A OneShotBody gets no second try, so it never starts on a connection that waited.
+            // This runs on OkHttp's thread: closing a TLS connection writes to the network.
+            if (request.body?.isOneShot() == true) connections.evictAll()
             val bypass = operation != null || request.header("Range") != null
             val response = chain.proceed(if (bypass) {
                 request.newBuilder().header("Cache-Control", "no-store").build()

@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive
 
 import android.app.Application
+import io.github.geiserx.tgarchive.ui.theme.AppTheme
 
 /**
  * The process-wide entry point. It owns the [AppContainer], so every screen
@@ -12,6 +13,8 @@ class TGArchiveApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Before any activity: the first frame already has the reader's light or dark choice.
+        AppTheme.applyStored(this)
         container = AppContainer(this).also(AppContainer::start)
     }
 }

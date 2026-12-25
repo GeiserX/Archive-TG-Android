@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.feature.about.AboutScreen
 import io.github.geiserx.tgarchive.feature.chats.ChatList as ChatListScreen
 import io.github.geiserx.tgarchive.feature.media.MediaViewerScreen
@@ -23,6 +28,7 @@ import io.github.geiserx.tgarchive.feature.search.SearchScreen
 import io.github.geiserx.tgarchive.feature.settings.SettingsScreen
 import io.github.geiserx.tgarchive.feature.thread.ThreadScreen
 import io.github.geiserx.tgarchive.feature.topics.Topics as TopicsScreen
+import io.github.geiserx.tgarchive.media.FileNotice
 import io.github.geiserx.tgarchive.media.MediaFiles
 import io.github.geiserx.tgarchive.media.PlaybackVideoSurface
 import io.github.geiserx.tgarchive.media.SharedPlayback
@@ -33,15 +39,20 @@ import io.github.geiserx.tgarchive.media.text
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Test tags of the wiring around the screens. */
 object AppScreensTags {
-    /** The banner that reports a failed Open, Share or Save As. */
+    /** The banner that reports a failed Open, Share or Save As, or a file saved. */
     const val FILE_FAILURE = "app.fileFailure"
 }
+
+// How long a file notice stays, as Android's own snackbars. An accessibility service can ask for longer.
+private const val SAVED_MS = 4_000L
+private const val FAILURE_MS = 10_000L
 
 /**
  * The real screens of every lane, wired to the app's shared objects: the
@@ -50,6 +61,7 @@ object AppScreensTags {
  * Things that live above one screen live here:
  * - one [ViewerTargets] per session, which the thread fills before it opens
  *   the viewer and the viewer reads back;
+ * - one [KnownChats] per session, which the lists fill and the thread's header reads;
  * - [chatsChanged], bumped when a thread or a forum finds its chat gone (404), so the
  *   chat lists load again instead of showing a chat that no longer exists.
  */
@@ -64,21 +76,23 @@ class AppScreens(
     /** Grows by one each time a chat turned out to be gone. */
     val chatsChanged: StateFlow<Long> = changed.asStateFlow()
 
-    private var targets: Pair<Long, ViewerTargets>? = null
+    private class Kept(val generation: Long, val targets: ViewerTargets = ViewerTargets(), val known: KnownChats = KnownChats())
+    private var kept: Kept? = null
 
-    /** The viewer items of [session]. A new session starts with none. */
-    fun viewerTargets(session: Session): ViewerTargets {
-        targets?.let { (generation, kept) -> if (generation == session.generation) return kept }
-        return ViewerTargets().also { targets = session.generation to it }
-    }
+    /** What the screens of [session] share. A new session starts with nothing. */
+    private fun kept(session: Session): Kept =
+        kept?.takeIf { it.generation == session.generation } ?: Kept(session.generation).also { kept = it }
+
+    /** The viewer items of [session]. */
+    fun viewerTargets(session: Session): ViewerTargets = kept(session).targets
 
     /**
-     * Drops the viewer items of any session but [generation] (null: none is
+     * Drops the viewer items and known chats of any session but [generation] (null: none is
      * active), so an ended session's media rows do not stay in memory. A
      * rotation keeps the same session, so it keeps them.
      */
     fun keepViewerTargetsOf(generation: Long?) {
-        if (targets?.first != generation) targets = null
+        if (kept?.generation != generation) kept = null
     }
 
     @Composable
@@ -90,7 +104,7 @@ class AppScreens(
         onBack: (() -> Unit)?,
     ) {
         val changes by chatsChanged.collectAsStateWithLifecycle()
-        ChatListScreen(session, archived, selected, onOpen, onBack, refreshKey = changes)
+        ChatListScreen(session, archived, selected, onOpen, onBack, refreshKey = changes, onChat = kept(session).known::add)
     }
 
     @Composable
@@ -100,11 +114,19 @@ class AppScreens(
         selected: Route.Thread?,
         onOpen: (Route) -> Unit,
         onBack: () -> Unit,
-    ) = TopicsScreen(
-        session, ref, selected, onOpen, onBack,
-        // A forum that went away (404) is gone from the chat list too.
-        onUnavailable = { changed.value += 1 },
-    )
+    ) {
+        val known = kept(session).known
+        TopicsScreen(
+            session, ref, selected, onOpen, onBack,
+            // A forum that went away (404) is gone from the chat list too.
+            onUnavailable = { changed.value += 1 },
+            known = known[ref],
+            onTopic = { chat, topic ->
+                chat?.let(known::add)
+                known.add(ref, topic)
+            },
+        )
+    }
 
     @Composable
     override fun Thread(
@@ -124,6 +146,8 @@ class AppScreens(
             onBack = onBack,
             onClose = onClose,
             playback = playback,
+            known = kept(session).known[route.ref],
+            topic = kept(session).known.topic(route.ref, route.topicId),
             onMedia = { target, loaded ->
                 val key = target.key
                 if (target.isViewable() && key != null) {
@@ -162,7 +186,7 @@ class AppScreens(
 
     @Composable
     override fun Search(session: Session, selected: Route.Thread?, onOpen: (Route) -> Unit) =
-        SearchScreen(session, selected, onOpen)
+        SearchScreen(session, selected, onOpen, onHit = { kept(session).known.add(it.chat) })
 
     @Composable
     override fun Settings(session: Session, onOpen: (Route) -> Unit) =
@@ -171,13 +195,31 @@ class AppScreens(
     @Composable
     override fun About(session: Session, onBack: () -> Unit) = AboutScreen(onBack)
 
-    /** A failed Open, Share or Save As of this session, on whichever screen is open. */
+    /**
+     * A failed Open, Share or Save As of this session, or the file it saved,
+     * on whichever screen is open. It lies over that screen, so it goes when
+     * the reader leaves it, and by itself after a while.
+     */
     @Composable
-    override fun Overlay(session: Session) {
-        val failure = files.failure(session.generation) ?: return
+    override fun Overlay(session: Session, screen: Any) {
+        val notice = files.notice(session.generation) ?: return
+        val accessibility = LocalAccessibilityManager.current
+        LaunchedEffect(notice, screen) {
+            val now = withFrameMillis { it }
+            val shown = notice.shown ?: FileNotice.Shown(screen, now).also { notice.shown = it }
+            if (shown.screen == screen) {
+                val time = if (notice.failure == null) SAVED_MS else FAILURE_MS
+                val wait = accessibility?.calculateRecommendedTimeoutMillis(time, containsIcons = true, containsText = true, containsControls = true) ?: time
+                // A rotation starts this again, but not the time.
+                delay(wait - (now - shown.since))
+            }
+            files.dismiss(session.generation, notice)
+        }
         Box(Modifier.fillMaxSize()) {
             ErrorBanner(
-                message = failure.text(),
+                message = notice.failure?.text() ?: notice.saved?.let { stringResource(R.string.media_saved, it) }
+                    ?: stringResource(R.string.media_saved_unnamed),
+                good = notice.failure == null,
                 onDismiss = files::dismissFailure,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

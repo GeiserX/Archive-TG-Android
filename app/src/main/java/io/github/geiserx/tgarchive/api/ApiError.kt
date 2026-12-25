@@ -1,5 +1,9 @@
 package io.github.geiserx.tgarchive.api
 
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
 sealed interface ApiError {
     data object InvalidServer : ApiError
     data object WrongServer : ApiError
@@ -20,9 +24,40 @@ sealed interface ApiError {
     data object Timeout : ApiError
     data object Tls : ApiError
     data object Offline : ApiError
+
+    /** Connect tried https at a local address typed without a scheme, and nothing answered. */
+    data object NoHttps : ApiError
     data object Decoding : ApiError
     data object Storage : ApiError
     data class Http(val status: Int) : ApiError
+}
+
+/** The same try can work later, so the reader gets a Retry. Anything else needs another input or another server. */
+val ApiError.canRetry: Boolean
+    get() = when (this) {
+        ApiError.Offline, ApiError.Timeout, ApiError.NoHttps, ApiError.DatabaseUnavailable,
+        ApiError.Decoding, ApiError.Storage, ApiError.LocalNetworkDenied -> true
+        is ApiError.Http -> status >= 500
+        else -> false
+    }
+
+/** How long a retry shows that it tries, even when it fails at once. */
+internal const val RETRY_SHOWS_MS = 700L
+
+/** Runs [work]. As a [retry] it fails only after the reader could see that it tried; a success shows at once. */
+internal suspend fun <T> showingRetry(retry: Boolean, work: suspend () -> T): T {
+    if (!retry) return work()
+    return coroutineScope {
+        val shown = launch { delay(RETRY_SHOWS_MS) }
+        try {
+            work()
+        } catch (failure: ArchiveException) {
+            shown.join()
+            throw failure
+        } finally {
+            shown.cancel()
+        }
+    }
 }
 
 // Never retain a response body, exception message, URL or credentials in a diagnostic.

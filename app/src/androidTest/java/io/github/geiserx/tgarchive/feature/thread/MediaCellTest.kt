@@ -1,8 +1,12 @@
 package io.github.geiserx.tgarchive.feature.thread
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.MediaSource
@@ -84,6 +88,34 @@ class MediaCellTest {
         }
     }
 
+    @Test fun aTapBesideTheButtonPlaysAndPauses() {
+        val noDownload = mutableStateOf(false)
+        var taps = 0
+        val counting = object : Playback by playback {
+            override fun toggle(target: MediaTarget) { taps++ }
+        }
+        val media = file.copy(type = "voice", duration = 14.0, transcript = Transcript(status = "done", text = "ab ".repeat(60)))
+        compose.setContent {
+            TGArchiveTheme {
+                MediaCell(MessageContent.Voice(media), 3, CellContext("ref", noDownload.value, { MediaSource.Missing }, counting, {}))
+            }
+        }
+        val wave = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        wave.performTouchInput { click() }
+        compose.runOnIdle { assertEquals(1, taps) }
+        compose.onNodeWithText("0:14").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(2, taps) }
+        // The button counts once, and the transcript under the row is not part of it.
+        compose.onNode(hasContentDescription(label(R.string.preview_kind_voice), substring = true)).performClick()
+        compose.runOnIdle { assertEquals(3, taps) }
+        compose.onNodeWithText(label(R.string.chat_transcript_more)).performClick()
+        compose.onNodeWithText(label(R.string.chat_transcript_less)).assertExists()
+        compose.runOnIdle { assertEquals(3, taps) }
+        compose.runOnIdle { noDownload.value = true }
+        wave.performTouchInput { click() }
+        compose.runOnIdle { assertEquals(3, taps) }
+    }
+
     @Test fun blockedAudioNeverResolvesOrShowsTranscript() {
         val restricted = CellContext("ref", true, { error("unexpected request") }, playback, { error("unexpected open") })
         compose.setContent {
@@ -101,7 +133,7 @@ class MediaCellTest {
         val document = file.copy(type = "document")
         compose.setContent { TGArchiveTheme { MediaCell(MessageContent.Document(document), 3, withSave) } }
         compose.onNodeWithTag(DocumentCellTags.SAVE_AS).assertDoesNotExist()
-        compose.onNode(hasClickAction()).performTouchInput { longClick() }
+        compose.onNodeWithText("demo.pdf", substring = true).performTouchInput { longClick() }
         compose.onNodeWithTag(DocumentCellTags.SAVE_AS).assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertEquals(MediaTarget("ref", 3, document), saved)
@@ -110,11 +142,52 @@ class MediaCellTest {
         compose.onNodeWithTag(DocumentCellTags.SAVE_AS).assertDoesNotExist()
     }
 
+    @Test fun aDocumentShowsADownloadButton() {
+        var saved: MediaTarget? = null
+        val document = file.copy(type = "document")
+        val withSave = CellContext("ref", false, { MediaSource.Missing }, playback, { opened = it }, onSaveAs = { saved = it })
+        compose.setContent { TGArchiveTheme { MediaCell(MessageContent.Document(document), 3, withSave) } }
+        compose.onNodeWithTag(DocumentCellTags.DOWNLOAD).assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals(label(R.string.media_save_as)).performClick()
+        compose.runOnIdle {
+            assertEquals(MediaTarget("ref", 3, document), saved)
+            assertNull(opened)
+        }
+    }
+
     @Test fun aDocumentThatCannotDownloadOffersNoSaveAs() {
         val restricted = CellContext("ref", true, { error("unexpected request") }, playback, { error("unexpected open") },
             onSaveAs = { error("unexpected save") })
         compose.setContent { TGArchiveTheme { MediaCell(MessageContent.Document(file.copy(type = "document")), 3, restricted) } }
         compose.onNodeWithText(label(R.string.media_downloads_off)).performTouchInput { longClick() }
         compose.onNodeWithTag(DocumentCellTags.SAVE_AS).assertDoesNotExist()
+        compose.onNodeWithTag(DocumentCellTags.DOWNLOAD).assertDoesNotExist()
+    }
+
+    @Test fun aLongFileNameKeepsItsEndingWhole() {
+        val name = mutableStateOf("")
+        compose.setContent {
+            TGArchiveTheme { MediaCell(MessageContent.Document(file.copy(type = "document", fileName = name.value)), 3, context) }
+        }
+        // Many lengths, because only some of them end a line inside the ending.
+        for (length in 8..60) {
+            val full = "cabin-trip-budget-".repeat(4).take(length) + ".pdf"
+            compose.runOnIdle { name.value = full }
+            // The node still says the whole name.
+            val node = compose.onNodeWithText(full, useUnmergedTree = true).assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
+            val layout = layouts.single()
+            val drawn = layout.layoutInput.text.text
+            val dot = drawn.lastIndexOf('.')
+            assertTrue("$drawn ends with its ending", drawn.endsWith(".pdf"))
+            assertEquals("the ending of $drawn is on one line", layout.getLineForOffset(dot), layout.getLineForOffset(drawn.length - 1))
+            assertTrue(layout.lineCount <= 2)
+            assertEquals("all of $drawn is drawn", drawn.length, layout.getLineEnd(layout.lineCount - 1))
+            for (line in 0 until layout.lineCount) assertTrue(layout.getLineRight(line) <= layout.layoutInput.constraints.maxWidth)
+            assertTrue("only a name that needs it is cut: $drawn", "…" in drawn || drawn.replace("\u200B", "") == full)
+            if (length < 20) assertFalse(drawn, "…" in drawn)
+        }
     }
 }

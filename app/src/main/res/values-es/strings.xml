@@ -9,18 +9,20 @@
     <string name="api_error_bad_request">Tu servidor no ha aceptado esta petición.</string>
     <string name="api_error_setup_required">Tu servidor no tiene ningún modo de inicio de sesión configurado.</string>
     <string name="api_error_server_unavailable">Tu servidor no puede conectar con su base de datos.</string>
-    <string name="api_error_server">Tu servidor ha respondido con un error (%1$d).</string>
+    <string name="api_error_server">Tu servidor tiene un problema (error %1$d). Vuelve a intentarlo en unos minutos. Si continúa, revisa el servidor.</string>
+    <string name="api_error_status">Tu servidor ha respondido con un error (%1$d).</string>
     <string name="api_error_not_an_archive_server">Esto no parece un servidor de Archive-TG.</string>
     <string name="api_error_https_required">Los servidores remotos necesitan https. Pon tu servidor detrás de un proxy inverso con certificado.</string>
     <string name="api_error_timed_out">Tu servidor ha tardado demasiado en responder.</string>
-    <string name="api_error_certificate">No se puede confiar en el certificado de tu servidor.</string>
-    <string name="api_error_offline">No se puede conectar con tu servidor. Comprueba la conexión y vuelve a intentarlo.</string>
+    <string name="api_error_certificate">Este dispositivo no confía en el certificado de tu servidor. Tu servidor necesita un certificado de una autoridad pública, como Let\'s Encrypt.</string>
+    <string name="api_error_offline">No se puede conectar con tu servidor. Comprueba tu conexión y que tu servidor esté encendido.</string>
     <string name="api_error_decoding">Tu servidor ha enviado una respuesta que esta versión no sabe leer.</string>
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Escribe la dirección de tu servidor, como archive.example.com, o pega un enlace compartido.</string>
     <string name="session_error_proxy_auth_unsupported">Esta versión no admite el inicio de sesión mediante proxy.</string>
     <string name="session_error_wrong_credentials">Usuario o contraseña incorrectos.</string>
     <string name="session_error_invalid_link">Este enlace no es válido, se ha revocado o ha caducado.</string>
+    <string name="session_error_other_server">Este enlace es de otro servidor. Toca Otro servidor y pégalo allí.</string>
     <!-- The error banner (ErrorBanner). -->
     <string name="root_clear_failed_title">Tu inicio de sesión sigue guardado en este dispositivo</string>
     <string name="root_clear_failed_message">Archive TG no ha podido borrar tu inicio de sesión de este dispositivo. Hasta que se borre, al volver a abrir la app podrías entrar de nuevo con él. Vuelve a intentarlo.</string>
@@ -35,6 +37,12 @@
     <string name="connect_address_prompt">archive.example.com</string>
     <string name="connect_address_footer">La dirección con la que abres tu archivo en el navegador. Los servidores remotos necesitan https; http sin cifrar solo funciona en tu red local.</string>
     <string name="connect_continue">Continuar</string>
+    <string name="connect_error_offline">Nada responde en esta dirección. Comprueba la dirección y su puerto, y que tu servidor esté encendido.</string>
+    <string name="connect_error_timed_out">Esta dirección ha tardado demasiado en responder. Comprueba la dirección y su puerto, y que tu servidor esté encendido.</string>
+    <string name="connect_error_no_https">Nada responde por https en esta dirección. Si tu servidor usa http sin cifrar, escribe http:// delante.</string>
+    <string name="connect_link_ready">Tu enlace compartido es de este servidor. Toca Continuar para usarlo.</string>
+    <string name="share_link_none">El texto compartido no tiene ningún enlace compartido de un archivo. Un enlace compartido es así: https://archive.example.com/#token=…</string>
+    <string name="share_link_signed_in">Ya hay un archivo abierto. Para usar el enlace compartido, ve a Ajustes y toca antes %1$s. El enlace queda listo hasta que se cierre la app.</string>
     <string name="connect_paste_label">¿Tienes un enlace compartido?</string>
     <string name="connect_paste_footer">Pega un enlace compartido para abrir el archivo al que da acceso, sin cuenta.</string>
     <string name="connect_setup_docs">Cómo configurar el inicio de sesión en tu servidor</string>
@@ -55,7 +63,7 @@
     <string name="signin_password">Contraseña</string>
     <string name="signin_password_show">Mostrar contraseña</string>
     <string name="signin_password_hide">Ocultar contraseña</string>
-    <string name="signin_password_footer">¿Has copiado la contraseña de un mensaje? Toca el botón de pegar y luego el ojo para comprobarla.</string>
+    <string name="signin_password_footer">¿Has copiado la contraseña de un mensaje? Toca %1$s y luego %2$s para comprobarla.</string>
     <string name="signin_token">Enlace compartido</string>
     <string name="signin_token_prompt">Enlace compartido o token</string>
     <string name="signin_token_footer">Pega el enlace completo o solo su token.</string>
@@ -98,6 +106,9 @@
     <string name="settings_clear_cache_done">Caché borrada</string>
     <string name="settings_clear_cache_footer">Elimina las fotos y los archivos guardados en este dispositivo. Se vuelven a descargar al abrirlos.</string>
     <string name="settings_section_storage">Almacenamiento</string>
+    <string name="settings_appearance">Apariencia</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Oscuro</string>
     <string name="settings_language">Idioma</string>
     <string name="settings_language_system">Predeterminado del sistema</string>
     <string name="settings_section_links">Enlaces</string>
@@ -198,14 +209,30 @@
     <!-- Image tiles when an image does not load. -->
     <string name="media_downloads_off">Las descargas están desactivadas para este acceso</string>
     <string name="media_missing">Sin vista previa</string>
+    <string name="media_open">Toca para abrir</string>
     <string name="media_failed">No se pudo cargar</string>
     <!-- The thread (a chat's messages). -->
     <string name="chat_empty">Sin mensajes</string>
+    <string name="chat_start">Inicio de este chat en el archivo</string>
+    <string name="chat_topic_start">Inicio de este tema en el archivo</string>
+    <!-- Under a chat's name in its thread. -->
+    <plurals name="chat_members">
+        <item quantity="one">%1$s miembro</item>
+        <item quantity="many">%1$s miembros</item>
+        <item quantity="other">%1$s miembros</item>
+    </plurals>
+    <plurals name="chat_subscribers">
+        <item quantity="one">%1$s suscriptor</item>
+        <item quantity="many">%1$s suscriptores</item>
+        <item quantity="other">%1$s suscriptores</item>
+    </plurals>
+    <string name="chat_open_full_screen">Abrir a pantalla completa</string>
     <string name="chat_day_today">Hoy</string>
     <string name="chat_deleted">Eliminado en Telegram</string>
     <string name="chat_edited">editado</string>
     <string name="chat_pinned">Fijado</string>
     <string name="chat_forwarded_from">Reenviado de %1$s</string>
+    <string name="chat_link_preview">Vista previa del enlace</string>
     <string name="chat_reply_to">Respuesta a %1$s: %2$s</string>
     <string name="chat_service">Evento del chat</string>
     <string name="chat_reaction_custom">Emoji personalizado</string>
@@ -243,6 +270,8 @@
     <!-- Al abrir y guardar archivos multimedia. -->
     <string name="media_no_app">Ninguna app de este dispositivo puede abrir este archivo.</string>
     <string name="media_save_as">Guardar como…</string>
+    <string name="media_saved">Guardado: %1$s</string>
+    <string name="media_saved_unnamed">Guardado</string>
     <string name="media_saved_copy_note">Una copia que guardes se queda en tu dispositivo aunque cierres la sesión.</string>
     <!-- iPad: the detail column before a chat is open -->
     <string name="split_chats_empty_title">Elige un chat</string>

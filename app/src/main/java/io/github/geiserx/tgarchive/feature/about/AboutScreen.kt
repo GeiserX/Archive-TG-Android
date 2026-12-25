@@ -1,20 +1,19 @@
 package io.github.geiserx.tgarchive.feature.about
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -24,6 +23,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -34,14 +34,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.tgarchive.BuildConfig
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.feature.settings.LinkRow
 import io.github.geiserx.tgarchive.feature.settings.SettingsLinks
 import io.github.geiserx.tgarchive.feature.settings.rememberLinkOpener
+import io.github.geiserx.tgarchive.ui.shared.AppMark
+import io.github.geiserx.tgarchive.ui.shared.Group
+import io.github.geiserx.tgarchive.ui.shared.GroupNote
+import io.github.geiserx.tgarchive.ui.shared.GroupTitle
+import io.github.geiserx.tgarchive.ui.shared.groupRowColors
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
+import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 
 /** A library the app ships, for the open-source list. Names are proper nouns and stay untranslated. */
 data class OpenSourceLibrary(val name: String, val license: String, val url: String)
@@ -88,6 +93,7 @@ fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val open = rememberLinkOpener(snackbar)
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = ArchiveTheme.colors.page,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
@@ -97,18 +103,21 @@ fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         Icon(painterResource(R.drawable.ic_settings_back), stringResource(R.string.settings_title))
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = ArchiveTheme.colors.page, scrolledContainerColor = ArchiveTheme.colors.page,
+                ),
             )
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxWidth().testTag(AboutTags.LIST)) {
+            LazyColumn(Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxWidth().testTag(AboutTags.LIST), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     Column(
                         Modifier.fillMaxWidth().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(96.dp))
+                        AppMark(80.dp)
                         Text(
                             stringResource(R.string.app_name),
                             style = MaterialTheme.typography.headlineSmall,
@@ -123,46 +132,35 @@ fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     }
                 }
                 item {
-                    Text(
-                        stringResource(R.string.about_disclaimer),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag(AboutTags.DISCLAIMER),
-                    )
-                    HorizontalDivider(Modifier.padding(top = 8.dp))
-                    LinkRow(R.string.about_privacy, AboutTags.PRIVACY) { open(SettingsLinks.PRIVACY) }
-                    LinkRow(R.string.about_source, AboutTags.SOURCE) { open(SettingsLinks.SOURCE) }
-                    LinkRow(R.string.about_license, AboutTags.LICENSE) { open(SettingsLinks.LICENSE) }
-                    Text(
-                        stringResource(R.string.about_license_footer),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                    Text(
-                        stringResource(R.string.about_open_source),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp)
-                            .semantics { heading() },
-                    )
-                }
-                items(About.libraries, key = { it.name }) { library ->
-                    ListItem(
-                        content = { Text(library.name) },
-                        supportingContent = { Text(library.license) },
-                        modifier = Modifier
-                            .clickable(role = Role.Button) { open(library.url) }
-                            .heightIn(min = ArchiveDimens.minTouchTarget)
-                            .testTag(AboutTags.LIBRARY + library.name),
-                    )
-                }
-                item {
-                    Text(
-                        stringResource(R.string.about_open_source_footer),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Start,
-                        modifier = Modifier.padding(16.dp),
-                    )
+                    Group {
+                        Text(
+                            stringResource(R.string.about_disclaimer),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(AboutTags.DISCLAIMER),
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Group {
+                        LinkRow(R.string.about_privacy, AboutTags.PRIVACY) { open(SettingsLinks.PRIVACY) }
+                        LinkRow(R.string.about_source, AboutTags.SOURCE) { open(SettingsLinks.SOURCE) }
+                        LinkRow(R.string.about_license, AboutTags.LICENSE) { open(SettingsLinks.LICENSE) }
+                    }
+                    GroupNote(stringResource(R.string.about_license_footer))
+                    GroupTitle(stringResource(R.string.about_open_source))
+                    Group {
+                        for (library in About.libraries) {
+                            ListItem(
+                                content = { Text(library.name) },
+                                supportingContent = { Text(library.license) },
+                                colors = groupRowColors(),
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) { open(library.url) }
+                                    .heightIn(min = ArchiveDimens.minTouchTarget)
+                                    .testTag(AboutTags.LIBRARY + library.name),
+                            )
+                        }
+                    }
+                    GroupNote(stringResource(R.string.about_open_source_footer))
                 }
             }
         }

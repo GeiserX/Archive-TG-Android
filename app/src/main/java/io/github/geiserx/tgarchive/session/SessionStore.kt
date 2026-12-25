@@ -152,7 +152,7 @@ class SessionStore internal constructor(
         val api = client(server, generation, cookie)
         if (role == Role.ANONYMOUS) api.jar.disable()
         // Do not unlock downloads until the server confirms its current policy.
-        val session = Session(generation, api, server.host, record.username, role, true, false)
+        val session = Session(generation, api, server.name, record.username, role, true, false)
         publish(session)
         val ticket = verification.incrementAndGet()
         scope.launch { verifyRestored(session, record, api, ticket) }
@@ -269,7 +269,7 @@ class SessionStore internal constructor(
             withContext(NonCancellable + Dispatchers.IO) { probe.close() }
         }
         check.available()
-        val updated = Hints(server.base, hints.username.takeIf { hints.base == server.base })
+        val updated = hints.at(server.base)
         vault.remember(updated)
         hints = updated
         limited.value = cooldowns[server.base]?.isActive == true
@@ -281,7 +281,7 @@ class SessionStore internal constructor(
             val generation = ++nextGeneration
             val api = client(server, generation)
             api.jar.disable()
-            val session = Session(generation, api, server.host, null, Role.ANONYMOUS, check.noDownload ?: false, false)
+            val session = Session(generation, api, server.name, null, Role.ANONYMOUS, check.noDownload ?: false, false)
             try {
                 // Record and Ready commit together; until then Cancel still returns to the old form.
                 withContext(NonCancellable) {
@@ -335,10 +335,10 @@ class SessionStore internal constructor(
                     }
                     val role = check.roleOr(parseRole(result.role ?: if (username == null) "token" else "viewer"))
                     val name = check.username ?: result.username ?: username
-                    val session = Session(generation, api, server.host, name, role,
+                    val session = Session(generation, api, server.name, name, role,
                         check.noDownload ?: result.noDownload ?: false, false)
                     if (username != null) {
-                        val updated = Hints(server.base, username)
+                        val updated = hints.at(server.base, username)
                         vault.remember(updated)
                         hints = updated
                     }

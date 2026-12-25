@@ -39,6 +39,9 @@ import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
 /** iOS moves to its accessibility text sizes around here; the row then stacks title and date. */
 private const val LARGE_FONT_SCALE = 1.5f
 
+/** Above and below every row: the space between rows is what separates them, not a line. */
+internal val ChatRowPadding = 10.dp
+
 /** From this window width (Material's medium class) the row's title may take two lines. */
 private val WIDE_WINDOW = 600.dp
 
@@ -66,7 +69,7 @@ fun ChatRow(chat: Chat, selected: Boolean, onClick: () -> Unit, modifier: Modifi
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { this.selected = selected }
             .heightIn(min = ArchiveDimens.minTouchTarget)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = ChatRowPadding)
             .testTag(ChatListTags.row(chat.ref)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

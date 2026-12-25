@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.geiserx.tgarchive.api.*
 import io.github.geiserx.tgarchive.api.model.Chat
+import io.github.geiserx.tgarchive.api.model.Topic
+import io.github.geiserx.tgarchive.api.showingRetry
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,8 @@ internal data class Placement(val serial: Long, val anchor: Long?)
 internal data class ThreadState(
     val window: MessageWindow = MessageWindow.Empty,
     val chat: Chat? = null,
+    /** The topic this thread shows. */
+    val topic: Topic? = null,
     val placement: Placement? = null,
     val loading: Load? = null,
     val failed: Load? = null,
@@ -36,14 +40,18 @@ internal class ThreadViewModel(
     private val repository: ArchiveRepository,
     private val route: Route.Thread,
     private val worker: CoroutineDispatcher = Dispatchers.Default,
+    /** The topic as its list had it. */
+    topic: Topic? = null,
 ) : ViewModel() {
-    private val current = MutableStateFlow(ThreadState())
+    private val current = MutableStateFlow(ThreadState(topic = topic))
     val state = current.asStateFlow()
     private var request: Job? = null
+    private var naming: Job? = null
     private val gate = Mutex()
 
     fun open(restoredTop: Long? = null) {
         if (current.value.placement == null && current.value.failed == null) {
+            loadTopic()
             start(Load.Open(restoredTop ?: route.anchor, manual = restoredTop != null))
         }
     }
@@ -58,7 +66,25 @@ internal class ThreadViewModel(
         if (now.window.hasNewer && now.failed == null) start(Load.Newer)
     }
 
-    fun retry() { current.value.failed?.let(::start) }
+    fun retry() {
+        val failed = current.value.failed ?: return
+        loadTopic()
+        start(failed, retry = true)
+    }
+
+    /** The topic's name, beside the messages: a failure costs the name only. */
+    private fun loadTopic() {
+        val id = route.topicId ?: return
+        if (current.value.topic != null || naming?.isActive == true) return
+        naming = viewModelScope.launch {
+            val topic = try {
+                repository.topics(route.ref).firstOrNull { it.id == id }
+            } catch (_: ArchiveException) {
+                null
+            }
+            if (!current.value.unavailable) current.value = current.value.copy(topic = topic)
+        }
+    }
 
     fun latest() = navigate(null)
 
@@ -78,13 +104,13 @@ internal class ThreadViewModel(
         }
     }
 
-    private fun start(load: Load, replace: Boolean = false) {
+    private fun start(load: Load, replace: Boolean = false, retry: Boolean = false) {
         val before = current.value
         if (before.unavailable || (!replace && before.loading != null)) return
         current.value = before.copy(loading = load, failed = null, error = null)
         request = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                gate.withLock {
+                showingRetry(retry) { gate.withLock {
                     when (load) {
                         is Load.Open -> openWindow(load)
                         Load.Older -> {
@@ -98,7 +124,7 @@ internal class ThreadViewModel(
                             current.value = current.value.copy(window = window)
                         }
                     }
-                }
+                } }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: ArchiveException) {

@@ -16,11 +16,13 @@ Archive TG is part of the open-source Archive-TG project. It is independent of T
 
 ## Screenshots
 
-Screenshots come with the first release.
+<p align="center">
+  <img src="docs/images/screenshots.webp" alt="The chat list, a photo album in a group, a chat with voice messages and the Appearance setting, in dark mode" width="100%">
+</p>
+
+All pictures show the demo archive that is built into the app.
 
 ## Features
-
-The app is in early development: this build is the scaffold, and the features below arrive in the first release.
 
 - The app talks only to the server address you enter. It has no analytics, ads or tracking.
 - Sign in with a viewer account or a share link, or with no login when the server runs in anonymous mode.
@@ -28,6 +30,8 @@ The app is in early development: this build is the scaffold, and the features be
 - Messages show formatted text, replies, forwards, reactions, polls, locations, contacts, stickers and pinned messages.
 - Photos, videos, round videos and voice notes open in the app. Documents open in a compatible app you choose.
 - Search covers every message your login can see, and a result opens at its place in the chat.
+- Light, dark or the system's own setting, in English and Spanish.
+- A built-in demo opens an invented archive, with no server and no account.
 - The app is native Kotlin and Jetpack Compose, for Android phones and tablets.
 
 ## Quick start

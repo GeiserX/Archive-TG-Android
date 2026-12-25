@@ -1,14 +1,23 @@
 package io.github.geiserx.tgarchive.api
 
 import io.github.geiserx.tgarchive.session.ServerAddress
+import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.*
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.Request
+import okhttp3.Response
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -171,6 +180,94 @@ class HttpArchiveApiTest {
         }
         assertEquals(1, ended.get())
     }
+
+    /** Leaves five connections in the pool that the server has closed since, as after a while in the background. */
+    private fun leaveDeadConnections() {
+        val together = CountDownLatch(5)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                together.countDown()
+                together.await(10, TimeUnit.SECONDS)
+                return MockResponse.Builder().body("{}").onResponseEnd(SocketEffect.ShutdownConnection).build()
+            }
+        }
+        val calls = List(5) { api.client.newCall(Request.Builder().url((api.source(MediaRequest.Original("a", "warm$it")) as MediaSource.Remote).url).build()) }
+        val done = CountDownLatch(5)
+        for (call in calls) call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = done.countDown()
+            override fun onResponse(call: Call, response: Response) {
+                response.use { it.body.string() }
+                done.countDown()
+            }
+        })
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        Thread.sleep(200)
+        assertEquals("dead connections in the pool", 5, api.client.connectionPool.idleConnectionCount())
+        repeat(5) { server.takeRequest() }
+    }
+
+    private fun reply(build: MockResponse.Builder.(RecordedRequest) -> Unit) {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse.Builder().apply { build(request) }.build()
+        }
+    }
+
+    @Test fun aRequestAfterEveryConnectionDiedWorksAtTheFirstTry() = runBlocking {
+        val bytes = ByteArray(300_000) { (it * 31).toByte() }
+        val actions = mapOf<String, suspend () -> Unit>(
+            "search" to { api.search("word") },
+            "file" to { assertArrayEquals(bytes, fetch(api.source(MediaRequest.Original("a", "file")))) },
+            "range" to { assertArrayEquals(bytes.copyOfRange(100_000, 300_000), fetch(api.source(MediaRequest.Original("a", "video")), "bytes=100000-")) },
+            "login" to { api.login("reader", "p") },
+            "link" to { api.tokenLogin("demo") },
+            "logout" to { api.logout() },
+        )
+        for ((name, action) in actions) {
+            leaveDeadConnections()
+            reply { request ->
+                when {
+                    request.headers["Range"] != null -> code(206).addHeader("Content-Range", "bytes 100000-299999/300000")
+                        .body(Buffer().write(bytes, 100_000, 200_000))
+                    "/media/" in request.target -> body(Buffer().write(bytes))
+                    "search" in request.target -> body("""{"results":[],"has_more":false}""")
+                    else -> body("""{"success":true}""")
+                }
+            }
+            val before = server.requestCount
+            try {
+                action()
+            } catch (e: Exception) {
+                throw AssertionError(name, e)
+            }
+            assertEquals("$name reached the server once", before + 1, server.requestCount)
+        }
+    }
+
+    @Test fun aLoginThatWasSentIsNeverSentAgain() = runBlocking {
+        for (action in listOf<suspend () -> Unit>({ api.login("reader", "p") }, { api.tokenLogin("demo") }, { api.logout() })) {
+            // A connection that has already worked, which is when OkHttp would try once more.
+            reply { body("{}") }
+            api.health()
+            reply { onResponseStart(SocketEffect.CloseSocket()) }
+            val before = server.requestCount
+            try {
+                action()
+                fail("no answer came")
+            } catch (_: ArchiveException) {
+            }
+            assertEquals(before + 1, server.requestCount)
+        }
+    }
+
+    @Test fun aFileCutInTheMiddleFailsAndIsNotAskedForAgain() {
+        reply { body(Buffer().write(ByteArray(300_000))).onResponseBody(SocketEffect.CloseSocket()) }
+        assertThrows(IOException::class.java) { fetch(api.source(MediaRequest.Original("a", "file"))) }
+        assertEquals(1, server.requestCount)
+    }
+
+    private fun fetch(source: MediaSource, range: String? = null): ByteArray =
+        api.client.newCall(Request.Builder().url((source as MediaSource.Remote).url).apply { if (range != null) header("Range", range) }.build())
+            .execute().use { it.body.bytes() }
 
     private fun read(request: MediaRequest, range: String? = null): Pair<Int, String> {
         val url = (api.source(request) as MediaSource.Remote).url

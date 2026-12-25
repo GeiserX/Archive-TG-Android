@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive.feature.connect
 
 import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.session.SessionActions
 import java.net.InetAddress
 import java.net.UnknownHostException
@@ -77,9 +78,31 @@ class ConnectViewModelTest {
         assertEquals(null, model.error)
     }
 
+    @Test fun aLocalAddressWithoutASchemeSaysThatHttpMustBeTyped() = runTest(main) {
+        val model = ConnectViewModel { listOf(InetAddress.getLoopbackAddress()) }
+        suspend fun errorOf(input: String, failure: ApiError): ApiError? {
+            actions.failure = failure
+            model.edit(input)
+            model.submit(actions)
+            advanceUntilIdle()
+            return model.error
+        }
+        assertEquals(ApiError.NoHttps, errorOf("nas.local:8080", ApiError.Offline))
+        assertEquals(ApiError.NoHttps, errorOf("nas.local:8080", ApiError.Timeout))
+        assertEquals("the scheme was typed", ApiError.Offline, errorOf("http://nas.local:8080", ApiError.Offline))
+        assertEquals("the scheme was typed", ApiError.Offline, errorOf("https://nas.local:8080", ApiError.Offline))
+        assertEquals("not a local address", ApiError.Offline, errorOf("archive.example", ApiError.Offline))
+        assertEquals("https did answer", ApiError.Tls, errorOf("nas.local:8080", ApiError.Tls))
+        assertEquals("http is never tried by itself", listOf("nas.local:8080"), actions.inputs.filter { "nas" in it && "://" !in it }.distinct())
+    }
+
     private class RecordingActions : SessionActions {
         val inputs = mutableListOf<String>()
-        override suspend fun connect(input: String) { inputs += input }
+        var failure: ApiError? = null
+        override suspend fun connect(input: String) {
+            inputs += input
+            failure?.let { throw ArchiveException(it) }
+        }
         override suspend fun signIn(username: String, password: String) = error("unused")
         override suspend fun signInWithToken(token: String) = error("unused")
         override suspend fun startDemo() = error("unused")
