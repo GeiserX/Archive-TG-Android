@@ -32,6 +32,9 @@ class AppContainer(
     /** The one inline player (voice notes, audio, round videos), bound to the active session. */
     val playback: SharedPlayback by lazy { ExoPlayerEngine.playback(context) }
 
+    /** A share link from another app, until a form takes it. */
+    val pendingLink = PendingShareLink()
+
     /** Archive files staged for Open, Share and Save As. */
     // Save As copies check the session the app has now, not the one a closed screen last saw.
     val mediaFiles: MediaFiles by lazy {

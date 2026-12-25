@@ -1,15 +1,25 @@
 package io.github.geiserx.tgarchive.ui.shared
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -63,5 +73,46 @@ class ErrorBannerTest {
         assertTrue("retry ${retry.boundsInRoot} is not under $message", retry.boundsInRoot.top >= message.bottom)
         val minTarget = with(compose.density) { 48.dp.toPx() }
         assertTrue(retry.boundsInRoot.height >= minTarget)
+    }
+
+    @Test
+    fun aRetryOnlyWhereItCanWorkAndProgressWhileItTries() {
+        val error = mutableStateOf<ApiError>(ApiError.Offline)
+        val retrying = mutableStateOf(false)
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                Column {
+                    ErrorBanner(error.value, onRetry = {})
+                    ErrorBanner("Saved login", Modifier.testTag("second"), onRetry = {}, retrying = retrying.value)
+                }
+            }
+        }
+        compose.onAllNodesWithTag(ErrorBannerTags.RETRY).assertCountEquals(2)
+        compose.runOnIdle { error.value = ApiError.WrongCredentials; retrying.value = true }
+        compose.onNodeWithTag(ErrorBannerTags.RETRY).assertDoesNotExist()
+        compose.onNodeWithTag(ErrorBannerTags.RETRYING).assertIsDisplayed()
+    }
+
+    @Test
+    fun theServerPageAndTheRestNameTheirOwnCause() {
+        val seen = mutableMapOf<String, String>()
+        compose.setContent {
+            seen["page offline"] = ApiError.Offline.message(connecting = true)
+            seen["page slow"] = ApiError.Timeout.message(connecting = true)
+            seen["no https"] = ApiError.NoHttps.message(connecting = true)
+            seen["offline"] = ApiError.Offline.message()
+            seen["server"] = ApiError.Http(502).message()
+            seen["other"] = ApiError.Http(418).message()
+        }
+        compose.waitForIdle()
+        val text = InstrumentationRegistry.getInstrumentation().targetContext
+        assertEquals(mapOf(
+            "page offline" to text.getString(R.string.connect_error_offline),
+            "page slow" to text.getString(R.string.connect_error_timed_out),
+            "no https" to text.getString(R.string.connect_error_no_https),
+            "offline" to text.getString(R.string.api_error_offline),
+            "server" to text.getString(R.string.api_error_server, 502),
+            "other" to text.getString(R.string.api_error_status, 418),
+        ), seen)
     }
 }

@@ -3,8 +3,9 @@ package io.github.geiserx.tgarchive.feature.thread
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -12,18 +13,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
+import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.Message
+import io.github.geiserx.tgarchive.api.model.Topic
 import io.github.geiserx.tgarchive.feature.thread.cells.CellContext
+import io.github.geiserx.tgarchive.feature.topics.titleText
 import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.media.Playback
 import io.github.geiserx.tgarchive.session.Session
@@ -31,12 +36,15 @@ import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.navigation.RouteCodec
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
+import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
+import java.time.ZoneId
 
 /**
  * The shell owns the player, file handoff and viewer above this route's lazy rows.
  *
  * [onMedia] gets the tapped item and the media of every message the thread
  * has loaded, in thread order, so the viewer can swipe to its neighbours.
+ * [known] and [topic] are what the list had, for the header until the thread's own answer.
  * [onSaveAs] adds Save As to document cells; null leaves it out.
  */
 @Composable
@@ -47,7 +55,8 @@ fun ThreadScreen(
     onBack: (() -> Unit)?,
     onClose: () -> Unit,
     playback: Playback,
-    title: String? = null,
+    known: Chat? = null,
+    topic: Topic? = null,
     onMedia: (target: MediaTarget, loaded: List<MediaTarget>) -> Unit = { target, _ ->
         target.media.id?.let { onOpen(Route.Viewer(target.ref, target.messageId, it)) }
     },
@@ -59,7 +68,7 @@ fun ThreadScreen(
     videoSurface: (@Composable (MediaTarget) -> Unit)? = null,
 ) {
     val model = viewModel<ThreadViewModel>(key = "${session.generation}:${RouteCodec.encode(route)}") {
-        ThreadViewModel(session.repository, route)
+        ThreadViewModel(session.repository, route, topic = topic)
     }
     val state by key(model) { model.state.collectAsStateWithLifecycle() }
     // Restore before the first fetch. The first placement uses serial 1, and only a
@@ -83,44 +92,27 @@ fun ThreadScreen(
             if (state.error == ApiError.SessionEnded) onSessionEnded(session.generation)
         }
         Column(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
-                .imePadding(),
+            Modifier.fillMaxSize().background(ArchiveTheme.colors.threadBackground).imePadding(),
         ) {
-            ThreadHeader(title, state.chat, onBack)
-            state.error?.let { ErrorBanner(threadError(it), onRetry = model::retry) }
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            ThreadHeader(state.chat ?: known.takeIf { !state.unavailable }, state.topic?.titleText(), onBack)
+            val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            state.error?.let {
+                ErrorBanner(
+                    it, onRetry = model::retry, modifier = sides,
+                    message = if (it == ApiError.AccessDenied) stringResource(R.string.chat_unavailable) else it.message(),
+                )
+            }
+            Box(sides.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
                     state.unavailable -> Unavailable(onClose)
                     state.window.messages.isNotEmpty() -> ThreadList(state, model, route.topicId, cells, viewport)
                     state.loading != null || state.placement == null && state.error == null ->
                         CircularProgressIndicator(Modifier.testTag("thread.loading"))
-                    state.error == null -> Text(stringResource(R.string.chat_empty))
+                    state.error == null -> Text(
+                        stringResource(R.string.chat_empty), Modifier.padding(32.dp), textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThreadHeader(title: String?, chat: Chat?, onBack: (() -> Unit)?) {
-    val name = title.nonBlank() ?: chat?.keptTitle
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            val up = stringResource(R.string.common_back)
-            IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = up }) {
-                Text("‹", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineLarge)
-            }
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp).semantics(mergeDescendants = true) { heading() }) {
-            if (name != null) Text(
-                name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium,
-            )
-            if (chat != null && (name == null || chat.accountDeletedAt != null)) {
-                Text(stringResource(R.string.chat_deleted_account), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -148,16 +140,20 @@ private fun ThreadList(
     val placement = state.placement ?: return
     val window = state.window
     val list = rememberLazyListState()
-    PlaceMessages(viewport, list, placement, window)
+    val rows = remember(window, cells.noDownload) { window.messages.threadRows(ZoneId.systemDefault(), cells.noDownload) }
+    // Drawn by the first row, because a list index is an index into the window.
+    val start = rows.rows.getOrNull(rows.host(0)).takeUnless { window.hasOlder }
+    PlaceMessages(viewport, list, placement, window, rows)
     // Keep both boundaries observable. A blocked side gets another chance as soon as the other load ends.
-    LaunchedEffect(list, viewport, window, state.loading, state.failed) {
+    LaunchedEffect(list, viewport, window, rows, state.loading, state.failed) {
         if (state.loading != null || state.failed != null) return@LaunchedEffect
         snapshotFlow {
             val info = list.layoutInfo
             val visible = info.visibleItemsInfo
             when {
                 !viewport.ready || info.totalItemsCount != window.messages.size -> null
-                window.hasOlder && visible.firstOrNull()?.key == window.messages.first().id -> Load.Older
+                // An album at the edge shows as its last message; the ones above it take no space.
+                window.hasOlder && visible.isNotEmpty() && visible.first().index <= rows.host(0) -> Load.Older
                 window.hasNewer && visible.lastOrNull()?.key == window.messages.last().id -> Load.Newer
                 else -> null
             }
@@ -170,20 +166,33 @@ private fun ThreadList(
         }
     }
     Box(Modifier.widthIn(max = ArchiveDimens.threadMaxWidth).fillMaxSize()) {
+        // Messages scroll under the system's own bar; the newest one rests above it.
+        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(8.dp).nestedScroll(viewport).testTag("thread.list")
+            modifier = Modifier.fillMaxSize().nestedScroll(viewport).testTag("thread.list")
+                .onGloballyPositioned { viewport.area = it }
                 .alpha(if (viewport.ready || viewport.measured != androidx.compose.ui.unit.IntSize.Zero) 1f else 0f),
             state = list,
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom),
+            verticalArrangement = Arrangement.Bottom,
+            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp + bottom),
         ) {
-            itemsIndexed(
-                items = window.messages,
-                key = { _, message -> message.id },
-                contentType = { _, message -> if (message.service) "service" else message.media?.type },
-            ) { index, message ->
+            items(
+                items = rows.rows,
+                key = { it.message.id },
+                contentType = { row ->
+                    when {
+                        row.hidden -> "hidden"
+                        row.message.service -> "service"
+                        row.album.isNotEmpty() -> "album"
+                        else -> row.message.media?.type
+                    }
+                },
+            ) { row ->
                 MessageRow(
-                    message, window.messages.getOrNull(index - 1), cells, topic, state.showsSenders,
-                    placement.anchor == message.id, model::jumpTo,
+                    row, cells, topic, state.showsSenders, placement.anchor,
+                    onAnchor = { id, tile -> viewport.picture = id to tile },
+                    onCaption = { id, words -> viewport.caption = id to words },
+                    first = row === start, jump = model::jumpTo,
                 )
             }
         }
@@ -197,33 +206,15 @@ private fun ThreadList(
         if (window.hasNewer || placement.anchor != null) {
             SmallFloatingActionButton(
                 onClick = model::latest,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(48.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp + bottom).size(48.dp),
+                shape = CircleShape,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.primary,
             ) {
-                val label = stringResource(R.string.chat_jump_to_latest)
-                Text("↓", Modifier.clearAndSetSemantics { contentDescription = label },
-                    style = MaterialTheme.typography.headlineSmall)
+                Icon(painterResource(R.drawable.ic_arrow_down), stringResource(R.string.chat_jump_to_latest))
             }
         }
     }
-}
-
-@Composable
-private fun threadError(error: ApiError): String {
-    if (error is ApiError.Http) return stringResource(R.string.api_error_server, error.status)
-    return stringResource(when (error) {
-        ApiError.SessionEnded -> R.string.api_error_unauthorized
-        ApiError.NotFound -> R.string.api_error_not_found
-        ApiError.Offline -> R.string.api_error_offline
-        ApiError.Tls -> R.string.api_error_certificate
-        ApiError.Timeout -> R.string.api_error_timed_out
-        ApiError.RateLimited -> R.string.api_error_rate_limited
-        ApiError.DatabaseUnavailable -> R.string.api_error_server_unavailable
-        ApiError.SetupRequired -> R.string.api_error_setup_required
-        ApiError.DownloadsDisabled -> R.string.api_error_forbidden
-        ApiError.Decoding -> R.string.api_error_decoding
-        ApiError.AccessDenied -> R.string.chat_unavailable
-        else -> R.string.api_error_bad_request
-    })
 }
 
 /** The media of [this] messages in their order, as the viewer pages through them. */

@@ -82,7 +82,7 @@ internal fun DemoBanner(onExit: () -> Unit, modifier: Modifier = Modifier) {
                 Text(
                     text = sentence,
                     style = MaterialTheme.typography.labelLarge,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

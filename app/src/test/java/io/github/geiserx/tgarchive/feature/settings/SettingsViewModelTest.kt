@@ -8,6 +8,7 @@ import io.github.geiserx.tgarchive.api.Cursor
 import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.api.MessagePage
+import io.github.geiserx.tgarchive.api.RETRY_SHOWS_MS
 import io.github.geiserx.tgarchive.api.model.ArchiveStats
 import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.ChatsPage
@@ -20,6 +21,7 @@ import io.github.geiserx.tgarchive.session.SessionActions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -236,5 +238,21 @@ class SettingsViewModelTest {
         assertNull(SettingsViewModel.shareLinkName(null))
         assertEquals(R.string.settings_role_anonymous, SettingsViewModel.roleLabel(Role.ANONYMOUS))
         assertEquals(R.string.settings_role_master, SettingsViewModel.roleLabel(Role.MASTER))
+    }
+
+    @Test fun aRetryKeepsTheFiguresAndShowsThatItTries() {
+        val clock = TestCoroutineScheduler()
+        Dispatchers.setMain(UnconfinedTestDispatcher(clock))
+        val offline = { throw ArchiveException(ApiError.Offline) }
+        val model = SettingsViewModel(session(StatsRepository({ shown }, offline, offline)), RecordingActions()) { 0L }
+        model.load(refresh = true)
+        assertEquals(ApiError.Offline, model.state.value.error)
+        model.retry()
+        assertNull(model.state.value.error)
+        assertEquals(shown, model.state.value.stats)
+        assertTrue(model.state.value.refreshing)
+        clock.advanceTimeBy(RETRY_SHOWS_MS + 1)
+        assertEquals(ApiError.Offline, model.state.value.error)
+        assertFalse(model.state.value.refreshing)
     }
 }

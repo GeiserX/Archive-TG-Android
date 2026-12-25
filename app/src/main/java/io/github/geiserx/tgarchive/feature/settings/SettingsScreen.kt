@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +22,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +32,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,20 +48,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
-import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.api.model.ArchiveStats
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
+import io.github.geiserx.tgarchive.ui.shared.Group
+import io.github.geiserx.tgarchive.ui.shared.GroupNote
+import io.github.geiserx.tgarchive.ui.shared.GroupTitle
+import io.github.geiserx.tgarchive.ui.shared.groupRowColors
+import io.github.geiserx.tgarchive.ui.theme.AppTheme
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
+import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
+import io.github.geiserx.tgarchive.ui.theme.ThemeMode
 import java.io.File
 import java.text.NumberFormat
 import java.time.ZoneId
@@ -86,6 +93,7 @@ object SettingsTags {
     const val CLEAR_CACHE = "settings.clearCache"
     const val CACHE_CLEARED = "settings.clearCache.done"
     const val LANGUAGE = "settings.language."
+    const val THEME = "settings.theme."
     const val ABOUT = "settings.about"
     const val DOCS = "settings.docs"
     const val IOS = "settings.ios"
@@ -107,7 +115,7 @@ suspend fun cacheSize(context: Context): Long? = withContext(Dispatchers.IO) {
 
 /**
  * The Settings tab: where the app is connected and as whom, the archive's
- * figures, the cache, the app language, links, About and the way out.
+ * figures, light or dark, the app language, the cache, links, About and the way out.
  * Lane G wires it: `SettingsScreen(session, container.sessionStore, onOpen)`.
  */
 @Composable
@@ -121,16 +129,22 @@ fun SettingsScreen(
     val model: SettingsViewModel = viewModel { SettingsViewModel(session, actions) { cacheSize(context) } }
     val state by model.state.collectAsStateWithLifecycle()
     var language by remember { mutableStateOf(AppLanguage.current()) }
+    var theme by remember { mutableStateOf(AppTheme.current(context)) }
     SettingsContent(
         session = session,
         state = state,
         language = language,
+        theme = theme,
         onRefresh = { model.load(refresh = true) },
         onRetry = model::retry,
-        onClearCache = model::clearCache,
+        onClearCache = { model.clearCache() },
         onLanguage = {
             language = it
             AppLanguage.select(it)
+        },
+        onTheme = {
+            theme = it
+            AppTheme.select(context, it)
         },
         onOpen = onOpen,
         onLeave = model::leave,
@@ -144,10 +158,12 @@ internal fun SettingsContent(
     session: Session,
     state: SettingsState,
     language: String?,
+    theme: ThemeMode,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onClearCache: () -> Unit,
     onLanguage: (String?) -> Unit,
+    onTheme: (ThemeMode) -> Unit,
     onOpen: (Route) -> Unit,
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
@@ -159,11 +175,19 @@ internal fun SettingsContent(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_title)) }) },
+        containerColor = ArchiveTheme.colors.page,
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.settings_title)) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = ArchiveTheme.colors.page, scrolledContainerColor = ArchiveTheme.colors.page,
+                ),
+            )
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            state.error?.let { ErrorBanner(it.message(), onRetry = onRetry) }
+            state.error?.let { ErrorBanner(it, onRetry = onRetry) }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
                 onRefresh = onRefresh,
@@ -172,6 +196,7 @@ internal fun SettingsContent(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     LazyColumn(
                         Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxWidth().testTag(SettingsTags.LIST),
+                        contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
                         connection(session)
                         if (state.loading) {
@@ -182,33 +207,35 @@ internal fun SettingsContent(
                             }
                         }
                         state.visibleStats?.let { archive(it) }
-                        storage(state, onClearCache)
+                        appearance(theme, onTheme)
                         languages(language, onLanguage)
+                        storage(state, onClearCache)
                         section(R.string.settings_section_links)
                         item {
-                            LinkRow(R.string.connect_docs, SettingsTags.DOCS) { open(SettingsLinks.TELEGRAM_ARCHIVE) }
-                            LinkRow(R.string.settings_ios_app, SettingsTags.IOS) { open(SettingsLinks.IOS_APP) }
-                            LinkRow(R.string.about_privacy, SettingsTags.PRIVACY) { open(SettingsLinks.PRIVACY) }
-                            LinkRow(R.string.about_source, SettingsTags.SOURCE) { open(SettingsLinks.SOURCE) }
-                            HorizontalDivider()
-                            LinkRow(R.string.settings_about, SettingsTags.ABOUT) { onOpen(Route.About) }
-                            HorizontalDivider()
+                            Group {
+                                LinkRow(R.string.connect_docs, SettingsTags.DOCS) { open(SettingsLinks.TELEGRAM_ARCHIVE) }
+                                LinkRow(R.string.settings_ios_app, SettingsTags.IOS) { open(SettingsLinks.IOS_APP) }
+                                LinkRow(R.string.about_privacy, SettingsTags.PRIVACY) { open(SettingsLinks.PRIVACY) }
+                                LinkRow(R.string.about_source, SettingsTags.SOURCE) { open(SettingsLinks.SOURCE) }
+                                LinkRow(R.string.settings_about, SettingsTags.ABOUT, leaves = false) { onOpen(Route.About) }
+                            }
                         }
                         item {
-                            ListItem(
+                            Group(Modifier.padding(top = 20.dp)) { ListItem(
                                 content = {
                                     Text(stringResource(exit.label), color = MaterialTheme.colorScheme.error)
                                 },
                                 trailingContent = {
                                     if (state.leaving) CircularProgressIndicator(Modifier.size(24.dp))
                                 },
+                                colors = groupRowColors(),
                                 modifier = Modifier
                                     .clickable(enabled = !state.leaving, role = SemanticsRole.Button) {
                                         if (exit.confirms) confirming = true else onLeave()
                                     }
                                     .heightIn(min = ArchiveDimens.minTouchTarget)
                                     .testTag(SettingsTags.EXIT),
-                            )
+                            ) }
                         }
                     }
                 }
@@ -248,48 +275,47 @@ internal fun SettingsContent(
 
 private fun LazyListScope.section(title: Int) {
     item(key = "section-$title") {
-        Text(
-            stringResource(title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp)
-                .semantics { heading() },
-        )
+        GroupTitle(stringResource(title))
     }
 }
 
 private fun LazyListScope.connection(session: Session) {
     section(R.string.settings_section_connection)
     item {
-        ListItem(
-            content = { Text(stringResource(R.string.settings_server)) },
-            supportingContent = {
-                Text(if (session.isDemo) stringResource(R.string.demo_server) else session.host.orEmpty())
-            },
-            // ListItem merges its texts into one node for TalkBack, so the tag sits on the row.
-            modifier = Modifier.testTag(SettingsTags.SERVER),
-        )
-        if (!session.isDemo) {
-            val name = SettingsViewModel.accountName(session)
-            val link = SettingsViewModel.shareLinkName(session.username)
-            val role = if (session.role == Role.TOKEN && link != null) {
-                stringResource(R.string.settings_role_token_named, link)
-            } else {
-                stringResource(SettingsViewModel.roleLabel(session.role))
-            }
+        Group {
             ListItem(
-                content = { Text(stringResource(R.string.settings_signed_in_as)) },
+                content = { Text(stringResource(R.string.settings_server)) },
                 supportingContent = {
-                    Text(listOfNotNull(name, role).joinToString("\n"))
+                    Text(if (session.isDemo) stringResource(R.string.demo_server) else session.host.orEmpty())
                 },
-                modifier = Modifier.testTag(SettingsTags.SIGNED_IN_AS),
+                colors = groupRowColors(),
+                // ListItem merges its texts into one node for TalkBack, so the tag sits on the row.
+                modifier = Modifier.testTag(SettingsTags.SERVER),
             )
-        }
-        if (session.noDownload) {
-            ListItem(
-                content = { Text(stringResource(R.string.settings_no_download)) },
-                modifier = Modifier.testTag(SettingsTags.NO_DOWNLOAD),
-            )
+            if (!session.isDemo) {
+                val name = SettingsViewModel.accountName(session)
+                val link = SettingsViewModel.shareLinkName(session.username)
+                val role = if (session.role == Role.TOKEN && link != null) {
+                    stringResource(R.string.settings_role_token_named, link)
+                } else {
+                    stringResource(SettingsViewModel.roleLabel(session.role))
+                }
+                ListItem(
+                    content = { Text(stringResource(R.string.settings_signed_in_as)) },
+                    supportingContent = {
+                        Text(listOfNotNull(name, role).joinToString("\n"))
+                    },
+                    colors = groupRowColors(),
+                    modifier = Modifier.testTag(SettingsTags.SIGNED_IN_AS),
+                )
+            }
+            if (session.noDownload) {
+                ListItem(
+                    content = { Text(stringResource(R.string.settings_no_download)) },
+                    colors = groupRowColors(),
+                    modifier = Modifier.testTag(SettingsTags.NO_DOWNLOAD),
+                )
+            }
         }
     }
 }
@@ -299,7 +325,7 @@ private fun LazyListScope.archive(stats: ArchiveStats) {
     item {
         val locale = LocalLocale.current.platformLocale
         val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
-        Column(Modifier.testTag(SettingsTags.ARCHIVE)) {
+        Group(Modifier.testTag(SettingsTags.ARCHIVE)) {
             stats.chats?.let { Figure(R.string.settings_stats_chats, numbers.format(it)) }
             stats.messages?.let { Figure(R.string.settings_stats_messages, numbers.format(it)) }
             stats.mediaFiles?.let { Figure(R.string.settings_stats_media, numbers.format(it)) }
@@ -319,68 +345,104 @@ private fun LazyListScope.storage(state: SettingsState, onClearCache: () -> Unit
     section(R.string.settings_section_storage)
     item {
         val context = LocalContext.current
-        ListItem(
-            content = { Text(stringResource(R.string.settings_clear_cache)) },
-            supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    state.cacheBytes?.let { Text(Formatter.formatShortFileSize(context, it)) }
-                    Text(stringResource(R.string.settings_clear_cache_footer))
-                    // Clear Cache and sign-out reach only the app's own copies (docs/DESIGN.md "Documents and export").
-                    Text(stringResource(R.string.media_saved_copy_note))
-                }
-            },
-            trailingContent = {
-                if (state.clearing) {
-                    CircularProgressIndicator(Modifier.size(24.dp))
-                } else if (state.cacheCleared) {
-                    Icon(
-                        painterResource(R.drawable.ic_settings_check),
-                        stringResource(R.string.settings_clear_cache_done),
-                        Modifier.testTag(SettingsTags.CACHE_CLEARED),
-                    )
-                }
-            },
-            modifier = Modifier
-                .clickable(enabled = !state.clearing, role = SemanticsRole.Button, onClick = onClearCache)
-                .testTag(SettingsTags.CLEAR_CACHE),
-        )
+        Group {
+            ListItem(
+                content = { Text(stringResource(R.string.settings_clear_cache)) },
+                supportingContent = state.cacheBytes?.let { { Text(Formatter.formatShortFileSize(context, it)) } },
+                trailingContent = {
+                    if (state.clearing) {
+                        CircularProgressIndicator(Modifier.size(24.dp))
+                    } else if (state.cacheCleared) {
+                        Icon(
+                            painterResource(R.drawable.ic_settings_check),
+                            stringResource(R.string.settings_clear_cache_done),
+                            Modifier.testTag(SettingsTags.CACHE_CLEARED),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                },
+                colors = groupRowColors(),
+                modifier = Modifier
+                    .clickable(enabled = !state.clearing, role = SemanticsRole.Button, onClick = onClearCache)
+                    .testTag(SettingsTags.CLEAR_CACHE),
+            )
+        }
+        GroupNote(stringResource(R.string.settings_clear_cache_footer))
+        // Clear Cache and sign-out reach only the app's own copies (docs/DESIGN.md "Documents and export").
+        GroupNote(stringResource(R.string.media_saved_copy_note))
+    }
+}
+
+private fun LazyListScope.appearance(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    section(R.string.settings_appearance)
+    item {
+        Group(Modifier.selectableGroup()) {
+            for (mode in ThemeMode.entries) {
+                val label = stringResource(when (mode) {
+                    ThemeMode.SYSTEM -> R.string.settings_language_system
+                    ThemeMode.LIGHT -> R.string.settings_theme_light
+                    ThemeMode.DARK -> R.string.settings_theme_dark
+                })
+                ChoiceRow(label, mode == selected, SettingsTags.THEME + mode.name.lowercase()) { onSelect(mode) }
+            }
+        }
     }
 }
 
 private fun LazyListScope.languages(selected: String?, onSelect: (String?) -> Unit) {
     section(R.string.settings_language)
     item {
-        Column(Modifier.selectableGroup()) {
+        Group(Modifier.selectableGroup()) {
             for (tag in AppLanguage.choices) {
                 val label = tag?.let(AppLanguage::nativeName) ?: stringResource(R.string.settings_language_system)
-                Row(
-                    Modifier.fillMaxWidth()
-                        .heightIn(min = ArchiveDimens.minTouchTarget)
-                        .selectable(selected = tag == selected, role = SemanticsRole.RadioButton) { onSelect(tag) }
-                        .padding(horizontal = 16.dp)
-                        .testTag(SettingsTags.LANGUAGE + (tag ?: "system")),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = tag == selected, onClick = null)
-                    Text(label, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
-                }
+                ChoiceRow(label, tag == selected, SettingsTags.LANGUAGE + (tag ?: "system")) { onSelect(tag) }
             }
         }
     }
 }
 
+/** One of a group's choices. The whole row is the radio button. */
 @Composable
-private fun Figure(label: Int, value: String) {
-    ListItem(
-        content = { Text(stringResource(label)) },
-        trailingContent = { Text(value, style = MaterialTheme.typography.bodyLarge) },
-    )
+private fun ChoiceRow(label: String, selected: Boolean, tag: String, onSelect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = ArchiveDimens.minTouchTarget)
+            .selectable(selected = selected, role = SemanticsRole.RadioButton, onClick = onSelect)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
+/** A name and its value on one line, or the value under the name when they do not fit. */
 @Composable
-internal fun LinkRow(label: Int, tag: String, onClick: () -> Unit) {
+private fun Figure(label: Int, value: String) {
+    FlowRow(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(label), Modifier.padding(end = 16.dp), style = MaterialTheme.typography.bodyLarge)
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A row that opens something. [leaves] marks one that opens the browser, so the reader knows before the tap. */
+@Composable
+internal fun LinkRow(label: Int, tag: String, leaves: Boolean = true, onClick: () -> Unit) {
     ListItem(
-        content = { Text(stringResource(label), color = MaterialTheme.colorScheme.primary) },
+        content = { Text(stringResource(label)) },
+        trailingContent = {
+            Icon(
+                painterResource(if (leaves) R.drawable.ic_open_in_new else R.drawable.ic_chevron), contentDescription = null,
+                modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        colors = groupRowColors(),
         modifier = Modifier
             .clickable(role = SemanticsRole.Button, onClick = onClick)
             .heightIn(min = ArchiveDimens.minTouchTarget)

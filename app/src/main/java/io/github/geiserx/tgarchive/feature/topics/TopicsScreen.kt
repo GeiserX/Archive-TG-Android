@@ -43,18 +43,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.Topic
-import io.github.geiserx.tgarchive.feature.chats.listMessage
 import io.github.geiserx.tgarchive.feature.chats.selectedRowBackground
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.shared.EmptyState
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.shared.displayTitle
 import io.github.geiserx.tgarchive.ui.shared.relativeDate
@@ -82,6 +82,8 @@ private const val LARGE_FONT_SCALE = 1.5f
  * no unrelated message shows. [selected] tints the topic open beside the list.
  * [onUnavailable] runs once when the forum turns out to be gone (404), so the
  * shell can load the chat lists again; the reader then leaves with OK or Back.
+ * [known] is the forum as the list had it, for the title until it loads.
+ * [onTopic] gets the forum, once loaded, and the topic that opens.
  */
 @Composable
 fun Topics(
@@ -92,11 +94,13 @@ fun Topics(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onUnavailable: () -> Unit = {},
+    known: Chat? = null,
+    onTopic: (Chat?, Topic) -> Unit = { _, _ -> },
 ) {
     val viewModel = viewModel(key = "topics-${session.generation}-$ref") {
         TopicListViewModel(session.repository, ref)
     }
-    TopicsContent(viewModel.model, selected, onOpen, onBack, modifier, onUnavailable)
+    TopicsContent(viewModel.model, selected, onOpen, onBack, modifier, onUnavailable, known, onTopic)
 }
 
 /** The list for [model]; split out so tests can drive it with a fake repository. */
@@ -109,6 +113,8 @@ internal fun TopicsContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onUnavailable: () -> Unit = {},
+    known: Chat? = null,
+    onTopic: (Chat?, Topic) -> Unit = { _, _ -> },
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.open() }
@@ -130,7 +136,7 @@ internal fun TopicsContent(
             TopAppBar(
                 title = {
                     Text(
-                        text = state.chat?.displayTitle?.text() ?: stringResource(R.string.chats_forum),
+                        text = (state.chat ?: known?.takeIf { !state.unavailable })?.displayTitle?.text() ?: stringResource(R.string.chats_forum),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag(TopicListTags.TITLE),
@@ -145,7 +151,7 @@ internal fun TopicsContent(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            state.error?.let { ErrorBanner(it.listMessage(), onRetry = model::refresh) }
+            state.error?.let { ErrorBanner(it, onRetry = model::retry) }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
                 onRefresh = model::refresh,
@@ -158,30 +164,20 @@ internal fun TopicsContent(
                             topic = topic,
                             selected = selected != null && selected.ref == route.ref &&
                                 selected.topicId == route.topicId && selected.anchor == null,
-                            onClick = { onOpen(route) },
+                            onClick = {
+                                onTopic(state.chat, topic)
+                                onOpen(route)
+                            },
                         )
                     }
                 }
                 if (state.topics.isEmpty() && state.error == null && !state.unavailable) {
                     if (state.loaded && !state.loading) {
-                        Column(
-                            Modifier.fillMaxSize().padding(32.dp).testTag(TopicListTags.EMPTY),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.ic_chats_forum),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(48.dp),
-                            )
-                            Text(
-                                stringResource(R.string.topics_empty),
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(top = 12.dp),
-                            )
-                        }
+                        EmptyState(
+                            icon = R.drawable.ic_chats_forum,
+                            title = stringResource(R.string.topics_empty),
+                            modifier = Modifier.testTag(TopicListTags.EMPTY),
+                        )
                     } else if (!state.refreshing) {
                         Box(Modifier.fillMaxSize().testTag(TopicListTags.LOADING), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
@@ -206,7 +202,7 @@ internal fun Topic.titleText(): String = title?.trim()?.ifEmpty { null } ?: stri
 fun TopicRow(topic: Topic, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val large = density.fontScale >= LARGE_FONT_SCALE
-    val iconSize = (36.dp * density.fontScale).coerceAtMost(56.dp)
+    val iconSize = (44.dp * density.fontScale).coerceAtMost(64.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -214,7 +210,7 @@ fun TopicRow(topic: Topic, selected: Boolean, onClick: () -> Unit, modifier: Mod
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { this.selected = selected }
             .heightIn(min = ArchiveDimens.minTouchTarget)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag(TopicListTags.row(topic.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

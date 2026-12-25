@@ -1,6 +1,5 @@
 package io.github.geiserx.tgarchive.feature.search
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,23 +11,15 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -43,24 +34,23 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
-import io.github.geiserx.tgarchive.api.message
+import io.github.geiserx.tgarchive.api.model.SearchResult
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.shared.EmptyState
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
+import io.github.geiserx.tgarchive.ui.shared.SearchField
 
 /**
  * The Search tab, as the shell places it (`ShellScreens.Search`): every
  * message the login sees, searched on the server. A hit opens its chat at the
  * message through [onOpen]; the shell shows it on top of the results on a
- * phone and beside them on a wide window. [selected] is the thread open
+ * phone and beside them on a wide window. [onHit] gets that hit first. [selected] is the thread open
  * beside the list, for the selected-row tint; null on a phone.
  *
  * The ViewModel holds the query and the rows, so both survive rotation and
@@ -73,9 +63,10 @@ fun SearchScreen(
     selected: Route.Thread?,
     onOpen: (Route) -> Unit,
     modifier: Modifier = Modifier,
+    onHit: (SearchResult) -> Unit = {},
 ) {
     val viewModel = viewModel { SearchViewModel(session.repository) }
-    SearchScreen(viewModel, selected, onOpen, modifier)
+    SearchScreen(viewModel, selected, onOpen, modifier, onHit = onHit)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,6 +77,7 @@ fun SearchScreen(
     onOpen: (Route) -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    onHit: (SearchResult) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // A new search starts at its first hit. Only an opaque revision of the
@@ -112,12 +104,16 @@ fun SearchScreen(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
         )
         SearchField(
-            query = viewModel.query,
-            onQueryChange = viewModel::onQueryChange,
+            value = viewModel.query,
+            onChange = viewModel::onQueryChange,
+            prompt = stringResource(R.string.search_prompt),
+            clearLabel = stringResource(R.string.search_clear),
+            clearTag = SearchTags.CLEAR,
             onSubmit = { keyboard?.hide() },
+            modifier = Modifier.testTag(SearchTags.FIELD),
         )
         state.error?.let { error ->
-            ErrorBanner(error.message(), onRetry = viewModel::retry)
+            ErrorBanner(error, onRetry = viewModel::retry)
         }
         if (!state.indexed) {
             ErrorBanner(stringResource(R.string.search_not_indexed), Modifier.testTag(SearchTags.NOT_INDEXED))
@@ -137,10 +133,10 @@ fun SearchScreen(
                             // One tap opens the hit; the keyboard goes away with it.
                             keyboard?.hide()
                             focus.clearFocus()
+                            onHit(hit)
                             onOpen(route)
                         },
                     )
-                    HorizontalDivider(Modifier.padding(start = 80.dp))
                 }
                 if (state.canLoadMore) {
                     item(key = "loading-more") {
@@ -166,48 +162,14 @@ fun SearchScreen(
                     }
                 }
             }
-            EmptyState(state, viewModel.query)
+            Placeholder(state, viewModel.query)
         }
     }
 }
 
-@Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit, onSubmit: () -> Unit) {
-    TextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .testTag(SearchTags.FIELD),
-        placeholder = { Text(stringResource(R.string.search_prompt)) },
-        leadingIcon = { Icon(SearchIcons.Search, contentDescription = null) },
-        trailingIcon = if (query.isEmpty()) null else {
-            {
-                IconButton(onClick = { onQueryChange("") }, modifier = Modifier.testTag(SearchTags.CLEAR)) {
-                    Icon(SearchIcons.Clear, contentDescription = stringResource(R.string.search_clear))
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-            unfocusedIndicatorColor = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-            disabledIndicatorColor = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-        ),
-        keyboardOptions = KeyboardOptions(
-            capitalization = KeyboardCapitalization.None,
-            autoCorrectEnabled = false,
-            imeAction = ImeAction.Search,
-        ),
-        keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-    )
-}
-
 /** What shows when there are no rows: loading, no matches, or how to start. Errors show in the banner. */
 @Composable
-private fun EmptyState(state: SearchState, typed: String) {
+private fun Placeholder(state: SearchState, typed: String) {
     if (state.results.isNotEmpty() || state.error != null) return
     when {
         state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -215,43 +177,18 @@ private fun EmptyState(state: SearchState, typed: String) {
         }
         // A server without the index answers empty; its banner explains why.
         state.appliedQuery != null -> if (state.indexed) {
-            Message(
+            EmptyState(
+                icon = R.drawable.ic_chats_search,
                 title = stringResource(R.string.search_no_results, state.appliedQuery),
-                description = stringResource(R.string.search_no_results_hint),
-                tag = SearchTags.NO_RESULTS,
+                hint = stringResource(R.string.search_no_results_hint),
+                modifier = Modifier.testTag(SearchTags.NO_RESULTS),
             )
         }
-        typed.isBlank() -> Message(
+        typed.isBlank() -> EmptyState(
+            icon = R.drawable.ic_chats_search,
             title = stringResource(R.string.search_start_title),
-            description = stringResource(R.string.search_start_description),
-            tag = SearchTags.START,
+            hint = stringResource(R.string.search_start_description),
+            modifier = Modifier.testTag(SearchTags.START),
         )
-    }
-}
-
-@Composable
-private fun Message(title: String, description: String?, tag: String) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(
-            modifier = Modifier.widthIn(max = 420.dp).testTag(tag),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(SearchIcons.Search, contentDescription = null, tint = secondaryText, modifier = Modifier.size(48.dp))
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-            )
-            if (description != null) {
-                Text(
-                    description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = secondaryText,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
     }
 }

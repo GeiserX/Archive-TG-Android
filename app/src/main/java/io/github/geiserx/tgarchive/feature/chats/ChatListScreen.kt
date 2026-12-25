@@ -8,30 +8,26 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -52,8 +48,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,7 +56,10 @@ import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.Folder
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.shared.EmptyState
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
+import io.github.geiserx.tgarchive.ui.shared.SearchField
+import io.github.geiserx.tgarchive.ui.shared.avatarSide
 import io.github.geiserx.tgarchive.ui.shared.displayTitle
 import io.github.geiserx.tgarchive.ui.shared.text
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
@@ -94,7 +91,8 @@ object ChatListTags {
  * button (the tab root).
  *
  * A new [refreshKey] loads the list again, for a chat another screen found
- * gone. The value seen last is saved, so a rotation does not reload.
+ * gone. The value seen last is saved, so a rotation does not reload. [onChat]
+ * gets the row that opens, so its screen has a name at once.
  */
 @Composable
 fun ChatList(
@@ -105,6 +103,7 @@ fun ChatList(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     refreshKey: Long = 0L,
+    onChat: (Chat) -> Unit = {},
 ) {
     val viewModel = viewModel(key = "chats-${session.generation}-$archived") {
         ChatListViewModel(session.repository, archived)
@@ -116,7 +115,7 @@ fun ChatList(
             viewModel.model.refresh()
         }
     }
-    ChatListContent(viewModel.model, selected, onOpen, onBack, modifier)
+    ChatListContent(viewModel.model, selected, onOpen, onBack, modifier, onChat)
 }
 
 /** The list for [model]; split out so tests can drive it with a fake repository. */
@@ -128,6 +127,7 @@ internal fun ChatListContent(
     onOpen: (Route) -> Unit,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onChat: (Chat) -> Unit = {},
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     // The search text stays in the model's memory; the folder is not private
@@ -175,9 +175,17 @@ internal fun ChatListContent(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            SearchField(search, onChange = { model.searchText = it })
+            SearchField(
+                value = search,
+                onChange = { model.searchText = it },
+                prompt = stringResource(R.string.chats_search_prompt),
+                clearLabel = stringResource(R.string.chats_search_clear),
+                clearTag = ChatListTags.SEARCH_CLEAR,
+                onSubmit = { focus.clearFocus() },
+                modifier = Modifier.testTag(ChatListTags.SEARCH),
+            )
             state.error?.let { error ->
-                ErrorBanner(error.listMessage(), onRetry = model::retry)
+                ErrorBanner(error, onRetry = model::retry)
             }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
@@ -185,6 +193,16 @@ internal fun ChatListContent(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 val listState = rememberLazyListState()
+                // The archived count can answer after the chats. The list keeps its place by key, so at the
+                // top a row that comes above the first one would stay hidden: keep the top instead. This
+                // runs before the list measures the new rows, so it still sees where the reader was. A list that was
+                // just restored knows its position already, but not yet whether it can scroll.
+                DisposableEffect(showsArchivedRow, state.chats) {
+                    if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                        listState.requestScrollToItem(0)
+                    }
+                    onDispose {}
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().testTag(ChatListTags.LIST),
@@ -199,7 +217,10 @@ internal fun ChatListContent(
                         ChatRow(
                             chat = chat,
                             selected = route is Route.Thread && route.isSameScreen(selected),
-                            onClick = { open(route) },
+                            onClick = {
+                                onChat(chat)
+                                open(route)
+                            },
                         )
                     }
                     if (state.hasMore && state.error == null) {
@@ -250,32 +271,6 @@ private fun LoadMoreWhenAtEnd(listState: LazyListState, state: ChatListState, mo
             .filter { (end, _, loading) -> end && !loading }
             .collect { model.loadMore() }
     }
-}
-
-@Composable
-private fun SearchField(value: String, onChange: (String) -> Unit) {
-    val focus = LocalFocusManager.current
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .testTag(ChatListTags.SEARCH),
-        placeholder = { Text(stringResource(R.string.chats_search_prompt)) },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_chats_search), contentDescription = null) },
-        trailingIcon = {
-            if (value.isNotEmpty()) {
-                IconButton(onClick = { onChange("") }, modifier = Modifier.testTag(ChatListTags.SEARCH_CLEAR)) {
-                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.chats_search_clear))
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-    )
 }
 
 @Composable
@@ -330,24 +325,28 @@ private fun ArchivedRow(count: Long, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = ChatRowPadding)
             .testTag(ChatListTags.ARCHIVED),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            painterResource(R.drawable.ic_chats_archived),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-        )
+        // The same column as the avatars below, so the names line up.
+        Box(
+            Modifier.size(avatarSide()).background(ArchiveTheme.colors.field, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_chats_archived),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Text(
             stringResource(R.string.chats_archived, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.titleMedium,
         )
     }
-    HorizontalDivider()
 }
 
 /** First load, empty, no matches: one centred placeholder over the list. */
@@ -361,48 +360,17 @@ private fun Placeholder(state: ChatListState, archived: Boolean, showsArchivedRo
                 CircularProgressIndicator()
             }
         applied == null || state.loading -> Unit
-        applied.search.isNotEmpty() -> EmptyMessage(
+        applied.search.isNotEmpty() -> EmptyState(
             icon = R.drawable.ic_chats_search,
-            text = stringResource(R.string.list_no_results, applied.search),
+            title = stringResource(R.string.list_no_results, applied.search),
             hint = stringResource(R.string.list_no_results_hint),
-            tag = ChatListTags.NO_MATCHES,
+            modifier = Modifier.testTag(ChatListTags.NO_MATCHES),
         )
-        else -> EmptyMessage(
+        else -> EmptyState(
             icon = R.drawable.ic_chats_empty,
-            text = stringResource(if (archived) R.string.chats_archived_empty else R.string.chats_empty),
-            tag = ChatListTags.EMPTY,
+            title = stringResource(if (archived) R.string.chats_archived_empty else R.string.chats_empty),
+            modifier = Modifier.testTag(ChatListTags.EMPTY),
         )
-    }
-}
-
-@Composable
-private fun EmptyMessage(icon: Int, text: String, tag: String, hint: String? = null) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp).testTag(tag),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(48.dp),
-        )
-        Text(
-            text,
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 12.dp).widthIn(max = 320.dp),
-        )
-        if (hint != null) {
-            Text(
-                hint,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp).widthIn(max = 320.dp),
-            )
-        }
     }
 }
 

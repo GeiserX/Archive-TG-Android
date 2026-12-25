@@ -9,6 +9,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 class ServerAddress private constructor(val url: HttpUrl) {
     val base: String = url.toString().trimEnd('/')
     val host: String = url.host
+
+    /** The host as a reader knows it, with a port that is not the usual one. */
+    val name: String = base.substringAfter("://").substringBefore('/')
     val prefix: String = url.encodedPath.trimEnd('/')
     val isLocal: Boolean = localHost(host)
 

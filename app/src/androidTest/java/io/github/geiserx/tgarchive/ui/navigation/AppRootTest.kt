@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -95,6 +98,18 @@ class AppRootTest {
     }
 
     @Test
+    fun aRetryOfTheConnectionBannerShowsThatItTries() {
+        // Nothing listens there, so the check of the saved login fails at once, each time.
+        vault.stored = StoredSession("http://127.0.0.1:1", "reader", "VIEWER", true, "fixture", null, false, "/")
+        compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
+        waitFor(ErrorBannerTags.RETRY)
+        compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
+        compose.onNodeWithTag(ErrorBannerTags.RETRYING).assertIsDisplayed()
+        waitFor(ErrorBannerTags.RETRY)
+        compose.onNodeWithTag(ErrorBannerTags.RETRYING).assertDoesNotExist()
+    }
+
+    @Test
     fun theDemoOpensTheShellWithItsBannerAndExitReturnsToConnect() {
         compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
         waitFor(RootTags.CONNECT)
@@ -125,9 +140,11 @@ class AppRootTest {
         compose.onNodeWithTag(RootTags.SIGN_IN).assertDoesNotExist()
         // A retry that fails again stays on the failure.
         compose.onNodeWithTag(RootTags.CLEAR_RETRY).performClick()
-        compose.waitForIdle()
+        compose.onNodeWithTag(RootTags.CLEAR_RETRY).assertIsNotEnabled()
         compose.onNodeWithTag(RootTags.CLEAR_FAILED).assertIsDisplayed()
         vault.failClear = false
+        // The button is progress while it tries.
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(RootTags.CLEAR_RETRY) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag(RootTags.CLEAR_RETRY).performClick()
         waitFor(RootTags.CONNECT)
         assertEquals(null, vault.stored)

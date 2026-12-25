@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.feature.media
 
+import android.content.Context
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +54,7 @@ import io.github.geiserx.tgarchive.media.sameItem
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.LocalSessionImageLoader
 import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.navigation.savesData
 import kotlin.coroutines.cancellation.CancellationException
 
 object MediaViewerTags {
@@ -121,6 +124,7 @@ fun MediaViewer(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onSaveAs: ((MediaTarget) -> Unit)? = null,
+    savesData: Context.() -> Boolean = Context::savesData,
 ) {
     val start = items.indexOfFirst { it.sameItem(selected) }.coerceAtLeast(0)
     val pager = rememberPagerState(initialPage = start) { items.size }
@@ -130,6 +134,9 @@ fun MediaViewer(
     val select by rememberUpdatedState(onSelect)
     val dismiss by rememberUpdatedState(onDismiss)
     val loader = LocalSessionImageLoader.current
+    val context = LocalContext.current
+    // With Data Saver on, a page loads its file only once the reader has stopped on it.
+    val onlySettled = remember(pager.settledPage) { context.savesData() }
 
     LaunchedEffect(pager, items) {
         snapshotFlow { pager.settledPage }.collect { page ->
@@ -173,7 +180,7 @@ fun MediaViewer(
             ) { page ->
                 val target = items[page]
                 val active = pager.settledPage == page
-                when (target.media.type) {
+                if (onlySettled && !active) WaitingPage(session, target, loader) else when (target.media.type) {
                     "video", "animation" ->
                         VideoPage(session, target, active, onChrome = { chrome = it }, onTap = { chrome = !chrome })
                     "video_note" ->

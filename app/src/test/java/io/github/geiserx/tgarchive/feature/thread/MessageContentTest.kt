@@ -49,6 +49,42 @@ class MessageContentTest {
         }
     }
 
+    private val first = Webpage("https://example.org/a", "Site", "Old title", "Open until 6pm")
+    private val linked = message.copy(rawData = RawData(webpage = first))
+
+    @Test fun theNewestLinkPreviewReplacesTheFirstOne() {
+        assertEquals(LinkPreview("Site", "Old title", "Open until 6pm", "https://example.org/a"), linked.linkPreview())
+        // The whole newest state: a title it lost does not come back.
+        val newest = Webpage(url = "https://example.org/b", description = "Open until 7pm")
+        val updated = linked.copy(snapshots = Snapshots(preview = Snapshot(newest)))
+        assertEquals(LinkPreview(null, null, "Open until 7pm", "https://example.org/b"), updated.linkPreview())
+        assertEquals(updated.linkPreview(), updated.copy(rawData = null).linkPreview())
+        assertEquals("a snapshot that cannot be read", linked.linkPreview(), linked.copy(snapshots = Snapshots(preview = Snapshot(null))).linkPreview())
+    }
+
+    @Test fun anEmptyLinkPreviewIsNone() {
+        assertNull(linked.copy(rawData = RawData(webpage = Webpage("https://example.org", "Site", " ", ""))).linkPreview())
+        assertNull(linked.copy(snapshots = Snapshots(preview = Snapshot(Webpage()))).linkPreview())
+        assertNull(message.copy(rawData = null).linkPreview())
+    }
+
+    @Test fun anAttachmentTakesThePlaceOfALinkPreview() {
+        for (kind in listOf("photo", "document", "voice", "geo", "poll", "future")) {
+            assertNull(kind, linked.copy(media = MessageMedia(type = kind)).linkPreview())
+        }
+        assertNull(linked.copy(rawData = RawData(webpage = first, poll = Poll("?"))).linkPreview())
+        // The row of the preview's own picture is no attachment.
+        assertNotNull(linked.copy(media = MessageMedia(type = "webpage")).linkPreview())
+    }
+
+    @Test fun aLinkPreviewOpensOnlyWhatALinkInTheTextOpens() {
+        fun url(value: String?) = linked.copy(rawData = RawData(webpage = first.copy(url = value))).linkPreview()!!.url
+        assertEquals("https://example.org", url("example.org"))
+        for (refused in listOf(null, "", "javascript:alert(1)", "intent://x#Intent;end", "file:///etc/hosts", "https://user@example.org")) {
+            assertNull(refused, url(refused))
+        }
+    }
+
     @Test fun resultOnlySnapshotKeepsOriginalQuestion() {
         val raw = Poll(question = "?", answers = listOf(PollAnswer("A")), closed = true)
         val update = Poll(results = PollResults(3), closed = false)

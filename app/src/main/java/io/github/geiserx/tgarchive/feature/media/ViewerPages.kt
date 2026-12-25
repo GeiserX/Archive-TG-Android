@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.feature.media
 
+import android.os.Build
 import android.view.View
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
@@ -7,11 +8,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -32,8 +39,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -124,6 +134,12 @@ internal fun PhotoPage(
             )
         }
     }
+}
+
+/** A page that has not asked for its file yet. */
+@Composable
+internal fun WaitingPage(session: Session, target: MediaTarget, loader: ImageLoader?) {
+    if (loader != null) Thumbnail(session, target, loader)
 }
 
 @Composable
@@ -249,6 +265,9 @@ internal fun VideoPage(
     val player = rememberPagePlayer(session, target, active, loop) { failure = it }
     val label = stringResource(if (loop) R.string.preview_kind_animation else R.string.preview_kind_video)
     val chrome by rememberUpdatedState(onChrome)
+    val bars = ViewerBars
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
     ShowBarsWhenUnplayable(active, player == null || failure != null, onChrome)
     when {
         player == null -> MediaStatus(unavailableText(session, target), Modifier.clickable(onClick = onTap))
@@ -265,7 +284,13 @@ internal fun VideoPage(
                     if (loop) setOnClickListener { chrome(true) }
                 }
             },
-            update = { view -> view.player = player },
+            update = { view ->
+                view.player = player
+                // The controls stay clear of Android's own buttons; the picture still fills the screen.
+                view.findViewById<View>(androidx.media3.ui.R.id.exo_controller)?.setPadding(
+                    bars.getLeft(density, direction), 0, bars.getRight(density, direction), bars.getBottom(density),
+                )
+            },
             onRelease = { view -> view.player = null },
             modifier = Modifier
                 .fillMaxSize()
@@ -314,12 +339,13 @@ internal fun RoundVideoPage(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier.fillMaxSize().clickable(onClick = onTap).padding(24.dp),
+        modifier = Modifier.fillMaxSize().clickable(onClick = onTap).windowInsetsPadding(ViewerBars).padding(24.dp),
     ) {
         Box(
             modifier = Modifier
+                // Smaller in a low window, so the time and the progress under it stay on the screen.
+                .weight(1f, fill = false)
                 .widthIn(max = 480.dp)
-                .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(CircleShape)
                 .clickable(onClickLabel = action) { if (player.isPlaying) player.pause() else player.play() }
@@ -349,7 +375,13 @@ private fun statusText(status: PlaybackStatus?): String =
     if (status == PlaybackStatus.UNSUPPORTED) stringResource(R.string.chat_audio_unsupported)
     else stringResource(R.string.media_failed)
 
+/** Where the system draws its bars and the camera, also while the bars are hidden, so nothing moves when they return. */
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+private val ViewerBars: WindowInsets
+    @Composable get() = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+
 /** Hides the status and navigation bars while [hidden]; a swipe from the edge shows them for a moment. */
+@Suppress("DEPRECATION") // navigationBarColor, set only where Android still uses it.
 @Composable
 internal fun HiddenSystemBars(hidden: Boolean) {
     val window = LocalActivity.current?.window ?: return
@@ -358,6 +390,11 @@ internal fun HiddenSystemBars(hidden: Boolean) {
         val controller = WindowCompat.getInsetsController(window, view)
         val lightStatus = controller.isAppearanceLightStatusBars
         val lightNavigation = controller.isAppearanceLightNavigationBars
+        val navigationColor = window.navigationBarColor
+        // Android 9 and earlier draw a pale band under the buttons of a light screen. Dark, not transparent:
+        // Android 8 does not draw the band again after a transparent one.
+        val band = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+        if (band) window.navigationBarColor = Color.Black.copy(alpha = 0.5f).toArgb()
         // White bar icons on the black viewer.
         controller.isAppearanceLightStatusBars = false
         controller.isAppearanceLightNavigationBars = false
@@ -367,6 +404,7 @@ internal fun HiddenSystemBars(hidden: Boolean) {
             controller.show(WindowInsetsCompat.Type.systemBars())
             controller.isAppearanceLightStatusBars = lightStatus
             controller.isAppearanceLightNavigationBars = lightNavigation
+            if (band) window.navigationBarColor = navigationColor
         }
     }
 }

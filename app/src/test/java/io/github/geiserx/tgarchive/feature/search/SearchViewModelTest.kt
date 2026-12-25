@@ -430,6 +430,31 @@ class SearchViewModelTest {
         assertEquals(listOf(SearchKey("b", 2)), model.state.value.results.map { it.key })
     }
 
+    @Test fun aRetryThatFailsLateShowsNothingUnderANewQuery() = runTest {
+        repository.respond = { request ->
+            if (request.query == "a") throw ArchiveException(ApiError.Offline)
+            page(listOf("b" to 2L), hasMore = false)
+        }
+        val model = model()
+        type(model, "a")
+        model.retry()
+        // The retry failed at once, but shows that only after a moment. Meanwhile the text changes.
+        advanceTimeBy(600)
+        model.onQueryChange("b")
+        advanceTimeBy(200)
+        runCurrent()
+        assertFalse("the retry of a has ended", model.state.value.isLoading)
+        assertNull("the failure of a does not come back over b", model.state.value.error)
+
+        // Back to a before b was asked for: a has no answer yet, so the server is asked again.
+        type(model, "a")
+        assertEquals(listOf("a", "a", "a"), queries)
+        assertEquals(ApiError.Offline, model.state.value.error)
+        type(model, "b")
+        assertEquals("b", model.state.value.appliedQuery)
+        assertNull(model.state.value.error)
+    }
+
     @Test fun aRowsKeepingNextPageFailureClearsWhenTheFieldChanges() = runTest {
         repository.respond = { request ->
             if (request.offset == 0 && request.query == "q") {

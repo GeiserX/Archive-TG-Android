@@ -8,6 +8,7 @@ import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.api.ArchiveRepository
 import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.Topic
+import io.github.geiserx.tgarchive.api.showingRetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -63,10 +64,17 @@ class TopicListModel(
         load(refreshing = false)
     }
 
-    /** Pull to refresh and Retry. */
+    /** Pull to refresh. */
     fun refresh() = load(refreshing = true)
 
-    private fun load(refreshing: Boolean) {
+    /** After an error. The banner goes while it tries. */
+    fun retry() {
+        if (job?.isActive == true) return
+        _state.update { it.copy(error = null) }
+        load(refreshing = _state.value.topics.isNotEmpty(), retry = true)
+    }
+
+    private fun load(refreshing: Boolean, retry: Boolean = false) {
         if (job?.isActive == true || _state.value.unavailable) return
         _state.update { it.copy(loading = true, refreshing = refreshing) }
         job = scope.launch {
@@ -86,7 +94,7 @@ class TopicListModel(
                         }
                         if (chat != null) _state.update { it.copy(chat = chat) }
                     }
-                    val topics = repository.topics(ref)
+                    val topics = showingRetry(retry) { repository.topics(ref) }
                     _state.update { it.copy(topics = visible(topics), loaded = true, error = null) }
                 }
             } catch (e: CancellationException) {

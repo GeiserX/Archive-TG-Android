@@ -47,7 +47,7 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
  * restored after process death finds its state again.
  *
  * - A bottom bar on compact windows, a rail when there is room
- *   (`NavigationSuiteScaffold`).
+ *   (`NavigationSuiteScaffold`). A thread open on a compact window hides the bar.
  * - Chats and Search are list-detail: list and thread side by side on an
  *   expanded window, one at a time otherwise.
  * - Every route, selection and stack is saved, so rotation, folding, a resize
@@ -72,6 +72,7 @@ fun ArchiveShell(
     connectionProblem: String? = null,
     onDismissConnectionProblem: () -> Unit = {},
     onRetryConnectionProblem: (() -> Unit)? = null,
+    retryingConnectionProblem: Boolean = false,
     onExitDemo: () -> Unit = {},
 ) {
     val identity = loginKey
@@ -104,6 +105,7 @@ fun ArchiveShell(
                             ErrorBanner(
                                 message = connectionProblem,
                                 onRetry = onRetryConnectionProblem,
+                                retrying = retryingConnectionProblem,
                                 onDismiss = onDismissConnectionProblem,
                                 modifier = Modifier.testTag(ShellTags.CONNECTION_BANNER),
                             )
@@ -136,7 +138,7 @@ fun ArchiveShell(
                     RouteScope(route, ShellSlot.VIEWER, identity, holder, stores, live) {
                         screens.Viewer(session = session, route = route, onBack = state::closeViewer)
                     }
-                    screens.Overlay(session)
+                    screens.Overlay(session, state.screen)
                 }
             }
         }
@@ -157,10 +159,15 @@ private fun ShellTabs(
 ) {
     val directive = rememberPaneDirective()
     val twoPane = directive.isTwoPane
+    val threadOpen = when (state.tab) {
+        ShellTab.CHATS -> state.chatsDetail != null
+        ShellTab.SEARCH -> state.searchDetail != null
+        ShellTab.SETTINGS -> false
+    }
     val labels = ShellTab.entries.associateWith { stringResource(it.label) }
     NavigationSuiteScaffold(
         modifier = modifier,
-        layoutType = navigationType(currentWindowAdaptiveInfoV2()),
+        layoutType = navigationType(currentWindowAdaptiveInfoV2(), readingThread = threadOpen && !twoPane),
         navigationSuiteItems = {
             for (tab in ShellTab.entries) {
                 val label = labels.getValue(tab)
@@ -239,7 +246,7 @@ private fun ShellTabs(
                 }
             }
             // Above the bar or rail, under the viewer; the viewer shows its own while it is open.
-            if (state.viewer == null) screens.Overlay(session)
+            if (state.viewer == null) screens.Overlay(session, state.screen)
         }
     }
 }
@@ -249,13 +256,17 @@ private fun ShellTabs(
  * "Adaptive layout and input"). Only the width decides: Material's default
  * also picks the bar for a compact height, which on a phone in landscape
  * leaves the list two rows under it.
+ *
+ * A thread that covers the list ([readingThread]) takes the bar's place too:
+ * the messages get the whole height, and Back brings the bar back with the
+ * tabs as they were. The rail stands beside the thread, so it stays.
  */
-internal fun navigationType(info: WindowAdaptiveInfo): NavigationSuiteType =
-    if (info.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) {
+internal fun navigationType(info: WindowAdaptiveInfo, readingThread: Boolean): NavigationSuiteType = when {
+    info.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) ->
         NavigationSuiteType.NavigationRail
-    } else {
-        NavigationSuiteType.NavigationBar
-    }
+    readingThread -> NavigationSuiteType.None
+    else -> NavigationSuiteType.NavigationBar
+}
 
 @Composable
 private fun ThreadPane(
@@ -288,6 +299,14 @@ private fun ThreadPane(
         )
     }
 }
+
+/** What is open now, with its tab. */
+private val ShellState.screen: Pair<ShellTab, Route>
+    get() = tab to (viewer ?: when (tab) {
+        ShellTab.CHATS -> chatsDetail ?: chatsStack.last()
+        ShellTab.SEARCH -> searchDetail ?: Route.Search
+        ShellTab.SETTINGS -> settingsStack.last()
+    })
 
 private val ShellTab.label: Int
     get() = when (this) {

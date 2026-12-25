@@ -16,8 +16,10 @@ internal val ArchiveShapes = Shapes(
 
 /** Shapes that have no Material slot of their own. */
 object ArchiveShape {
-    /** A message bubble: MaterialTheme.shapes.large. */
-    val bubble = RoundedCornerShape(18.dp)
+    /** A message bubble's corners: MaterialTheme.shapes.large. */
+    val bubbleRadius = 18.dp
+    /** The corners where two bubbles of one run meet, on the sender's side. */
+    val bubbleJoinedRadius = 6.dp
     /** A reply quote inside a bubble. */
     val quote = RoundedCornerShape(6.dp)
     /** A service capsule or a date header. */

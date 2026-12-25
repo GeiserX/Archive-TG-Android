@@ -3,6 +3,7 @@ package io.github.geiserx.tgarchive.api
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.UnknownHostException
+import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.serialization.json.JsonObject
@@ -14,7 +15,10 @@ internal class PublicAddress : UnknownHostException()
 internal fun IOException.failure() = when (this) {
     is PublicAddress -> ApiError.HttpsRequired
     is InterruptedIOException -> ApiError.Timeout
-    is SSLException, is SSLPeerUnverifiedException -> ApiError.Tls
+    // Only a refused certificate is one. Any other TLS failure means that nothing speaks https there.
+    is SSLException -> if (this is SSLPeerUnverifiedException || generateSequence<Throwable>(this) { it.cause }.take(8).any { it is CertificateException }) {
+        ApiError.Tls
+    } else ApiError.Offline
     else -> ApiError.Offline
 }
 

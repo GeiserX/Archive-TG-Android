@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- App name, shown on the connect and About screens. Invariant. -->
-    <string name="app_name" translatable="false">TG Archive</string>
+    <string name="app_name" translatable="false">Archive TG</string>
 
     <!-- Errors from the archive server, one per kind (APIError.message). -->
     <string name="api_error_unauthorized">Your session on this server ended. It may have expired, been signed out elsewhere, or the link may have been revoked. Sign in again.</string>
@@ -12,32 +12,40 @@
     <string name="api_error_bad_request">Your server did not accept this request.</string>
     <string name="api_error_setup_required">Your server has no login mode configured.</string>
     <string name="api_error_server_unavailable">Your server can\'t reach its database.</string>
-    <string name="api_error_server">Your server answered with an error (%1$d).</string>
+    <string name="api_error_server">Your server has a problem (error %1$d). Try again in a few minutes. If it goes on, check the server.</string>
+    <string name="api_error_status">Your server answered with an error (%1$d).</string>
     <string name="api_error_not_an_archive_server">This does not look like a Telegram-Archive server.</string>
     <string name="api_error_https_required">Remote servers need https. Put your server behind a reverse proxy with a certificate.</string>
     <string name="api_error_timed_out">Your server took too long to answer.</string>
-    <string name="api_error_certificate">Your server\'s certificate can\'t be trusted.</string>
-    <string name="api_error_offline">Can\'t reach your server. Check your connection and try again.</string>
+    <string name="api_error_certificate">This device doesn\'t trust your server\'s certificate. Your server needs a certificate from a public authority, such as Let\'s Encrypt.</string>
+    <string name="api_error_offline">Can\'t reach your server. Check your connection, and that your server is on.</string>
     <string name="api_error_decoding">Your server sent an answer this version can\'t read.</string>
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Enter your server\'s address, like archive.example.com, or paste a share link.</string>
     <string name="session_error_proxy_auth_unsupported">Proxy sign-in isn\'t supported in this version.</string>
     <string name="session_error_wrong_credentials">Wrong username or password.</string>
     <string name="session_error_invalid_link">This link is invalid, revoked or expired.</string>
+    <string name="session_error_other_server">This link is for another server. Tap Other Server and paste the link there.</string>
     <!-- The error banner (ErrorBanner). -->
     <string name="root_clear_failed_title">Your saved login is still on this device</string>
-    <string name="root_clear_failed_message">TG Archive couldn\'t delete your saved login from this device. Until it\'s deleted, opening the app again could sign you back in. Try again.</string>
+    <string name="root_clear_failed_message">Archive TG couldn\'t delete your saved login from this device. Until it\'s deleted, opening the app again could sign you back in. Try again.</string>
     <string name="banner_retry">Retry</string>
     <string name="banner_dismiss">Close</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_back">Back</string>
     <!-- Connect screen. -->
-    <string name="connect_intro">TG Archive reads the backups of Telegram-Archive, an open source server you run yourself. Enter its address to read your archive here.</string>
+    <string name="connect_intro">Archive TG reads the backups of Telegram-Archive, an open source server you run yourself. Enter its address to read your archive here.</string>
     <string name="connect_docs">What is Telegram-Archive?</string>
     <string name="connect_address_label">Server address</string>
     <string name="connect_address_prompt">archive.example.com</string>
     <string name="connect_address_footer">The address you open your archive at in a browser. Remote servers need https; plain http works only on your local network.</string>
     <string name="connect_continue">Continue</string>
+    <string name="connect_error_offline">Nothing answers at this address. Check the address and its port, and that your server is on.</string>
+    <string name="connect_error_timed_out">This address took too long to answer. Check the address and its port, and that your server is on.</string>
+    <string name="connect_error_no_https">Nothing answers over https at this address. If your server uses plain http, type http:// in front of it.</string>
+    <string name="connect_link_ready">Your share link is for this server. Tap Continue to use it.</string>
+    <string name="share_link_none">The shared text has no share link for an archive. A share link looks like https://archive.example.com/#token=…</string>
+    <string name="share_link_signed_in">An archive is already open. To use the share link, go to Settings and tap %1$s first. The link stays ready until the app closes.</string>
     <string name="connect_paste_label">Have a share link?</string>
     <string name="connect_paste_footer">Paste a share link to open the archive it gives access to, without an account.</string>
     <string name="connect_setup_docs">How to set up sign-in on your server</string>
@@ -58,12 +66,12 @@
     <string name="signin_password">Password</string>
     <string name="signin_password_show">Show password</string>
     <string name="signin_password_hide">Hide password</string>
-    <string name="signin_password_footer">Copied your password from a message? Tap the paste button, then the eye to check it.</string>
+    <string name="signin_password_footer">Copied your password from a message? Tap %1$s, then %2$s to check it.</string>
     <string name="signin_token">Share link</string>
     <string name="signin_token_prompt">Share link or token</string>
     <string name="signin_token_footer">Paste the whole link or only its token.</string>
     <string name="signin_submit">Sign In</string>
-    <string name="signin_footer_one_session">TG Archive keeps one session on your server and ends it when you sign out, so it never pushes out your browser\'s session.</string>
+    <string name="signin_footer_one_session">Archive TG keeps one session on your server and ends it when you sign out, so it never pushes out your browser\'s session.</string>
     <string name="signin_notice_expired">Your session expired. Sign in again.</string>
     <string name="signin_notice_local_sign_out">Your server couldn\'t be reached while signing out, so its session stays open there until it expires.</string>
     <!-- Tabs. -->
@@ -101,28 +109,31 @@
     <string name="settings_clear_cache_done">Cache cleared</string>
     <string name="settings_clear_cache_footer">Removes the photos and files kept on this device. They download again when you open them.</string>
     <string name="settings_section_storage">Storage</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system">System default</string>
     <string name="settings_section_links">Links</string>
-    <string name="settings_ios_app">TG Archive for iPhone and iPad</string>
+    <string name="settings_ios_app">Archive TG for iPhone and iPad</string>
     <string name="settings_link_no_app">No app on this device can open this link.</string>
     <string name="settings_about">About</string>
     <string name="settings_sign_out">Sign Out</string>
     <string name="settings_sign_out_confirm_title">Sign out of this server?</string>
-    <string name="settings_sign_out_confirm_message">TG Archive ends its session on your server and removes your login, its cache and temporary file copies from this device. Your server address and username stay to fill in next time. Files you saved elsewhere stay where you saved them.</string>
+    <string name="settings_sign_out_confirm_message">Archive TG ends its session on your server and removes your login, its cache and temporary file copies from this device. Your server address and username stay to fill in next time. Files you saved elsewhere stay where you saved them.</string>
     <string name="settings_disconnect">Disconnect</string>
     <string name="settings_disconnect_confirm_title">Disconnect from this server?</string>
-    <string name="settings_disconnect_confirm_message">TG Archive removes its cache and temporary file copies from this device. Your server address stays to fill in next time. Files you saved elsewhere stay where you saved them.</string>
+    <string name="settings_disconnect_confirm_message">Archive TG removes its cache and temporary file copies from this device. Your server address stays to fill in next time. Files you saved elsewhere stay where you saved them.</string>
     <!-- About. -->
     <string name="about_title">About</string>
     <string name="about_version">Version %1$s</string>
-    <string name="about_disclaimer">TG Archive is part of the open-source Telegram-Archive project and is independent of Telegram. It reads backups made by Telegram-Archive, a server you run yourself, which uses the Telegram API.</string>
+    <string name="about_disclaimer">Archive TG is part of the open-source Telegram-Archive project and is independent of Telegram. It reads backups made by Telegram-Archive, a server you run yourself, which uses the Telegram API.</string>
     <string name="about_privacy">Privacy Policy</string>
     <string name="about_source">Source Code</string>
     <string name="about_license">License (GPL-3.0-or-later)</string>
-    <string name="about_license_footer">TG Archive is free software under the GNU General Public License, version 3 or later. The source code of every version is public.</string>
+    <string name="about_license_footer">Archive TG is free software under the GNU General Public License, version 3 or later. The source code of every version is public.</string>
     <string name="about_open_source">Open-Source Libraries</string>
-    <string name="about_open_source_footer">TG Archive is built with these libraries. Tap one to read its license.</string>
+    <string name="about_open_source_footer">Archive TG is built with these libraries. Tap one to read its license.</string>
     <!-- Chat list (tab Chats). -->
     <string name="chats_title">Chats</string>
     <string name="chats_search_prompt">Search chats</string>
@@ -200,14 +211,29 @@
     <!-- Image tiles when an image does not load. -->
     <string name="media_downloads_off">Downloads are off for this login</string>
     <string name="media_missing">No preview</string>
+    <!-- In place of a photo that has no preview and does not load by itself: a tap opens it. -->
+    <string name="media_open">Tap to open</string>
     <string name="media_failed">Couldn\'t load</string>
     <!-- The thread (a chat's messages). -->
     <string name="chat_empty">No messages</string>
+    <string name="chat_start">Start of this chat in the archive</string>
+    <string name="chat_topic_start">Start of this topic in the archive</string>
+    <!-- Under a chat's name in its thread. -->
+    <plurals name="chat_members">
+        <item quantity="one">%1$s member</item>
+        <item quantity="other">%1$s members</item>
+    </plurals>
+    <plurals name="chat_subscribers">
+        <item quantity="one">%1$s subscriber</item>
+        <item quantity="other">%1$s subscribers</item>
+    </plurals>
+    <string name="chat_open_full_screen">Open full screen</string>
     <string name="chat_day_today">Today</string>
     <string name="chat_deleted">Deleted in Telegram</string>
     <string name="chat_edited">edited</string>
     <string name="chat_pinned">Pinned</string>
     <string name="chat_forwarded_from">Forwarded from %1$s</string>
+    <string name="chat_link_preview">Link preview</string>
     <string name="chat_reply_to">Reply to %1$s: %2$s</string>
     <string name="chat_service">Chat event</string>
     <string name="chat_reaction_custom">Custom emoji</string>
@@ -244,6 +270,8 @@
     <!-- Opening and saving media files. -->
     <string name="media_no_app">No app on this device can open this file.</string>
     <string name="media_save_as">Save As…</string>
+    <string name="media_saved">Saved: %1$s</string>
+    <string name="media_saved_unnamed">Saved</string>
     <string name="media_saved_copy_note">A copy you save stays on your device after you sign out.</string>
     <!-- iPad: the detail column before a chat is open -->
     <string name="split_chats_empty_title">Choose a Chat</string>
@@ -252,5 +280,5 @@
     <string name="split_search_empty_message">Open a result to read it in its chat, at the message.</string>
 
     <!-- Android explanations ported from InfoPlist.strings. -->
-    <string name="local_network_permission_explanation">TG Archive connects to your archive server when you enter an address on your local network.</string>
+    <string name="local_network_permission_explanation">Archive TG connects to your archive server when you enter an address on your local network.</string>
 </resources>

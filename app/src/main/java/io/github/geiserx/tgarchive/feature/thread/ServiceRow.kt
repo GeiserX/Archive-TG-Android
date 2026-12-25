@@ -1,15 +1,23 @@
 package io.github.geiserx.tgarchive.feature.thread
 
 import android.text.format.DateFormat
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -37,19 +45,24 @@ internal fun DayHeader(day: LocalDate) {
 }
 
 @Composable
-private fun Capsule(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text, modifier.background(ArchiveTheme.colors.serviceCapsule, RoundedCornerShape(18.dp))
+private fun Capsule(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier.background(ArchiveTheme.colors.serviceCapsule, RoundedCornerShape(18.dp))
             .padding(horizontal = 12.dp, vertical = 5.dp),
-        textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(painterResource(icon), contentDescription = null, Modifier.size(16.dp).testTag("service.glyph"), tint = color)
+        Text(text, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = color)
+    }
 }
 
 @Composable
 internal fun ServiceRow(message: Message) {
     val sentence = message.text.nonBlank() ?: serviceSentence(message)
-    Capsule(sentence ?: "ⓘ  ${stringResource(R.string.chat_service)}")
+    if (sentence != null) Capsule(sentence)
+    // An action this version does not know: a neutral glyph, so nothing is invented.
+    else Capsule(stringResource(R.string.chat_service), icon = R.drawable.ic_kind_service)
 }
 
 // Same action table as the list preview. Replace with shared ServiceText when lane B lands.

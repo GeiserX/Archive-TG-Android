@@ -170,10 +170,119 @@ class ThreadViewModelTest {
         assertNull(model.state.value.error)
     }
 
+    @Test fun aTopicFindsItsNameAndAFailureCostsNothingElse() = runTest(main) {
+        repo.respond = { page(20) }
+        val named = model()
+        named.open()
+        advanceUntilIdle()
+        assertEquals("Routes", named.state.value.topic?.title)
+
+        repo.topicsError = ApiError.Offline
+        val unnamed = model()
+        unnamed.open()
+        advanceUntilIdle()
+        assertNull(unnamed.state.value.topic)
+        assertNull(unnamed.state.value.error)
+        assertEquals(listOf(20L), unnamed.state.value.window.messages.map { it.id })
+    }
+
+    @Test fun aRetryHidesTheErrorLongEnoughToBeSeen() = runTest(main) {
+        val model = model()
+        repo.respond = { throw ArchiveException(ApiError.Offline) }
+        model.open()
+        advanceUntilIdle()
+        model.retry()
+        advanceTimeBy(RETRY_SHOWS_MS - 100)
+        runCurrent()
+        assertNull(model.state.value.error)
+        advanceUntilIdle()
+        assertEquals(ApiError.Offline, model.state.value.error)
+    }
+
+    /** Pages as the server does: two cursors go by date, two by ID. */
+    private fun serve(rows: List<Message>) {
+        val byDate = rows.sortedWith(compareByDescending(Message::date).thenByDescending(Message::id))
+        repo.respond = { cursor ->
+            val page = when (cursor) {
+                Cursor.Newest -> byDate
+                is Cursor.Before -> byDate.filter { it.date < cursor.date || it.date == cursor.date && it.id < cursor.id }
+                is Cursor.BeforeId -> rows.filter { it.id < cursor.id }.sortedByDescending(Message::id)
+                is Cursor.After -> rows.filter { it.id > cursor.id }.sortedBy(Message::id)
+            }
+            MessagePage(page.take(PageSize), 0)
+        }
+    }
+
+    private fun TestScope.assertEveryMessageLoads(rows: List<Message>, hit: Long) {
+        serve(rows)
+        for (olderFirst in listOf(true, false)) {
+            repo.calls.clear()
+            val model = model(hit)
+            model.open()
+            advanceUntilIdle()
+            while (model.state.value.window.run { hasOlder || hasNewer }) {
+                assertTrue("paging ends: ${repo.calls}", repo.calls.size < 12)
+                assertNull(model.state.value.error)
+                val window = model.state.value.window
+                if (window.hasOlder && (olderFirst || !window.hasNewer)) model.older() else model.newer()
+                advanceUntilIdle()
+            }
+            assertEquals(rows.map { it.id }.sorted(), model.state.value.window.messages.map { it.id }.sorted())
+            assertEquals("no page is asked for twice", repo.calls.distinct(), repo.calls)
+        }
+    }
+
+    @Test fun anOlderPageWithHighIdsHidesNoNewerMessage() = runTest(main) {
+        // The page by date before the hit brings 85 to 104. The rows 7 to 84 are newer than the hit.
+        val rows = (1L..104L).map { id ->
+            val date = when (id) {
+                3L -> 1_500L
+                in 1L..6L -> 1_000 + id
+                in 7L..84L -> 2_000 + id
+                else -> id
+            }
+            Message(id, Instant.ofEpochSecond(date))
+        }
+        assertEveryMessageLoads(rows, hit = 6)
+    }
+
+    @Test fun aNewerPageWithAnOldDateHidesNoOlderMessage() = runTest(main) {
+        // The page by ID after the hit brings 161, which is older than 11 to 110. None of those is loaded yet.
+        val rows = (1L..160L).map { Message(it, Instant.ofEpochSecond(it * 10)) } + Message(161, Instant.ofEpochSecond(105))
+        assertEveryMessageLoads(rows, hit = 160)
+    }
+
+    @Test fun aLongReadOfImportedRowsStillReachesTheOlderMessages() = runTest(main) {
+        // 201 to 1200 are older than everything else, so the window drops the first of them when it is full.
+        val rows = (1L..1_200L).map { Message(it, Instant.ofEpochSecond(if (it <= 200) it else it - 1_300)) }
+        serve(rows)
+        val model = model(200)
+        model.open()
+        advanceUntilIdle()
+        while (model.state.value.window.hasNewer) {
+            assertTrue("paging ends: ${repo.calls}", repo.calls.size < 25)
+            model.newer()
+            advanceUntilIdle()
+        }
+        assertEquals(RetainedRows, model.state.value.window.messages.size)
+        assertEquals(251L, model.state.value.window.messages.first().id)
+        // Not before 251, the first row held: that would skip 1 to 150.
+        assertEquals(Cursor.Before(Instant.ofEpochSecond(151), 151), model.state.value.window.older)
+        val loaded = mutableSetOf<Long>()
+        repeat(3) {
+            model.older()
+            advanceUntilIdle()
+            assertNull(model.state.value.error)
+            loaded += model.state.value.window.messages.map { it.id }
+        }
+        assertEquals(emptyList<Long>(), (1L..150L).filter { it !in loaded })
+    }
+
     private class TestRepository : ArchiveRepository {
         val calls = mutableListOf<Cursor>()
         var metadataCalls = 0
         var metadataError: ApiError? = null
+        var topicsError: ApiError? = null
         lateinit var respond: suspend (Cursor) -> MessagePage
 
         override suspend fun chat(ref: String): Chat {
@@ -193,7 +302,10 @@ class ThreadViewModelTest {
         override suspend fun chats(limit: Int, offset: Int, search: String?, archived: Boolean?, folderId: Long?) = error("unused")
         override suspend fun folders() = error("unused")
         override suspend fun archivedCount() = error("unused")
-        override suspend fun topics(ref: String) = error("unused")
+        override suspend fun topics(ref: String): List<Topic> {
+            topicsError?.let { throw ArchiveException(it) }
+            return listOf(Topic(id = 1, title = "General"), Topic(id = 70, title = "Routes"))
+        }
         override suspend fun search(query: String, limit: Int, offset: Int) = error("unused")
         override suspend fun stats() = error("unused")
         override fun source(request: MediaRequest) = error("unused")

@@ -27,6 +27,7 @@ internal fun ShareLinkField(model: SignInViewModel, height: Dp, submit: () -> Un
         minLines = 1,
         maxLines = 4,
         label = { Text(stringResource(R.string.signin_token)) },
+        shape = MaterialTheme.shapes.medium,
         placeholder = { Text(stringResource(R.string.signin_token_prompt)) },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None,
             keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
@@ -36,5 +37,12 @@ internal fun ShareLinkField(model: SignInViewModel, height: Dp, submit: () -> Un
         enabled = !model.busy, modifier = Modifier.testTag("signin.pasteToken")) {
         Text(stringResource(android.R.string.paste))
     }
-    Text(stringResource(R.string.signin_token_footer), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+internal fun ShareLinkHelp() {
+    Text(
+        stringResource(R.string.signin_token_footer), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

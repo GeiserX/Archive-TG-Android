@@ -11,6 +11,7 @@ import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.api.ArchiveRepository
 import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.Folder
+import io.github.geiserx.tgarchive.api.showingRetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -134,8 +135,10 @@ class ChatListModel(
         val current = _state.value
         val first = firstPageFailed || current.chats.isEmpty() || current.appliedQuery != query
         _state.update { it.copy(error = null) }
-        run(refreshing = false) { generation ->
-            if (first) loadFirstPage(query, generation) else loadPage(query, current.nextOffset, generation)
+        // Rows that stay hide the loading state, so the pull indicator shows the try.
+        run(refreshing = first && current.chats.isNotEmpty()) { generation ->
+            if (first) loadFirstPage(query, generation, retry = true)
+            else loadPage(query, current.nextOffset, generation, retry = true)
         }
     }
 
@@ -152,13 +155,15 @@ class ChatListModel(
         }
     }
 
-    private suspend fun loadFirstPage(query: ChatQuery, generation: Long) {
+    private suspend fun loadFirstPage(query: ChatQuery, generation: Long, retry: Boolean = false) {
         loadSideData(query)
         try {
-            val page = repository.chats(
-                limit = PAGE_SIZE, offset = 0, search = query.search.ifEmpty { null },
-                archived = archived, folderId = query.folderId,
-            )
+            val page = showingRetry(retry) {
+                repository.chats(
+                    limit = PAGE_SIZE, offset = 0, search = query.search.ifEmpty { null },
+                    archived = archived, folderId = query.folderId,
+                )
+            }
             if (generation != this.generation) return
             firstPageFailed = false
             _state.update {
@@ -213,12 +218,14 @@ class ChatListModel(
         }
     }
 
-    private suspend fun loadPage(query: ChatQuery, offset: Int, generation: Long) {
+    private suspend fun loadPage(query: ChatQuery, offset: Int, generation: Long, retry: Boolean = false) {
         try {
-            val page = repository.chats(
-                limit = PAGE_SIZE, offset = offset, search = query.search.ifEmpty { null },
-                archived = archived, folderId = query.folderId,
-            )
+            val page = showingRetry(retry) {
+                repository.chats(
+                    limit = PAGE_SIZE, offset = offset, search = query.search.ifEmpty { null },
+                    archived = archived, folderId = query.folderId,
+                )
+            }
             if (generation != this.generation) return
             _state.update { state ->
                 if (state.appliedQuery != query) return@update state

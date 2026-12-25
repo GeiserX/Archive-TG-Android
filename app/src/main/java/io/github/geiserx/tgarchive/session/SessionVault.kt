@@ -40,8 +40,24 @@ internal class StoredSession(
     }
 }
 
+/** The last server and username, and the usernames of a few servers before it, by address. */
 @Serializable
-internal class Hints(val base: String? = null, val username: String? = null)
+internal class Hints(
+    val base: String? = null,
+    val username: String? = null,
+    val others: Map<String, String> = emptyMap(),
+) {
+    /** The hints once [base] is the last server. Each server keeps its own username. */
+    fun at(base: String, username: String? = null): Hints {
+        val known = if (this.base == null || this.username == null) others else others + (this.base to this.username)
+        // The one added last is the most recent: a map keeps that order, but not for a key it had.
+        val recent = known.filterKeys { it != base && it != this.base } + known.filterKeys { it != base && it == this.base }
+        return Hints(base, username ?: known[base], recent.entries.toList().takeLast(KEPT).associate { it.key to it.value })
+    }
+}
+
+/** How many servers before the last one keep their username. */
+private const val KEPT = 4
 
 internal interface SessionVault {
     suspend fun load(): StoredSession?

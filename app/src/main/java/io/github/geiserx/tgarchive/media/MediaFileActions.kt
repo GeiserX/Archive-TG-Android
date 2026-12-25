@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
@@ -75,6 +76,12 @@ object MediaIntents {
         return Intent.createChooser(send, null)
     }
 
+    /** The name of a saved document as its provider shows it. */
+    fun name(context: Context, destination: Uri): String? =
+        context.contentResolver.query(destination, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+
     /** Deletes a document the Save As picker created, when nothing may be written to it. */
     fun discard(context: Context, destination: Uri) {
         try {
@@ -126,7 +133,7 @@ class MediaFileActions internal constructor(
 
     /** The item being staged or copied, or null. */
     val busy: MediaTarget?
-        get() = staging ?: export?.takeIf { it.failure == null }?.target
+        get() = staging ?: export?.takeIf { it.notice == null }?.target
 
     /** The failure to show, or null. It lives in [files], so every screen of the session shows it. */
     val message: FileFailure?
@@ -196,6 +203,7 @@ class MediaFileActions internal constructor(
             current = session,
             output = { app.contentResolver.openOutputStream(destination) },
             discard = { MediaIntents.discard(app, destination) },
+            name = { MediaIntents.name(app, destination) },
         )
     }
 

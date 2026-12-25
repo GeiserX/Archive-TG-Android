@@ -3,6 +3,7 @@ package io.github.geiserx.tgarchive.feature.topics
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import androidx.compose.ui.graphics.Color
+import io.github.geiserx.tgarchive.api.RETRY_SHOWS_MS
 import io.github.geiserx.tgarchive.api.model.Topic
 import io.github.geiserx.tgarchive.feature.chats.FakeListRepository
 import io.github.geiserx.tgarchive.feature.chats.chat
@@ -10,7 +11,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -135,5 +138,18 @@ class TopicListModelTest {
         assertEquals(null, topicColor(-1))
         assertEquals(null, topicColor(0x1000000))
         assertEquals(Color(0xFF6FB9F0), topicColor(0x6FB9F0))
+    }
+
+    @Test fun aRetryThatFailsAtOnceStillShowsThatItTries() = runTest {
+        val model = model(FakeListRepository(topics = { throw ArchiveException(ApiError.Offline) }))
+        model.open()
+        advanceUntilIdle()
+        model.retry()
+        advanceTimeBy(RETRY_SHOWS_MS - 100)
+        runCurrent()
+        assertNull(model.state.value.error)
+        assertTrue(model.state.value.loading)
+        advanceUntilIdle()
+        assertEquals(ApiError.Offline, model.state.value.error)
     }
 }
