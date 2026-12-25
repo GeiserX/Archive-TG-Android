@@ -222,7 +222,7 @@ On Connect, name the address as the possible cause. A local address typed withou
 Keep the ending of a long file name whole and shorten the name before it.
 Retry the failed page and query. A dismissed connection banner must leave an inline retry.
 The X in a search field clears the text and keeps the focus and the keyboard, on both search fields.
-On touch, a search field takes the focus only when the reader taps it, uses the X or asks through TalkBack. Android can give the focus to the first field after a turn, and that alone would open the keyboard. Arrow keys still reach the field.
+On touch, a search field takes the focus only when the reader taps it, uses the X or asks through TalkBack. This holds again after each time the field loses the focus. Android can give the focus to the first field after a turn, and that alone would open the keyboard. Arrow keys still reach the field.
 Android closes idle connections soon after the app leaves the screen. Send a request again on another connection when the one it took is dead, never after its answer has started.
 Send a login, a token login and a logout once only, and never on a connection that waited.
 Treat a 404 on a thread as unavailable. Alert once, clear that detail on acknowledgment and invalidate all chat lists.
