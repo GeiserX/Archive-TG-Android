@@ -252,6 +252,32 @@ class ThreadViewModelTest {
         assertEveryMessageLoads(rows, hit = 160)
     }
 
+    @Test fun aLongReadOfImportedRowsStillReachesTheOlderMessages() = runTest(main) {
+        // 201 to 1200 are older than everything else, so the window drops the first of them when it is full.
+        val rows = (1L..1_200L).map { Message(it, Instant.ofEpochSecond(if (it <= 200) it else it - 1_300)) }
+        serve(rows)
+        val model = model(200)
+        model.open()
+        advanceUntilIdle()
+        while (model.state.value.window.hasNewer) {
+            assertTrue("paging ends: ${repo.calls}", repo.calls.size < 25)
+            model.newer()
+            advanceUntilIdle()
+        }
+        assertEquals(RetainedRows, model.state.value.window.messages.size)
+        assertEquals(251L, model.state.value.window.messages.first().id)
+        // Not before 251, the first row held: that would skip 1 to 150.
+        assertEquals(Cursor.Before(Instant.ofEpochSecond(151), 151), model.state.value.window.older)
+        val loaded = mutableSetOf<Long>()
+        repeat(3) {
+            model.older()
+            advanceUntilIdle()
+            assertNull(model.state.value.error)
+            loaded += model.state.value.window.messages.map { it.id }
+        }
+        assertEquals(emptyList<Long>(), (1L..150L).filter { it !in loaded })
+    }
+
     private class TestRepository : ArchiveRepository {
         val calls = mutableListOf<Cursor>()
         var metadataCalls = 0
