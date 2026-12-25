@@ -35,7 +35,7 @@ The [dated table for 1 October 2026](https://composables.com/android-distributio
 - [Coil animated WebP](https://coil-kt.github.io/coil/api/coil-gif/coil3.gif/index.html) needs 28. A still or emoji covers 26–27 and retains two percentage points of reach.
 - [Storage Access Framework](https://developer.android.com/training/data-storage/shared/documents-files) supports document creation from 19. The [photo picker](https://developer.android.com/training/data-storage/shared/photo-picker) selects input. A read-only viewer needs no import flow or storage permission.
 - Use AndroidX Back with [predictive back](https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture) on supported systems from 33. Keep ordinary Back below 33. AppCompat also supports [per-app locales](https://developer.android.com/guide/topics/resources/app-languages) on older devices.
-- Request INTERNET. When targeting 37 or higher, Android also requires [local network permission](https://developer.android.com/privacy-and-security/local-network-permission) on Android 17+ for LAN access. Request it only when the user connects locally. Explain denial and allow retry. Keep remote servers and demo usable without it.
+- Request INTERNET, and ACCESS_NETWORK_STATE for Data Saver. When targeting 37 or higher, Android also requires [local network permission](https://developer.android.com/privacy-and-security/local-network-permission) on Android 17+ for LAN access. Request it only when the user connects locally. Explain denial and allow retry. Keep remote servers and demo usable without it.
 
 ## File ownership and merge order
 
@@ -217,7 +217,7 @@ Each list distinguishes first load, empty, no matches, refreshing, loading more 
 Only global search has the missing-index explanation and offset-limit hint.
 Replace work on a changed query. Cancel calls and ignore stale generations because cancellation can race a response.
 Preserve rows on refresh failure. Clear unrelated results on a failed new query.
-Offer Retry only where the same try can work, so not for a wrong password, a bad link, a certificate or too many sign-in attempts. When the server asks for a pause, Retry counts it down first. A retry hides the error or turns the button into progress for at least 700 ms.
+Offer Retry only where the same try can work, so not for a wrong password, a bad link, a certificate or too many sign-in attempts. When the server asks for a pause, Retry counts it down first. Until then nothing asks again by itself: not the check of a saved login when the app comes back, not a list that opens again, and not the player. A retry hides the error or turns the button into progress for at least 700 ms.
 On Connect, name the address as the possible cause. A local address typed without a scheme that does not answer over https gets a hint to type http://. Never try http without that.
 Keep the ending of a long file name whole and shorten the name before it.
 Retry the failed page and query. A dismissed connection banner must leave an inline retry.
@@ -304,7 +304,7 @@ Make the network fetcher attempt the selected server even on a LAN without valid
 Never use cache-only fallback. Coalesce identical in-flight requests by generation, URL and pixel size.
 Cancel when the last observer leaves. Reuse decoded pixels only after validation with the same ETag and size.
 Downsample and decode off the UI thread. These rules preserve access checks even for a warm avatar.
-An avatar that showed once stays in memory for the session. It shows while the check runs and when the server fails or is slow. A 401, 403, 404 or 410 removes it from every place that shows it, until it loads again.
+Up to 16 MiB of avatars that showed once stay in memory, until Clear Cache or the end of the session. Such an avatar shows while the check runs and when the server fails or is slow. A 401, 403, 404 or 410 removes it from every place that shows it. When a later load works, every place loads it again, and none brings back its older picture.
 Use no independent Media3 byte cache. Send ranges through the client and allow 206.
 Test a full read followed by a seek because they can share a URL.
 
