@@ -93,6 +93,7 @@ internal fun PlaceMessages(
     window: MessageWindow,
     rows: ThreadRows,
 ) {
+    HoldPlace(viewport, list, placement.anchor, rows)
     val density = LocalDensity.current.density
     val latest by rememberUpdatedState(window)
     val latestRows by rememberUpdatedState(rows)
@@ -121,10 +122,11 @@ internal fun PlaceMessages(
                 val loaded = latest
                 val id = if (manual) viewport.top else placement.anchor
                 val index = id?.let(loaded::indexOf)?.takeIf { it >= 0 }?.let(latestRows::host)
+                val target = index ?: loaded.messages.lastIndex
                 if (manual && index != null) {
                     list.scrollToItem(index, viewport.offset)
                 } else {
-                    list.place(index ?: loaded.messages.lastIndex, center = index != null)
+                    list.place(target, loaded.messages.getOrNull(target)?.id, center = index != null)
                     // An album can be taller than the screen; its row alone does not show the picture.
                     if (index != null) {
                         withFrameNanos { }
@@ -151,14 +153,66 @@ internal fun PlaceMessages(
     }
 }
 
-private suspend fun LazyListState.place(index: Int, center: Boolean) {
+/** What stays still on the screen while the rows change. */
+private class Held {
+    /** The row that drew the target last, which can be another message of its album. */
+    var target: Long? = null
+
+    /** The row held through this change, and where it ended before. */
+    var row: Long? = null
+    var bottom = 0
+}
+
+/**
+ * Keeps the reader's place while pages arrive: the message the thread was
+ * opened at, and after a scroll the row in the middle of the screen. Any page
+ * can put rows above it. A newer page goes by ID, and in a forum or an imported
+ * chat a higher ID can have an older date. The list itself holds only its first
+ * visible row, so rows that come in below that one push the rest away.
+ */
+@Composable
+private fun HoldPlace(viewport: ThreadViewport, list: LazyListState, anchor: Long?, rows: ThreadRows) {
+    val held = remember(list, viewport, anchor) { Held() }
+    // An effect without a coroutine runs before the new rows are laid out, so the list never draws them elsewhere.
+    DisposableEffect(held, rows) {
+        fun host(id: Any?) = rows.rows.indexOfFirst { it.message.id == id }.takeIf { it >= 0 }?.let(rows::host)
+        val info = list.layoutInfo
+        val before = info.visibleItemsInfo
+        val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
+        val row = if (viewport.manual) before.lastOrNull { it.offset <= middle } else before.firstOrNull { it.key == held.target }
+        val index = if (viewport.manual) host(row?.key) else host(anchor)
+        held.target = host(anchor)?.let { rows.rows[it].message.id }
+        held.row = null
+        if (viewport.ready && row != null && index != null) {
+            val top = before.first()
+            val moved = rows.rows.indexOfFirst { it.message.id == top.key }.let { it < 0 || index - it != row.index - top.index }
+            // The request ends a scroll, so a moving list gets it only when rows came in between.
+            if (moved || !list.isScrollInProgress) {
+                list.requestScrollToItem(index, -row.offset)
+                held.row = rows.rows[index].message.id
+                held.bottom = row.offset + row.size
+            }
+        }
+        onDispose { }
+    }
+    // The row grows or shrinks at its top when its day header or its sender's name comes or goes.
+    LaunchedEffect(held, rows) {
+        val key = held.row ?: return@LaunchedEffect
+        withFrameNanos { }
+        val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
+        if (viewport.ready && !list.isScrollInProgress) list.scrollBy((row.offset + row.size - held.bottom).toFloat())
+    }
+}
+
+/** Finds the row by its [key]: a page that arrives meanwhile can move its [index]. */
+private suspend fun LazyListState.place(index: Int, key: Long?, center: Boolean) {
     if (index < 0) return
     scrollToItem(index)
     // Measure the actual row, including its day header and any variable-height caption.
     repeat(2) {
         withFrameNanos { }
         val info = layoutInfo
-        val row = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return
+        val row = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return
         val space = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding - row.size
         val desired = if (center) (space / 2).coerceAtLeast(0) else space
         val delta = row.offset - desired
