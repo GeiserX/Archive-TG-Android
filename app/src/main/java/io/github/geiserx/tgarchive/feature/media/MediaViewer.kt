@@ -247,13 +247,19 @@ private fun dataSaverHolds(page: Int, savesData: Context.() -> Boolean): Boolean
                 holds = context.check()
             }
         }
-        network?.registerDefaultNetworkCallback(callback, Handler(Looper.getMainLooper()))
+        val follows = try {
+            network?.registerDefaultNetworkCallback(callback, Handler(Looper.getMainLooper()))
+            network != null
+        } catch (_: RuntimeException) {
+            // The system allows an app only so many callbacks. A new page and the return to the app still ask.
+            false
+        }
         ContextCompat.registerReceiver(
             context, setting, IntentFilter(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         onDispose {
-            network?.unregisterNetworkCallback(callback)
+            if (follows) network?.unregisterNetworkCallback(callback)
             context.unregisterReceiver(setting)
         }
     }

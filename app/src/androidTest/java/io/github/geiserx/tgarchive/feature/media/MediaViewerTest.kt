@@ -3,7 +3,9 @@ package io.github.geiserx.tgarchive.feature.media
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.AssetManager
+import android.net.ConnectivityManager
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -459,6 +461,52 @@ class MediaViewerTest {
         viewer.leaveAndReturn()
         compose.waitUntil(5_000) { "2_photo" in viewer.stopped }
         assertTrue("the page on screen goes on", "1_photo" !in viewer.stopped)
+    }
+
+    /** The system's own message about Data Saver, with the viewer open and no return to the app. */
+    @Test fun aPageThatLoadsAheadStopsWhenTheReaderTurnsDataSaverOn() {
+        val viewer = ChangingNetwork()
+        viewer.drag()
+        compose.waitUntil(5_000) { "2_photo" in viewer.started }
+        try {
+            viewer.savesData = true
+            shell("cmd netpolicy set restrict-background true")
+            compose.waitUntil(10_000) { "2_photo" in viewer.stopped }
+        } finally {
+            shell("cmd netpolicy set restrict-background false")
+        }
+    }
+
+    private fun shell(command: String) {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { while (it.read() >= 0) { /* to its end */ } }
+    }
+
+    /** The system allows an app about a hundred network callbacks. The viewer must open without one too. */
+    @Test fun theViewerOpensWhenTheSystemTakesNoMoreNetworkCallbacks() {
+        val network = compose.activity.getSystemService(ConnectivityManager::class.java)
+        val taken = mutableListOf<ConnectivityManager.NetworkCallback>()
+        try {
+            var full = false
+            while (!full && taken.size < 1_000) {
+                val callback = ConnectivityManager.NetworkCallback()
+                try {
+                    network.registerDefaultNetworkCallback(callback)
+                    taken += callback
+                } catch (_: RuntimeException) {
+                    full = true
+                }
+            }
+            assertTrue("the limit was reached", full)
+            val viewer = ChangingNetwork()
+            viewer.drag()
+            compose.waitUntil(5_000) { "2_photo" in viewer.started }
+            viewer.savesData = true
+            viewer.leaveAndReturn()
+            compose.waitUntil(5_000) { "2_photo" in viewer.stopped }
+        } finally {
+            taken.forEach(network::unregisterNetworkCallback)
+        }
     }
 
     @Test fun theScreenKeepsTheSwipedItemThroughRecreation() {

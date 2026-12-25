@@ -4,6 +4,8 @@
 
     <!-- The app talks to one archive server the user chooses. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The media viewer follows the network, so Data Saver can hold it back. The media libraries need it too. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 17 blocks local network traffic for apps targeting 37 unless the
          user grants this runtime permission (NEARBY_DEVICES group). The connect
          flow requests it only when the chosen server is on the local network;
