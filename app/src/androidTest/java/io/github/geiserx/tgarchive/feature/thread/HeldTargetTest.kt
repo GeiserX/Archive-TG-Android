@@ -243,6 +243,33 @@ class HeldTargetTest {
         }
     }
 
+    /** The row is put back one frame after the page came. A finger that moves the list in that frame keeps its way. */
+    @Test fun aDragRightAfterThePageIsNotTakenBack() {
+        mixed()
+        val gate = slowNewer()
+        render(anchor = 100)
+        compose.waitUntil(5_000) { shown(100) && repo.waiting }
+        compose.waitForIdle()
+        val before = bottom(100)
+        compose.onNodeWithTag("thread.list").performTouchInput { down(center) }
+        compose.mainClock.autoAdvance = false
+        gate.complete(Unit)
+        // Frame by frame, to stop at the first one that shows the page.
+        var frames = 0
+        while (!shown(130) && frames++ < 300) {
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(10)
+        }
+        assertTrue("the page came", shown(130))
+        compose.onNodeWithTag("thread.list").performTouchInput { moveBy(Offset(0f, 80.dp.toPx()), delayMillis = 0) }
+        repeat(5) { compose.mainClock.advanceTimeByFrame() }
+        // The first part of the way only tells a drag from a tap.
+        val moved = bottom(100).value - before.value
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("thread.list").performTouchInput { up() }
+        assertTrue("moved by $moved", moved >= 40f)
+    }
+
     @Test fun aReplyTargetStaysToo() {
         mixed()
         repo.all += (151L..200L).map { id ->

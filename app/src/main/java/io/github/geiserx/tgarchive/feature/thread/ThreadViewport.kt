@@ -34,6 +34,10 @@ internal class ThreadViewport(
     var takeover by mutableIntStateOf(0)
         private set
 
+    /** How far the reader has moved the list, added up. */
+    var dragged = 0f
+        private set
+
     /** The list, and the album picture the thread was opened at, as last laid out. */
     var area: LayoutCoordinates? = null
     var picture: Pair<Long, LayoutCoordinates>? = null
@@ -69,6 +73,11 @@ internal class ThreadViewport(
             manual = true
             ready = true
         }
+        return Offset.Zero
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        dragged += consumed.y
         return Offset.Zero
     }
 
@@ -164,6 +173,9 @@ private class Held {
     /** The row held through this change, and where it ended before. */
     var row: Long? = null
     var bottom = 0
+
+    /** [ThreadViewport.dragged] at that moment. */
+    var dragged = 0f
 }
 
 /**
@@ -204,6 +216,7 @@ private fun HoldPlace(viewport: ThreadViewport, list: LazyListState, anchor: Lon
                 list.requestScrollToItem(index, -row.offset)
                 held.row = rows.rows[index].message.id
                 held.bottom = row.offset + row.size
+                held.dragged = viewport.dragged
             }
         }
         onDispose { }
@@ -215,7 +228,9 @@ private fun HoldPlace(viewport: ThreadViewport, list: LazyListState, anchor: Lon
         val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
         // Not a scroll of its own: a finger on the list would refuse that.
         if (viewport.ready) {
-            val _ = list.dispatchRawDelta((row.offset + row.size - held.bottom).toFloat())
+            // What the reader moved it since then stays.
+            val expected = held.bottom + (viewport.dragged - held.dragged)
+            val _ = list.dispatchRawDelta(row.offset + row.size - expected)
         }
     }
 }

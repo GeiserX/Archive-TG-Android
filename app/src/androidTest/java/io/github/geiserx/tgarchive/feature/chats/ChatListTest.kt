@@ -117,6 +117,25 @@ class ChatListTest {
     }
 
     @Test
+    fun aRotationKeepsThePlaceOfAScrolledList() {
+        val model = freshModel(FakeListRepository(chats = { ChatsPage((0 until 40).map { chat("c$it") }) }))
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                ChatListContent(model, selected = null, onOpen = { opened += it }, onBack = null)
+            }
+        }
+        waitForTag(ChatListTags.row("c0"))
+        compose.onNodeWithTag(ChatListTags.LIST).performScrollToIndex(20)
+        val before = compose.onNodeWithTag(ChatListTags.row("c20")).fetchSemanticsNode().boundsInRoot
+        // The model stays, as it does through a rotation; the screen is made again.
+        restoration.emulateSavedInstanceStateRestore()
+        waitForTag(ChatListTags.row("c20"))
+        compose.waitForIdle()
+        assertEquals(before, compose.onNodeWithTag(ChatListTags.row("c20")).fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
     fun aNewRefreshKeyLoadsTheListAgainAndAnUnchangedOneDoesNot() {
         val repo = FakeListRepository(chats = { ChatsPage(listOf(hikers)) })
         val key = mutableLongStateOf(0L)
