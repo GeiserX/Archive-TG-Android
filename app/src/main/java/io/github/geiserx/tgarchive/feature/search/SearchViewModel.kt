@@ -131,10 +131,12 @@ class SearchViewModel(
         val query = current.appliedQuery ?: return
         // Only the query still in the field is retried; another one has its own search.
         if (normalized(this.query) != query) return
-        mutableState.update { it.copy(error = null) }
         if (current.results.isEmpty()) {
+            // Nothing answers this query until the load does, so the field can leave it and come back.
+            mutableState.update { it.copy(error = null, appliedQuery = null) }
             viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { runLoad { loadFirstPage(query, it, retry = true) } }
         } else {
+            mutableState.update { it.copy(error = null) }
             loadMore(retry = true)
         }
     }
@@ -200,7 +202,8 @@ class SearchViewModel(
                 )
             }
         } catch (failure: ArchiveException) {
-            if (!isCurrent(generation)) return
+            // A retry fails late: the field can already ask for another query.
+            if (!isCurrent(generation) || normalized(this.query) != query) return
             mutableState.update {
                 // A failed new query shows no rows from the one before.
                 val base = if (it.appliedQuery != query) {

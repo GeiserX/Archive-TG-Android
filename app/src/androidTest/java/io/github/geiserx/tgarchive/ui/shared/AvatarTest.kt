@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive.ui.shared
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
@@ -146,5 +147,36 @@ class AvatarTest {
         showAgain(HttpException(NetworkResponse(code = 403)))
         compose.onNodeWithTag(AvatarTags.INITIALS).assertExists()
         compose.onNodeWithTag(AvatarTags.IMAGE).assertDoesNotExist()
+    }
+
+    @Test
+    fun aRefusalReachesTheOtherAvatarsOfTheSamePhoto() {
+        var now: Exception? = null
+        val first = mutableStateOf(true)
+        val second = mutableStateOf(false)
+        val loader = loader { now }
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                ProvideSessionImageLoader(loader) {
+                    Column {
+                        if (first.value) Avatar(ref = "C9uWzfb7", title = "Weekend Hikers", messageId = 41L, enabled = true)
+                        if (second.value) Avatar(ref = "C9uWzfb7", title = "Weekend Hikers", messageId = 41L, enabled = true)
+                    }
+                }
+            }
+        }
+        fun count(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().size
+        compose.waitUntil(5_000) { count(AvatarTags.IMAGE) == 1 }
+        // The first one comes back while the server is away, and shows the photo it kept.
+        compose.runOnIdle { now = IOException("offline"); first.value = false }
+        compose.waitForIdle()
+        compose.runOnIdle { first.value = true }
+        compose.waitUntil(5_000) { requests.size == 2 }
+        Thread.sleep(300)
+        compose.waitForIdle()
+        assertEquals(1, count(AvatarTags.IMAGE))
+        compose.runOnIdle { now = HttpException(NetworkResponse(code = 404)); second.value = true }
+        compose.waitUntil(5_000) { count(AvatarTags.INITIALS) == 2 }
+        assertEquals(0, count(AvatarTags.IMAGE))
     }
 }
