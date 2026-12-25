@@ -1,8 +1,10 @@
 package io.github.geiserx.tgarchive
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
@@ -19,6 +21,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import io.github.geiserx.tgarchive.demo.DemoArchiveRepository
+import io.github.geiserx.tgarchive.feature.chats.ChatListTags
 import io.github.geiserx.tgarchive.feature.settings.SettingsViewModel
 import io.github.geiserx.tgarchive.session.Hints
 import io.github.geiserx.tgarchive.session.Phase
@@ -123,7 +126,7 @@ class ShareLinkArrivalTest {
         signedOut()
         val activity = start(Intent(Intent.ACTION_MAIN))
         waitFor(RootTags.SIGN_IN)
-        // singleTop: the running activity gets it, as from a share sheet that reuses the task.
+        // The running activity gets it.
         instrumentation.runOnMainSync { activity.startActivity(send(LINK).setClass(app, MainActivity::class.java)) }
         waitFor("signin.token")
         compose.onNodeWithTag("signin.token").assertTextContains(LINK)
@@ -154,6 +157,30 @@ class ShareLinkArrivalTest {
         runBlocking { store.signOut() }
         waitFor("connect.linkReady")
         compose.onNodeWithTag("connect.address").assertTextContains("archive.example", substring = true)
+    }
+
+    /** A share sheet asks for a new task each time; the copy that is open takes the link instead. */
+    @Test
+    fun aShareReusesTheCopyInRecentsAndOpensNoKeyboard() {
+        instrumentation.setInTouchMode(true)
+        start(Intent(Intent.ACTION_MAIN))
+        waitFor(RootTags.CONNECT)
+        runBlocking { store.startDemo() }
+        waitFor(ChatListTags.SEARCH)
+        val recents = app.getSystemService(ActivityManager::class.java)
+        val before = recents.appTasks.size
+        repeat(2) {
+            app.startActivity(
+                send(LINK).setClass(app, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK,
+                ),
+            )
+            waitFor(RootTags.SHARE_LINK)
+            closeNotice()
+            compose.waitForIdle()
+        }
+        assertEquals(before, recents.appTasks.size)
+        compose.onNodeWithTag(ChatListTags.SEARCH).assertIsNotFocused()
     }
 
     @Test

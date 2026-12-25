@@ -10,8 +10,7 @@ import io.github.geiserx.tgarchive.feature.connect.SharedLink
 /**
  * A share link from another app, waiting for Connect or Sign In to take it. It
  * lives in memory only: a link carries a token, so it never goes into saved
- * state. There is one per process, because Android can start a second activity
- * for the share, in the task of the app it came from.
+ * state. There is one per process, so it survives a recreated activity.
  */
 @Stable
 class PendingShareLink {
