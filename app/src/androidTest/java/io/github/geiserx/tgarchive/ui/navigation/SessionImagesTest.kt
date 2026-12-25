@@ -2,12 +2,14 @@ package io.github.geiserx.tgarchive.ui.navigation
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -33,6 +35,8 @@ import io.github.geiserx.tgarchive.feature.thread.threadRows
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.ServerAddress
 import io.github.geiserx.tgarchive.session.Session
+import io.github.geiserx.tgarchive.ui.shared.Avatar
+import io.github.geiserx.tgarchive.ui.shared.AvatarTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.io.File
 import java.io.IOException
@@ -277,6 +281,28 @@ class SessionImagesTest {
         gate.countDown()
         assertEquals(0, originals.size)
         assertEquals(0, decoded.size)
+    }
+
+    @Test fun afterClearAnAvatarTheServerRefusedLoadsAgain() {
+        val photo = jpeg(64, 64)
+        original = { MockResponse.Builder().body(photo.clone()).build() }
+        val second = mutableStateOf(false)
+        compose.setContent {
+            ProvideSessionImageLoader(images.loaderFor(Session(1, api, null, null, Role.VIEWER, false, false))) {
+                Column {
+                    Avatar(ref = "a", title = "Book Club", messageId = 1, enabled = true)
+                    if (second.value) Avatar(ref = "a", title = "Book Club", messageId = 1, enabled = true)
+                }
+            }
+        }
+        fun count(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().size
+        until { count(AvatarTags.IMAGE) == 1 }
+        compose.runOnIdle { original = { MockResponse(code = 403) }; second.value = true }
+        until { count(AvatarTags.INITIALS) == 2 }
+        original = { MockResponse.Builder().body(photo.clone()).build() }
+        images.clear()
+        until { count(AvatarTags.IMAGE) == 2 }
+        assertEquals("one load each", 4, originals.size)
     }
 
     @Test fun clearEndsALoadThatIsJustStarting() = runBlocking {

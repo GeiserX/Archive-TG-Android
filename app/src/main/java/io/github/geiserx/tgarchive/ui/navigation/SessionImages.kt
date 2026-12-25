@@ -28,6 +28,7 @@ import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.media.MediaPolicy
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.shared.Avatar
+import io.github.geiserx.tgarchive.ui.shared.clearRefusals
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -93,11 +94,14 @@ class SessionImages(
         return loader
     }
 
-    /** Ends every load and drops decoded images (sign-out, Clear Cache). A picture that shows later starts a new load. */
+    /** Ends every load and drops decoded images and refusals (sign-out, Clear Cache). A picture that shows later starts a new load. */
     @Synchronized
     fun clear() {
         loads.stop()
-        current?.second?.memoryCache?.clear()
+        current?.second?.let { loader ->
+            loader.memoryCache?.clear()
+            clearRefusals(loader)
+        }
     }
 
     private fun build(session: Session): ImageLoader {

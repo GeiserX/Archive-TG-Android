@@ -1,12 +1,15 @@
 package io.github.geiserx.tgarchive.ui.shared
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,6 +29,7 @@ import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.io.IOException
 import java.util.Collections
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +43,7 @@ class AvatarTest {
     private val requests: MutableList<MediaRequest.Avatar> = Collections.synchronizedList(mutableListOf())
 
     /** A session loader that answers every avatar request with a photo, or fails each one. */
-    private fun loader(failure: () -> Exception? = { null }) = ImageLoader.Builder(context)
+    private fun loader(color: () -> Int = { Color.RED }, failure: () -> Exception? = { null }) = ImageLoader.Builder(context)
         // As the session's loader: a request itself never reads the memory cache.
         .memoryCachePolicy(CachePolicy.DISABLED)
         .components {
@@ -48,7 +52,7 @@ class AvatarTest {
                     requests += data
                     failure()?.let { throw it }
                     ImageFetchResult(
-                        image = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).asImage(),
+                        image = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(color()) }.asImage(),
                         isSampled = false,
                         dataSource = DataSource.NETWORK,
                     )
@@ -156,10 +160,11 @@ class AvatarTest {
     fun aRefusalReachesThemAlsoWhenTheCacheDroppedThePhoto() = refuseBesideAShownPhoto(dropped = true)
 
     @Test
-    fun aRefusalReachesAnAvatarThatLoadedThePhotoAndANewLoadBringsItBack() {
+    fun aRefusalReachesAnAvatarThatLoadedThePhotoAndANewLoadBringsTheNewPhotoToAll() {
         var now: Exception? = null
+        var color = Color.RED
         val avatars = mutableStateOf(1)
-        val loader = loader { now }
+        val loader = loader({ color }) { now }
         compose.setContent {
             TGArchiveTheme(dynamicColor = false) {
                 ProvideSessionImageLoader(loader) {
@@ -176,10 +181,16 @@ class AvatarTest {
         compose.runOnIdle { now = HttpException(NetworkResponse(code = 403)); avatars.value = 2 }
         compose.waitUntil(5_000) { count(AvatarTags.INITIALS) == 2 }
         assertEquals("another photo stays", 1, count(AvatarTags.IMAGE))
-        compose.runOnIdle { now = null; avatars.value = 3 }
-        compose.waitUntil(5_000) { count(AvatarTags.IMAGE) == 3 }
-        assertEquals("the refused request itself is not repeated", 1, count(AvatarTags.INITIALS))
-        assertEquals(4, requests.size)
+        assertEquals("a refusal starts no load", 3, requests.size)
+        // The server has another photo by then. The two older avatars load it too, instead of showing what they had.
+        compose.runOnIdle { now = null; color = Color.BLUE; avatars.value = 3 }
+        compose.waitUntil(5_000) { requests.size == 6 && count(AvatarTags.IMAGE) == 4 }
+        compose.waitForIdle()
+        for (place in 0..2) {
+            val image = compose.onAllNodesWithTag(AvatarTags.IMAGE)[place].captureToImage().toPixelMap()
+            assertTrue("avatar $place shows the new photo", image[image.width / 2, image.height / 2].blue > 0.9f)
+        }
+        assertEquals("and that ends there", 6, requests.size)
     }
 
     /** Two avatars show photos they kept. Then the server refuses one of the photos to a third avatar. */
