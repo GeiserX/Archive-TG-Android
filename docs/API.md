@@ -1,9 +1,9 @@
 # Viewer HTTP contract
 
 Use this contract for Android's `ArchiveApi` and `ArchiveRepository`.
-[Endpoint.swift](https://github.com/GeiserX/Archive-TG-iOS/blob/01c778d/TGArchive/API/Endpoint.swift) defines 17 routes.
-The [iOS models](https://github.com/GeiserX/Archive-TG-iOS/tree/01c778d/TGArchive/API/Models) and
-[synthetic fixtures](https://github.com/GeiserX/Archive-TG-iOS/tree/01c778d/TGArchiveTests/Fixtures) define the fields the reader consumes.
+[Endpoint.swift](https://github.com/GeiserX/TG-Archive-iOS/blob/01c778d/TGArchive/API/Endpoint.swift) defines 17 routes.
+The [iOS models](https://github.com/GeiserX/TG-Archive-iOS/tree/01c778d/TGArchive/API/Models) and
+[synthetic fixtures](https://github.com/GeiserX/TG-Archive-iOS/tree/01c778d/TGArchiveTests/Fixtures) define the fields the reader consumes.
 Check server behavior against [9.14.2 API](https://github.com/GeiserX/Archive-TG/blob/ba390cd1/docs/reference/api.md),
 [access rules](https://github.com/GeiserX/Archive-TG/blob/ba390cd1/docs/viewer/access.md)
 and [handlers](https://github.com/GeiserX/Archive-TG/blob/ba390cd1/telegram_archive/web/main.py).

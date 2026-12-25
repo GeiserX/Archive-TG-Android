@@ -149,7 +149,7 @@ jobs:
           for f in "$APK" "$AAB"; do
             gh attestation verify "$f" -R "$GITHUB_REPOSITORY" > /dev/null
             echo "$f carries a provenance attestation from $GITHUB_REPOSITORY"
-            if gh attestation verify "$f" -R GeiserX/Archive-TG-iOS > /dev/null 2>&1; then
+            if gh attestation verify "$f" -R GeiserX/TG-Archive-iOS > /dev/null 2>&1; then
               echo "::error::the attestation verified for a repository that did not build $f, so the check above proves nothing"
               exit 1
             fi

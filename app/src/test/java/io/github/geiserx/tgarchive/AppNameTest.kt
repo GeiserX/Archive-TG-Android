@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-/** The name a reader sees, in every language. The server keeps its own name, Telegram-Archive. */
+/** The name a reader sees, in every language. The server is Archive-TG, with a hyphen. */
 class AppNameTest {
     @Test fun everyLanguageSaysArchiveTg() {
         val name = Regex("<string name=\"app_name\"[^>]*>([^<]*)</string>")

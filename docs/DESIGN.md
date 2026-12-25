@@ -5,8 +5,8 @@ A reader can connect, browse backups, find a message, play media and share a per
 The app contacts only the selected archive. External links and Maps open on a user action.
 Use the [HTTP contract](API.md) for payloads and the [parity checklist](PARITY.md) for acceptance.
 
-The baseline is [iOS 01c778d](https://github.com/GeiserX/Archive-TG-iOS/tree/01c778d).
-Use shipped behavior where its [design history](https://github.com/GeiserX/Archive-TG-iOS/blob/01c778d/docs/DESIGN.md) records several iterations.
+The baseline is [iOS 01c778d](https://github.com/GeiserX/TG-Archive-iOS/tree/01c778d).
+Use shipped behavior where its [design history](https://github.com/GeiserX/TG-Archive-iOS/blob/01c778d/docs/DESIGN.md) records several iterations.
 Tablet layouts, the bundled demo and Ogg playback all shipped.
 
 ## Platform decisions
@@ -258,14 +258,14 @@ Keep a single navigation model above changing pane layouts so resizing preserves
 |---|---|
 | A phone layout wastes a tablet. A narrow list truncates names. | Give Chats and Search separate `ListDetailPaneScaffold` state. Aim for a 340 dp list within 300–420 dp. Allow two title lines. Centre forms to 640 dp, thread to 760 dp and bubbles to 520 dp. Clamp all widths to available space. Check narrow tablet, fold and freeform windows. |
 | A sidebar Back action loses the detail or a renamed row loses selection. | Keep Archived and Topics on the Chats list stack. Replacing detail leaves that stack intact. Key selection by ref, topic and anchor. Use distinct empty detail prompts and selected semantics. Collapse to the current detail with Back to its owner. Use AndroidX back dispatch for overlays, detail and root stacks in order. |
-| [#23](https://github.com/GeiserX/Archive-TG-iOS/issues/23) covered Back and titles with the demo banner. | Measure demo and connection banners in a column above navigation. Apply safe drawing, cutout and caption insets once. Give Exit Demo a 48 dp target and compact text with full TalkBack semantics. Keep bars opaque and interactive at maximum font scale. Test taps on Back, search and the first row. |
-| [#25](https://github.com/GeiserX/Archive-TG-iOS/issues/25) and [#31](https://github.com/GeiserX/Archive-TG-iOS/pull/31) replayed an obsolete scroll target. | Save the hit until a user scroll, then a stable visible ID and offset. Ignore transient empty measurements. Use the same ≤1 dp tolerance for deciding to relayout and discarding a pending target. Preserve interrupted placement until completed. Test 0.5, 1 and 1.5 dp changes. |
+| [#23](https://github.com/GeiserX/TG-Archive-iOS/issues/23) covered Back and titles with the demo banner. | Measure demo and connection banners in a column above navigation. Apply safe drawing, cutout and caption insets once. Give Exit Demo a 48 dp target and compact text with full TalkBack semantics. Keep bars opaque and interactive at maximum font scale. Test taps on Back, search and the first row. |
+| [#25](https://github.com/GeiserX/TG-Archive-iOS/issues/25) and [#31](https://github.com/GeiserX/TG-Archive-iOS/pull/31) replayed an obsolete scroll target. | Save the hit until a user scroll, then a stable visible ID and offset. Ignore transient empty measurements. Use the same ≤1 dp tolerance for deciding to relayout and discarding a pending target. Preserve interrupted placement until completed. Test 0.5, 1 and 1.5 dp changes. |
 | Rotating mixed-height threads could loop, drift or end in blank space. | Let the outer pane take its new bounds immediately. Keep `LazyListState` and stable keys. Observe settled size outside composition. Place once after measured rows exist and verify the target. Cancel obsolete placement on user input. Never continuously bind scroll to a row or trigger layout from a visibility callback. Test repeated rotations, paging and a search keyboard closing mid-open. |
 | A page can bring rows above the message a reader opened. Newer pages go by ID, and a higher ID can have an older date in a forum or an imported chat. | Hold the opened message where it is, whichever page arrives. After a scroll, hold the row in the middle of the screen. Set the position before the new rows are laid out. Test slow pages on both sides, topics, albums, tall rows and day headers. |
 | A photo or file closed when its cell left composition. | Host viewer and file actions above the list. Keep selection and playback position through recreation. Verify viewer stays open and content refits after returning to portrait. |
-| [#31](https://github.com/GeiserX/Archive-TG-iOS/pull/31) hid password and token after rotation. | Set `windowSoftInputMode="adjustResize"`. Consume scaffold padding and [IME insets](https://developer.android.com/develop/ui/compose/system/insets-ui) once with `imePadding()`. Give the scrollable form a measured viewport. Request visibility of the focused field with its buttons via `BringIntoViewRequester` after layout, keyed to focus, size and IME bottom. Ignore scroll offset so hand drags stay put. |
-| [#32](https://github.com/GeiserX/Archive-TG-iOS/pull/32) hid a second long paste. | Key visibility to the measured field height too. Bound Share link to one through four lines and make the field itself scroll if less height remains. Keep the caret visible. Pin Submit above the IME outside the scroll viewport when height is scarce. Test paste, turn, paste again on both sides at large text. |
-| [#38](https://github.com/GeiserX/Archive-TG-iOS/pull/38) addressed missing password paste. | Preserve system paste. Add an explicit paste button that trims only outer whitespace on that action. Add help and a show/hide button. Toggle masking on the same focused field so the selection and IME survive. Username Next focuses password. Password Go submits once. Disable correction and capitalization. |
+| [#31](https://github.com/GeiserX/TG-Archive-iOS/pull/31) hid password and token after rotation. | Set `windowSoftInputMode="adjustResize"`. Consume scaffold padding and [IME insets](https://developer.android.com/develop/ui/compose/system/insets-ui) once with `imePadding()`. Give the scrollable form a measured viewport. Request visibility of the focused field with its buttons via `BringIntoViewRequester` after layout, keyed to focus, size and IME bottom. Ignore scroll offset so hand drags stay put. |
+| [#32](https://github.com/GeiserX/TG-Archive-iOS/pull/32) hid a second long paste. | Key visibility to the measured field height too. Bound Share link to one through four lines and make the field itself scroll if less height remains. Keep the caret visible. Pin Submit above the IME outside the scroll viewport when height is scarce. Test paste, turn, paste again on both sides at large text. |
+| [#38](https://github.com/GeiserX/TG-Archive-iOS/pull/38) addressed missing password paste. | Preserve system paste. Add an explicit paste button that trims only outer whitespace on that action. Add help and a show/hide button. Toggle masking on the same focused field so the selection and IME survive. Username Next focuses password. Password Go submits once. Disable correction and capitalization. |
 
 Use `SavedStateHandle` or `rememberSaveable` for tab, list paths, folder, non-secret form mode, focused-field ID and scroll anchors.
 Scope everything to the active session. Restore only after validating the session identity.
@@ -342,7 +342,7 @@ This replaces Quick Look and the share sheet without broad storage access.
 
 ## Demo and languages
 
-F copies [DemoArchive](https://github.com/GeiserX/Archive-TG-iOS/tree/01c778d/TGArchive/Resources/DemoArchive)
+F copies [DemoArchive](https://github.com/GeiserX/TG-Archive-iOS/tree/01c778d/TGArchive/Resources/DemoArchive)
 verbatim into assets. The snapshot has 15 active chats, one archived chat, two folders, one forum,
 402 bundled messages and 45 media assets including three video stills.
 Read the supplied stats separately because the fixture is a subset of a synthetic archive.
@@ -358,8 +358,8 @@ Filter topics on `reply_to_top_id`. Search local message substrings across both 
 Return topic titles and ordinary message matches. This reproduces the iOS demo without requiring a search engine.
 Show the invented-data banner throughout the shell. Exit Demo or cold launch returns to Connect.
 
-H ports all 205 keys in each of [English](https://github.com/GeiserX/Archive-TG-iOS/tree/01c778d/TGArchive/Resources/en.lproj)
-and [Spanish](https://github.com/GeiserX/Archive-TG-iOS/tree/01c778d/TGArchive/Resources/es.lproj) to `res/values/strings.xml` and `res/values-es/strings.xml`.
+H ports all 205 keys in each of [English](https://github.com/GeiserX/TG-Archive-iOS/tree/01c778d/TGArchive/Resources/en.lproj)
+and [Spanish](https://github.com/GeiserX/TG-Archive-iOS/tree/01c778d/TGArchive/Resources/es.lproj) to `res/values/strings.xml` and `res/values-es/strings.xml`.
 Include the two InfoPlist purpose strings as Android LAN and export explanations.
 Keep the product name invariant. Translate platform-specific wording and use device-neutral language.
 Drop the format suffix from each iOS key. Replace dots with underscores and split camel case to lowercase snake case.
@@ -388,14 +388,14 @@ Run separate jobs so a slow emulator never forces a second build of unrelated wo
 
 - For every decoder run sanitized `fixtures/v9` JSON and an expected-equivalent `fixtures/v10` set. Mark synthetic compatibility variants separately. Test absent and null fields, mixed flags, ISO offsets, fractional and epoch values, large string IDs, nested malformed data, unknown kinds, poisoned rows and complete fixture coverage. Replace expected v10 fixtures with versioned Rust captures when available.
 - With MockWebServer exercise URL prefixes, plus encoding, both login bodies, cancellation, single submission, expiry, stale 401 bursts, offline logout, permission changes, 403, 404, 429 and 503. Verify a second image load sends If-None-Match, consumes 304 and refuses later denial. Include player ranges, cache clear, file cleanup and safe names.
-- Use coroutine virtual time and a request-start signal for search cancellation. Test equal dates, duplicate names, overlap, empty pages, offsets, highlight folding, UTF-16, deleted accounts, service tables, poll merging and resize thresholds. [iOS #35](https://github.com/GeiserX/Archive-TG-iOS/pull/35) showed why fixed sleeps race a slow runner.
+- Use coroutine virtual time and a request-start signal for search cancellation. Test equal dates, duplicate names, overlap, empty pages, offsets, highlight folding, UTF-16, deleted accounts, service tables, poll merging and resize thresholds. [iOS #35](https://github.com/GeiserX/TG-Archive-iOS/pull/35) showed why fixed sleeps race a slow runner.
 - Each screen gets Compose tests for successful, empty, loading, failure and retry states where applicable. Cover wrong login, disabled downloads, sign-out, folder selection, topics, all cell kinds, viewer dismissal, settings and links. Verify font scale, both languages, dark appearance and Back. Use semantics and visible bounds so a test cannot tap through navigation chrome.
 - Run 12 portrait/landscape cycles alternating sides with the IME up. Check focus and full field bounds after settling and a second later. Paste twice, reveal the password and drag by hand. Check the caret on exceptionally short screens. Verify thread anchors through repeated resizes and rotation mid-load. A measured stall may be logged. Never excuse occlusion or persistent focus loss.
-- Start the bundled demo with network forbidden. Read every chat to the top. Exercise a forum, archived row, poll, location, sticker, photo zoom, document, voice and round video using actual bundled files. Verify playback advances. Search, open a hit, load in both directions, jump to latest, clear cache and exit. Relaunch into Connect. [iOS #36](https://github.com/GeiserX/Archive-TG-iOS/pull/36) exposed the danger of testing only image thumbnails.
+- Start the bundled demo with network forbidden. Read every chat to the top. Exercise a forum, archived row, poll, location, sticker, photo zoom, document, voice and round video using actual bundled files. Verify playback advances. Search, open a hit, load in both directions, jump to latest, clear cache and exit. Relaunch into Connect. [iOS #36](https://github.com/GeiserX/TG-Archive-iOS/pull/36) exposed the danger of testing only image thumbnails.
 
 ### Retry and proof gates
 
-Follow [iOS #33](https://github.com/GeiserX/Archive-TG-iOS/pull/33) and the [result gate](https://github.com/GeiserX/Archive-TG-iOS/blob/01c778d/scripts/gate-test-results.sh).
+Follow [iOS #33](https://github.com/GeiserX/TG-Archive-iOS/pull/33) and the [result gate](https://github.com/GeiserX/TG-Archive-iOS/blob/01c778d/scripts/gate-test-results.sh).
 The iOS gate retries each failed UI test once. The Android scaffold can classify emulator stalls separately.
 Keep the scaffold’s stricter `scripts/ui-test-gate.sh` rule. Retry the affected profile once on a fresh emulator only
 when boot never reached the test script or the device log confirms a stall with no failed tests.

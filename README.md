@@ -61,7 +61,7 @@ cd Archive-TG-Android
 ## Related projects
 
 - [Archive-TG](https://github.com/GeiserX/Archive-TG): the server that backs up your chats.
-- [Archive-TG-iOS](https://github.com/GeiserX/Archive-TG-iOS): the same reader for iPhone and iPad.
+- [Archive-TG-iOS](https://github.com/GeiserX/TG-Archive-iOS): the same reader for iPhone and iPad.
 
 ## Useful tools & discounts
 

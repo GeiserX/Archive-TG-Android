@@ -2,7 +2,7 @@
 
 Archive TG for Android is the read-only phone and tablet client for a self-hosted
 [Archive-TG](https://github.com/GeiserX/Archive-TG) server. Kotlin and Jetpack Compose.
-It is the Android counterpart of [Archive-TG-iOS](https://github.com/GeiserX/Archive-TG-iOS) and
+It is the Android counterpart of [Archive-TG-iOS](https://github.com/GeiserX/TG-Archive-iOS) and
 aims for the same features. The design the code follows is [docs/DESIGN.md](docs/DESIGN.md), the
 feature map against the iOS app is [docs/PARITY.md](docs/PARITY.md), and the server routes the app
 uses are in [docs/API.md](docs/API.md). Read them before changing anything.

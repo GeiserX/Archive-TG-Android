@@ -1,7 +1,7 @@
 # iOS parity checklist
 
 Each row describes one acceptance check. See [design and owners](DESIGN.md) and [wire contract](API.md).
-iOS paths start at [TGArchive](https://github.com/GeiserX/Archive-TG-iOS/tree/01c778d/TGArchive).
+iOS paths start at [TGArchive](https://github.com/GeiserX/TG-Archive-iOS/tree/01c778d/TGArchive).
 Android Kotlin paths start at `app/src/main/java/io/github/geiserx/tgarchive/`.
 Android resource paths start at `app/src/main/`. Android tests, scripts and workflows use repository paths.
 The lane built the Android destination. An Android equivalent may use a different platform control.
