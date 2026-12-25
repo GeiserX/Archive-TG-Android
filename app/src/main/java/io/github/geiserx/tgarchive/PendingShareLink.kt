@@ -26,10 +26,9 @@ class PendingShareLink {
         private set
 
     fun offer(shared: SharedLink) {
-        announced = false
         when (shared) {
-            is SharedLink.Link -> { link = shared.url; problem = null }
-            // An earlier link that waits is still good.
+            is SharedLink.Link -> { link = shared.url; problem = null; announced = false }
+            // An earlier link that waits is still good, and the reader may know about it already.
             is SharedLink.Unusable -> problem = shared.error
         }
     }

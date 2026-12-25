@@ -16,6 +16,7 @@ class PendingShareLinkTest {
         assertEquals(ApiError.InvalidLink, pending.problem)
         pending.dismissProblem()
         assertNull(pending.problem)
+        assertTrue("the reader heard about that link already", pending.announced)
     }
 
     @Test fun aNewLinkReplacesTheOldOneAndIsAnnouncedAgain() {
