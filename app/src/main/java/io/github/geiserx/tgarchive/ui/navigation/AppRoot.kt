@@ -52,6 +52,7 @@ import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionStore
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
+import io.github.geiserx.tgarchive.ui.shared.waitSeconds
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -146,6 +147,7 @@ fun AppRoot(
                 }
                 key(loginKey) {
                     val session = current.session
+                    val mayRetry = problem?.canRetry == true && problem.waitSeconds() == 0L
                     Box(Modifier.fillMaxSize().testTag(RootTags.READY)) {
                         ArchiveShell(
                             session = session,
@@ -155,7 +157,7 @@ fun AppRoot(
                             connectionProblem = problem?.message(),
                             onDismissConnectionProblem = store::dismissConnectionProblem,
                             onRetryConnectionProblem = { retry { store.retryVerification() } }
-                                .takeIf { problem?.canRetry == true },
+                                .takeIf { mayRetry },
                             retryingConnectionProblem = retrying,
                             onExitDemo = { scope.launch { store.signOut() } },
                         )

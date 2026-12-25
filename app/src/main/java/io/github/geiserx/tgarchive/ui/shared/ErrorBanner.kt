@@ -16,6 +16,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -32,9 +37,11 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.canRetry
 import io.github.geiserx.tgarchive.api.message
+import io.github.geiserx.tgarchive.media.formatPlaybackTime
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
+import kotlinx.coroutines.delay
 
 /**
  * One error sentence at the top of a screen, with an optional Retry and an
@@ -46,7 +53,8 @@ import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
  * Pass null for an action the screen does not offer. A cancelled request is
  * not an error: the caller shows no banner for it. With [good] it says that
  * something worked, with a check mark instead of the warning sign. While
- * [retrying], progress takes the place of Retry.
+ * [retrying], progress takes the place of Retry. For [wait] seconds, Retry only
+ * counts down: the server asked for that pause.
  *
  * At large font scales the actions move under the sentence, so the sentence
  * keeps the full width and Retry stays a full-size target.
@@ -59,6 +67,7 @@ fun ErrorBanner(
     onDismiss: (() -> Unit)? = null,
     good: Boolean = false,
     retrying: Boolean = false,
+    wait: Long = 0,
 ) {
     val stacked = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     Surface(
@@ -81,7 +90,7 @@ fun ErrorBanner(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BannerActions(onRetry, onDismiss, retrying)
+                    BannerActions(onRetry, onDismiss, retrying, wait)
                 }
             }
         } else {
@@ -90,16 +99,30 @@ fun ErrorBanner(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BannerMessage(message, good, Modifier.weight(1f).padding(vertical = 8.dp))
-                BannerActions(onRetry, onDismiss, retrying)
+                BannerActions(onRetry, onDismiss, retrying, wait)
             }
         }
     }
 }
 
-/** The banner of [error], with a Retry only where the same try can work. */
+/** The banner of [error], with a Retry only where the same try can work, and only once the server takes it. */
 @Composable
 fun ErrorBanner(error: ApiError, onRetry: (() -> Unit)?, modifier: Modifier = Modifier, message: String = error.message()) =
-    ErrorBanner(message, modifier, onRetry = onRetry.takeIf { error.canRetry })
+    ErrorBanner(message, modifier, onRetry = onRetry.takeIf { error.canRetry }, wait = error.waitSeconds())
+
+/** The seconds left of the pause the server asked for with this error, counting down to 0. */
+@Composable
+internal fun ApiError?.waitSeconds(): Long {
+    val until = (this as? ApiError.TooManyRequests)?.until ?: return 0
+    var now by remember(until) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(until) {
+        while (now < until) {
+            delay(minOf(until - now, 1_000))
+            now = System.currentTimeMillis()
+        }
+    }
+    return (until - now + 999).coerceAtLeast(0) / 1_000
+}
 
 /** Test tags, so every lane's tests find the banner the same way. */
 object ErrorBannerTags {
@@ -134,7 +157,7 @@ private fun BannerMessage(message: String, good: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun BannerActions(onRetry: (() -> Unit)?, onDismiss: (() -> Unit)?, retrying: Boolean) {
+private fun BannerActions(onRetry: (() -> Unit)?, onDismiss: (() -> Unit)?, retrying: Boolean, wait: Long) {
     if (retrying) {
         Box(Modifier.size(ArchiveDimens.minTouchTarget).testTag(ErrorBannerTags.RETRYING), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(Modifier.size(24.dp))
@@ -142,11 +165,16 @@ private fun BannerActions(onRetry: (() -> Unit)?, onDismiss: (() -> Unit)?, retr
     } else if (onRetry != null) {
         TextButton(
             onClick = onRetry,
+            enabled = wait == 0L,
             modifier = Modifier
                 .widthIn(min = ArchiveDimens.minTouchTarget)
                 .testTag(ErrorBannerTags.RETRY),
         ) {
-            Text(stringResource(R.string.banner_retry), fontWeight = FontWeight.SemiBold)
+            Text(
+                if (wait == 0L) stringResource(R.string.banner_retry)
+                else stringResource(R.string.banner_retry_in, formatPlaybackTime(wait * 1_000).orEmpty()),
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
     if (onDismiss != null) {

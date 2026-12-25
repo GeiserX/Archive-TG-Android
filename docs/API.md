@@ -69,7 +69,8 @@ Treat `{"detail":"…"}` as optional. A validation error may have an array in `d
 | 401 from an active session, including image, avatar, range or file | End that generation once. Wipe locally and return to Sign In. Ignore late failures from older generations. A probe has no session to end. |
 | 403 | Show downloads disabled for media or access denied elsewhere. Keep login. Never substitute cached bytes. |
 | 404 | Probe means wrong server. Chat detail, topics or messages mean unavailable or hidden. Close affected content and refresh lists. An absent file or thumbnail only changes its cell. |
-| 429 | Explain the shared budget of 15 account and token attempts per client address per five minutes. Ask the user to wait about five minutes. Disable both methods for 60 s. Never resubmit on a timer. |
+| 429 on either login POST, or on the check right after it | Explain the shared budget of 15 account and token attempts per client address per five minutes. Ask the user to wait about five minutes. Disable both methods for 60 s. Never resubmit on a timer. |
+| 429 elsewhere | Say that the server gets too many requests, and offer Retry. With `Retry-After`, Retry counts down first. This never starts the sign-in wait. |
 | 503 or 500 with `detail` equal to `Database not available` | Show database unavailable and Retry. A configuration failure or `setup_required` shows setup help instead. |
 | Other failures, including unexpected redirects | Show status or connection error and manual Retry when useful. Never echo server text. |
 | Timeout, TLS, remote HTTP, offline, unreadable JSON | Separate localized messages. Retain a restored session and show a dismissible warning. Render screen-level retry too. Suppress cancellation. |

@@ -168,7 +168,7 @@ class HttpArchiveApiTest {
         failure(ApiError.SetupRequired) { api.login("reader", "p") }
         api.active = true
         for ((code, error) in mapOf(400 to ApiError.InvalidRequest, 422 to ApiError.InvalidRequest,
-            403 to ApiError.AccessDenied, 404 to ApiError.NotFound, 429 to ApiError.RateLimited,
+            403 to ApiError.AccessDenied, 404 to ApiError.NotFound, 429 to ApiError.TooManyRequests(),
             500 to ApiError.Http(500), 503 to ApiError.DatabaseUnavailable)) {
             answer("html", code)
             failure(error) { api.stats() }
@@ -179,6 +179,23 @@ class HttpArchiveApiTest {
             failure(ApiError.SessionEnded) { api.stats() }
         }
         assertEquals(1, ended.get())
+    }
+
+    @Test fun aBusyServerIsNotTooManySignIns() = runBlocking {
+        val before = System.currentTimeMillis()
+        answer("{}", 429, "Retry-After", "90")
+        val error = try {
+            api.stats()
+            null
+        } catch (failure: ArchiveException) {
+            failure.error
+        }
+        val wait = checkNotNull((error as ApiError.TooManyRequests).until) - before
+        assertTrue("$wait", wait in 90_000..120_000)
+        answer("{}", 429, "Retry-After", "90")
+        failure(ApiError.RateLimited) { api.login("reader", "p") }
+        answer(code = 429)
+        failure(ApiError.RateLimited) { api.tokenLogin("demo") }
     }
 
     /** Leaves five connections in the pool that the server has closed since, as after a while in the background. */

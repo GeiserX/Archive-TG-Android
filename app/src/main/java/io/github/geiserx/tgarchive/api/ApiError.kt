@@ -19,7 +19,11 @@ sealed interface ApiError {
     data object AccessDenied : ApiError
     data object DownloadsDisabled : ApiError
     data object NotFound : ApiError
+    /** Too many sign-ins. Both ways to sign in wait. */
     data object RateLimited : ApiError
+
+    /** Too many requests of another kind. The server takes the next one after [until] (epoch milliseconds), when it said so. */
+    data class TooManyRequests(val until: Long? = null) : ApiError
     data object DatabaseUnavailable : ApiError
     data object Timeout : ApiError
     data object Tls : ApiError
@@ -37,7 +41,9 @@ val ApiError.canRetry: Boolean
     get() = when (this) {
         ApiError.Offline, ApiError.Timeout, ApiError.NoHttps, ApiError.DatabaseUnavailable,
         ApiError.Decoding, ApiError.Storage, ApiError.LocalNetworkDenied -> true
-        is ApiError.Http -> status >= 500
+        // 408: the server gave up on a slow request.
+        is ApiError.Http -> status >= 500 || status == 408
+        is ApiError.TooManyRequests -> true
         else -> false
     }
 

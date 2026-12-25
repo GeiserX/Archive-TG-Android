@@ -8,6 +8,7 @@ import javax.net.ssl.SSLException
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.Headers
 
 internal enum class Operation { GET, CHECK, PASSWORD, TOKEN, LOGOUT }
 internal class PublicAddress : UnknownHostException()
@@ -22,7 +23,15 @@ internal fun IOException.failure() = when (this) {
     else -> ApiError.Offline
 }
 
-internal fun statusError(status: Int, operation: Operation, body: String): ApiError = when (status) {
+/** When a `Retry-After` header, seconds or a date, lets the next request through. Null when there is none to wait for. */
+internal fun retryAt(headers: Headers, now: Long = System.currentTimeMillis()): Long? {
+    val value = headers["Retry-After"]?.trim() ?: return null
+    val seconds = value.toLongOrNull()
+    val at = if (seconds != null) now + seconds.coerceIn(0, 366L * 24 * 3600) * 1000 else headers.getDate("Retry-After")?.time
+    return at?.takeIf { it > now }
+}
+
+internal fun statusError(status: Int, operation: Operation, body: String, retryAt: Long? = null): ApiError = when (status) {
     400, 422 -> ApiError.InvalidRequest
     401 -> when (operation) {
         Operation.PASSWORD -> ApiError.WrongCredentials
@@ -31,7 +40,7 @@ internal fun statusError(status: Int, operation: Operation, body: String): ApiEr
     }
     403 -> ApiError.AccessDenied
     404 -> if (operation == Operation.CHECK) ApiError.WrongServer else ApiError.NotFound
-    429 -> ApiError.RateLimited
+    429 -> if (operation == Operation.PASSWORD || operation == Operation.TOKEN) ApiError.RateLimited else ApiError.TooManyRequests(retryAt)
     500, 503 -> {
         val detail = try {
             val json = ArchiveDecoder.json.parseToJsonElement(body) as? JsonObject

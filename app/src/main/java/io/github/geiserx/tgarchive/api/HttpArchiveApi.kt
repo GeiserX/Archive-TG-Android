@@ -180,7 +180,7 @@ class HttpArchiveApi internal constructor(
                                     Result.failure(CancellationException("Session closed"))
                                 it.code != 200 -> {
                                     val detail = if (it.code == 500 || it.code == 503) it.peekBody(4096).string() else ""
-                                    Result.failure(ArchiveException(statusError(it.code, operation, detail)))
+                                    Result.failure(ArchiveException(statusError(it.code, operation, detail, retryAt(it.headers))))
                                 }
                                 else -> Result.success(it.body.string())
                             }

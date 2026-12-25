@@ -9,6 +9,7 @@
     <string name="api_error_access_denied">This login does not have access to that.</string>
     <string name="api_error_not_found">This chat is no longer available to this login.</string>
     <string name="api_error_rate_limited">Too many sign-in attempts from your network. Wait about 5 minutes.</string>
+    <string name="api_error_too_many_requests">Your server is getting too many requests. Wait a moment, then try again.</string>
     <string name="api_error_bad_request">Your server did not accept this request.</string>
     <string name="api_error_setup_required">Your server has no login mode configured.</string>
     <string name="api_error_server_unavailable">Your server can\'t reach its database.</string>
@@ -20,6 +21,7 @@
     <string name="api_error_certificate">This device doesn\'t trust your server\'s certificate. Your server needs a certificate from a public authority, such as Let\'s Encrypt.</string>
     <string name="api_error_offline">Can\'t reach your server. Check your connection, and that your server is on.</string>
     <string name="api_error_decoding">Your server sent an answer this version can\'t read.</string>
+    <string name="api_error_storage">Archive TG couldn\'t read or save its data on this device. Check the free space and try again, or close the app and open it again.</string>
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Enter your server\'s address, like archive.example.com, or paste a share link.</string>
     <string name="session_error_proxy_auth_unsupported">Proxy sign-in isn\'t supported in this version.</string>
@@ -30,6 +32,7 @@
     <string name="root_clear_failed_title">Your saved login is still on this device</string>
     <string name="root_clear_failed_message">Archive TG couldn\'t delete your saved login from this device. Until it\'s deleted, opening the app again could sign you back in. Try again.</string>
     <string name="banner_retry">Retry</string>
+    <string name="banner_retry_in">Retry in %1$s</string>
     <string name="banner_dismiss">Close</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_back">Back</string>
@@ -71,9 +74,9 @@
     <string name="signin_token_prompt">Share link or token</string>
     <string name="signin_token_footer">Paste the whole link or only its token.</string>
     <string name="signin_submit">Sign In</string>
-    <string name="signin_footer_one_session">Archive TG keeps one session on your server and ends it when you sign out, so it never pushes out your browser\'s session.</string>
+    <string name="signin_footer_one_session">Archive TG keeps one session on your server and asks the server to end it when you sign out, so it never pushes out your browser\'s session.</string>
     <string name="signin_notice_expired">Your session expired. Sign in again.</string>
-    <string name="signin_notice_local_sign_out">Your server couldn\'t be reached while signing out, so its session stays open there until it expires.</string>
+    <string name="signin_notice_local_sign_out">Archive TG couldn\'t confirm the sign-out with your server. The session may stay open there until it expires.</string>
     <!-- Tabs. -->
     <string name="tab_chats">Chats</string>
     <string name="tab_search">Search</string>
@@ -120,7 +123,7 @@
     <string name="settings_about">About</string>
     <string name="settings_sign_out">Sign Out</string>
     <string name="settings_sign_out_confirm_title">Sign out of this server?</string>
-    <string name="settings_sign_out_confirm_message">Archive TG ends its session on your server and removes your login, its cache and temporary file copies from this device. Your server address and username stay to fill in next time. Files you saved elsewhere stay where you saved them.</string>
+    <string name="settings_sign_out_confirm_message">Archive TG asks your server to end the session, and removes your login, its cache and temporary file copies from this device. Your server address and username stay to fill in next time. Files you saved elsewhere stay where you saved them.</string>
     <string name="settings_disconnect">Disconnect</string>
     <string name="settings_disconnect_confirm_title">Disconnect from this server?</string>
     <string name="settings_disconnect_confirm_message">Archive TG removes its cache and temporary file copies from this device. Your server address stays to fill in next time. Files you saved elsewhere stay where you saved them.</string>
@@ -272,7 +275,7 @@
     <string name="media_save_as">Save As…</string>
     <string name="media_saved">Saved: %1$s</string>
     <string name="media_saved_unnamed">Saved</string>
-    <string name="media_saved_copy_note">A copy you save stays on your device after you sign out.</string>
+    <string name="media_saved_copy_note">A copy you save stays where you saved it after you sign out.</string>
     <!-- iPad: the detail column before a chat is open -->
     <string name="split_chats_empty_title">Choose a Chat</string>
     <string name="split_chats_empty_message">Pick a chat from the list to read it here.</string>
@@ -280,5 +283,5 @@
     <string name="split_search_empty_message">Open a result to read it in its chat, at the message.</string>
 
     <!-- Android explanations ported from InfoPlist.strings. -->
-    <string name="local_network_permission_explanation">Archive TG connects to your archive server when you enter an address on your local network.</string>
+    <string name="local_network_permission_explanation">This server is on your local network, and Android doesn\'t let Archive TG connect to it. Tap Retry and allow it. If Android doesn\'t ask, allow it under Permissions in this app\'s Android settings.</string>
 </resources>
