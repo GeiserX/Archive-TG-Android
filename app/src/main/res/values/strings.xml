@@ -14,7 +14,7 @@
     <string name="api_error_server_unavailable">Your server can\'t reach its database.</string>
     <string name="api_error_server">Your server has a problem (error %1$d). Try again in a few minutes. If it goes on, check the server.</string>
     <string name="api_error_status">Your server answered with an error (%1$d).</string>
-    <string name="api_error_not_an_archive_server">This does not look like a Telegram-Archive server.</string>
+    <string name="api_error_not_an_archive_server">This does not look like an Archive-TG server.</string>
     <string name="api_error_https_required">Remote servers need https. Put your server behind a reverse proxy with a certificate.</string>
     <string name="api_error_timed_out">Your server took too long to answer.</string>
     <string name="api_error_certificate">This device doesn\'t trust your server\'s certificate. Your server needs a certificate from a public authority, such as Let\'s Encrypt.</string>
@@ -34,8 +34,8 @@
     <string name="common_cancel">Cancel</string>
     <string name="common_back">Back</string>
     <!-- Connect screen. -->
-    <string name="connect_intro">Archive TG reads the backups of Telegram-Archive, an open source server you run yourself. Enter its address to read your archive here.</string>
-    <string name="connect_docs">What is Telegram-Archive?</string>
+    <string name="connect_intro">Archive TG reads the backups of Archive-TG, an open source server you run yourself. Enter its address to read your archive here.</string>
+    <string name="connect_docs">What is Archive-TG?</string>
     <string name="connect_address_label">Server address</string>
     <string name="connect_address_prompt">archive.example.com</string>
     <string name="connect_address_footer">The address you open your archive at in a browser. Remote servers need https; plain http works only on your local network.</string>
@@ -127,7 +127,7 @@
     <!-- About. -->
     <string name="about_title">About</string>
     <string name="about_version">Version %1$s</string>
-    <string name="about_disclaimer">Archive TG is part of the open-source Telegram-Archive project and is independent of Telegram. It reads backups made by Telegram-Archive, a server you run yourself, which uses the Telegram API.</string>
+    <string name="about_disclaimer">Archive TG is part of the open-source Archive-TG project and is independent of Telegram. It reads backups made by Archive-TG, a server you run yourself, which uses the Telegram API.</string>
     <string name="about_privacy">Privacy Policy</string>
     <string name="about_source">Source Code</string>
     <string name="about_license">License (GPL-3.0-or-later)</string>

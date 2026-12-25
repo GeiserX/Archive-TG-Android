@@ -21,5 +21,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TG-Archive-Android"
+rootProject.name = "Archive-TG-Android"
 include(":app")

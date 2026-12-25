@@ -111,7 +111,7 @@ internal fun ConnectForm(
                 )
                 Text(stringResource(R.string.connect_intro), style = MaterialTheme.typography.bodyLarge, color = muted)
                 TextButton(
-                    onClick = { open("https://github.com/GeiserX/Telegram-Archive") },
+                    onClick = { open("https://github.com/GeiserX/Archive-TG") },
                     contentPadding = PaddingValues(vertical = 8.dp),
                 ) { Text(stringResource(R.string.connect_docs)) }
             }
@@ -135,7 +135,7 @@ internal fun ConnectForm(
                     ErrorBanner(error, onRetry = submit, message = error.message(connecting = true))
                     if (error == ApiError.SetupRequired) {
                         TextButton(onClick = {
-                            open("https://github.com/GeiserX/Telegram-Archive/blob/main/docs/viewer/access.md")
+                            open("https://github.com/GeiserX/Archive-TG/blob/main/docs/viewer/access.md")
                         }) { Text(stringResource(R.string.connect_setup_docs)) }
                     }
                 }

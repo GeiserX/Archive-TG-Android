@@ -11,7 +11,7 @@
     <string name="api_error_server_unavailable">Tu servidor no puede conectar con su base de datos.</string>
     <string name="api_error_server">Tu servidor tiene un problema (error %1$d). Vuelve a intentarlo en unos minutos. Si continúa, revisa el servidor.</string>
     <string name="api_error_status">Tu servidor ha respondido con un error (%1$d).</string>
-    <string name="api_error_not_an_archive_server">Esto no parece un servidor de Telegram-Archive.</string>
+    <string name="api_error_not_an_archive_server">Esto no parece un servidor de Archive-TG.</string>
     <string name="api_error_https_required">Los servidores remotos necesitan https. Pon tu servidor detrás de un proxy inverso con certificado.</string>
     <string name="api_error_timed_out">Tu servidor ha tardado demasiado en responder.</string>
     <string name="api_error_certificate">Este dispositivo no confía en el certificado de tu servidor. Tu servidor necesita un certificado de una autoridad pública, como Let\'s Encrypt.</string>
@@ -31,8 +31,8 @@
     <string name="common_cancel">Cancelar</string>
     <string name="common_back">Atrás</string>
     <!-- Connect screen. -->
-    <string name="connect_intro">Archive TG lee las copias de Telegram-Archive, un servidor de código abierto que instalas tú. Escribe su dirección para leer aquí tu archivo.</string>
-    <string name="connect_docs">¿Qué es Telegram-Archive?</string>
+    <string name="connect_intro">Archive TG lee las copias de Archive-TG, un servidor de código abierto que instalas tú. Escribe su dirección para leer aquí tu archivo.</string>
+    <string name="connect_docs">¿Qué es Archive-TG?</string>
     <string name="connect_address_label">Dirección del servidor</string>
     <string name="connect_address_prompt">archive.example.com</string>
     <string name="connect_address_footer">La dirección con la que abres tu archivo en el navegador. Los servidores remotos necesitan https; http sin cifrar solo funciona en tu red local.</string>
@@ -124,7 +124,7 @@
     <!-- About. -->
     <string name="about_title">Acerca de</string>
     <string name="about_version">Versión %1$s</string>
-    <string name="about_disclaimer">Archive TG forma parte del proyecto de código abierto Telegram-Archive y es independiente de Telegram. Lee copias de seguridad hechas por Telegram-Archive, un servidor que instalas tú, que usa la API de Telegram.</string>
+    <string name="about_disclaimer">Archive TG forma parte del proyecto de código abierto Archive-TG y es independiente de Telegram. Lee copias de seguridad hechas por Archive-TG, un servidor que instalas tú, que usa la API de Telegram.</string>
     <string name="about_privacy">Política de privacidad</string>
     <string name="about_source">Código fuente</string>
     <string name="about_license">Licencia (GPL-3.0-or-later)</string>

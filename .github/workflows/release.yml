@@ -130,7 +130,7 @@ jobs:
 
       # Build provenance for the two files the release ships, signed keyless
       # with a certificate that names this workflow. A user checks a download
-      # with: gh attestation verify tg-archive-X.Y.Z.apk -R GeiserX/TG-Archive-Android
+      # with: gh attestation verify tg-archive-X.Y.Z.apk -R GeiserX/Archive-TG-Android
       - name: Attest the APK and the AAB
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:

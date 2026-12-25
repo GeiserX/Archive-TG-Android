@@ -77,11 +77,11 @@ import kotlinx.coroutines.withContext
 
 /** Links Settings and About open in the browser. */
 object SettingsLinks {
-    const val TELEGRAM_ARCHIVE = "https://github.com/GeiserX/Telegram-Archive"
+    const val TELEGRAM_ARCHIVE = "https://github.com/GeiserX/Archive-TG"
     const val IOS_APP = "https://github.com/GeiserX/TG-Archive-iOS"
-    const val PRIVACY = "https://github.com/GeiserX/TG-Archive-Android/blob/main/PRIVACY.md"
-    const val SOURCE = "https://github.com/GeiserX/TG-Archive-Android"
-    const val LICENSE = "https://github.com/GeiserX/TG-Archive-Android/blob/main/LICENSE"
+    const val PRIVACY = "https://github.com/GeiserX/Archive-TG-Android/blob/main/PRIVACY.md"
+    const val SOURCE = "https://github.com/GeiserX/Archive-TG-Android"
+    const val LICENSE = "https://github.com/GeiserX/Archive-TG-Android/blob/main/LICENSE"
 }
 
 object SettingsTags {
