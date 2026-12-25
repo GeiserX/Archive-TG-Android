@@ -1,21 +1,21 @@
-Archive TG is the reader for the chat backup kept by Archive-TG, the open-source server you run yourself. Enter your server's address, sign in with a viewer account or paste a share link, and read your backed-up chats natively on your Android phone or tablet.
+Archive TG is the reader for the chat backup kept by Archive-TG, the open-source server you run yourself. Enter your server's address, and sign in with a viewer account or a share link if your server asks for one. Then read your backed-up chats natively on your Android phone or tablet.
 
 <b>What you can do</b>
 • Browse your chat list with previews, folders, archived chats and forum topics.
 • Read every thread the way the archive kept it: text formatting, replies, forwards, reactions, polls, locations, contacts, stickers, pinned messages, and marks on messages that were edited or deleted after they were saved.
 • Open photos full screen with zoom, play videos, round videos, voice notes and audio, and read voice note transcripts.
 • Open documents in the app you choose and share files, when your login allows downloads.
-• Search every message you can see and jump to the hit inside its chat.
+• Search the messages you can see and jump to the hit inside its chat. Your server needs its search index for this.
 • Phones, foldables and tablets, in portrait and landscape, with a dark theme.
 
 <b>Private by design</b>
-• The app talks only to the server you enter. It sends nothing to the developer or to anyone else.
+• The app talks only to the server you enter. It sends nothing to the developer. Links, locations and files open in another app only when you choose to.
 • No accounts of its own, no ads, no analytics, no tracking, no Google Play Services.
 • Your session is encrypted on this device with the Android Keystore. Signing out clears it and the cache from the device and requests server logout; if the server cannot be reached or logout fails, the server session may remain active.
 • Read-only: the app never changes your archive.
 
 <b>What you need</b>
-An Archive-TG server you run yourself, reachable over https (or plain http on your local network), with a viewer account or a share link. Setup guide: https://github.com/GeiserX/Archive-TG
+An Archive-TG server you run yourself, reachable over https (or plain http on your local network), with a viewer account or a share link unless it is open without a login. Setup guide: https://github.com/GeiserX/Archive-TG
 To look around first, tap Try the Demo on the first screen: it opens an invented archive built into the app, with no server.
 
 <b>Open source</b>

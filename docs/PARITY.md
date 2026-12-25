@@ -30,7 +30,7 @@ Status: Done, Partial (what is missing), or Not planned (why). Checked against `
 | Verify before saving, release failed candidate, prefer check role and restrictions. Replace an existing login only after teardown. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
 | Wrong credentials and invalid links have separate messages. After 429 show five-minute advice and disable submission for 60 seconds. | `Features/SignIn/SignInModel.swift`, `API/APIError.swift` | `feature/signin/SignInViewModel.kt` | A | Done |
 | End once on protected 401 including files. Ignore stale clients. Preserve session on 403, 404, 429, 503 and offline. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
-| Five-second best-effort logout. Wipe on every exit. Account returns to Sign In with local-only notice if offline. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
+| Five-second best-effort logout. Wipe on every exit. Account returns to Sign In, with a notice when the server did not confirm the logout. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
 | Disconnect an open server locally. Exit Demo returns to Connect without logout. Wait for cleanup before re-entry. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
 
 ## Networking and shared presentation
@@ -125,8 +125,8 @@ Status: Done, Partial (what is missing), or Not planned (why). Checked against `
 | iOS feature | iOS file(s) | Android screen or file | Lane | Status |
 |---|---|---|---|---|
 | Authenticated thumbnails, avatars and originals. Coalesce identical requests. Cancel the last abandoned load. Downsample off main. | `Media/MediaLoader.swift`, `Media/RemoteImage.swift` | `ui/navigation/SessionImages.kt` | D | Done (one download per file at a time; the pictures that waited revalidate it through the HTTP cache) |
-| Private disk cache. Revalidate each reuse with If-None-Match. Reuse 304 bytes and key decoded pixels by size and ETag only after validation. | `Media/MediaLoader.swift`, `API/APIClient.swift` | `ui/navigation/SessionImages.kt` | D | Done (no decoded-pixel cache: the memory cache is off, so every reuse revalidates) |
-| Loading, missing or undecodable, disabled and failed states. Route protected 401 to current session only. Never show stale images. | `Media/RemoteImage.swift`, `Media/MediaLoader.swift` | `feature/thread/cells/PictureCells.kt`, `ui/shared/Avatar.kt` | D | Done |
+| Private disk cache. Revalidate each reuse with If-None-Match. Reuse 304 bytes and key decoded pixels by size and ETag only after validation. | `Media/MediaLoader.swift`, `API/APIClient.swift` | `ui/navigation/SessionImages.kt` | D | Done (decoded pictures are not kept, so every reuse revalidates. Avatars are the exception: up to 16 MiB of them stay in memory for the session) |
+| Loading, missing or undecodable, disabled and failed states. Route protected 401 to current session only. Never show stale images. | `Media/RemoteImage.swift`, `Media/MediaLoader.swift` | `feature/thread/cells/PictureCells.kt`, `ui/shared/Avatar.kt` | D | Done (an avatar that showed once also shows while it loads again or the server does not answer, until the server refuses it) |
 | Same cookie and URL prefix for streaming, range seeks, anonymous playback and local demo assets. Separate unavailable codec from network failure. | `Media/PlayerFactory.swift` | `media/ExoPlayerEngine.kt`, `media/MediaPolicy.kt` | D | Done |
 | One active sound. Pause previous on takeover. Cancel preparation, resume, update progress, reset at end and stop on disposal. | `Features/Media/AudioPlayback.swift` | `media/SharedPlayback.kt` | D | Done |
 | Full-screen black viewer, Done, permission-gated Share, pause inline sound, thumbnail preview, loading and original failure states. | `Features/Media/MediaViewer.swift` | `feature/media/MediaViewer.kt` | D | Done |
@@ -134,7 +134,7 @@ Status: Done, Partial (what is missing), or Not planned (why). Checked against `
 | Start video or round note with player controls. Loop animations silently. Release on exit. Handle playback 401. | `Features/Media/MediaViewer.swift` | `feature/media/ViewerPages.kt` | D | Done |
 | Revalidate every file open. Safe components and basename, temporary download, replacement, cancellation and wipe on cache clear or exit. | `Media/FileStore.swift` | `media/MediaFiles.kt` | D | Done |
 | Replace Quick Look with read-only Android document open. Handle missing app, missing file, disabled downloads and errors. | `Features/Chat/Cells/DocumentCell.swift`, `Features/Chat/ChatView.swift` | `media/MediaFileActions.kt` | D | Done |
-| Lazy original, preview title and thumbnail or icon, MIME then extension fallback, chooser, temporary read grant and Save As. | `Features/Media/SharedMediaFile.swift` | `media/MediaFileActions.kt` | D | Done (Save As in the viewer and on a long press of a document). Unlike iOS, Share downloads the whole original before the chooser opens, so a cancelled share has still downloaded it |
+| Lazy original, preview title and thumbnail or icon, MIME then extension fallback, chooser, temporary read grant and Save As. | `Features/Media/SharedMediaFile.swift` | `media/MediaFileActions.kt` | D | Done (Save As in the viewer, and in a chat with the download button or a long press of a document). Unlike iOS, Share downloads the whole original before the chooser opens, so a cancelled share has still downloaded it |
 | Keep viewer or document handoff outside disposable rows. Retain selection through rotation and collapse. | `Features/Chat/ChatView.swift`, `Features/Media/MediaViewer.swift` | `ui/navigation/ArchiveShell.kt` | G | Done |
 
 ## Global search
