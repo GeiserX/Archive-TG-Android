@@ -150,33 +150,48 @@ class AvatarTest {
     }
 
     @Test
-    fun aRefusalReachesTheOtherAvatarsOfTheSamePhoto() {
+    fun aRefusalReachesTheOtherAvatarsOfTheSamePhoto() = refuseBesideAShownPhoto(dropped = false)
+
+    @Test
+    fun aRefusalReachesThemAlsoWhenTheCacheDroppedThePhoto() = refuseBesideAShownPhoto(dropped = true)
+
+    /** Two avatars show photos they kept. Then the server refuses one of the photos to a third avatar. */
+    private fun refuseBesideAShownPhoto(dropped: Boolean) {
         var now: Exception? = null
-        val first = mutableStateOf(true)
-        val second = mutableStateOf(false)
+        val shown = mutableStateOf(true)
+        val third = mutableStateOf(false)
         val loader = loader { now }
         compose.setContent {
             TGArchiveTheme(dynamicColor = false) {
                 ProvideSessionImageLoader(loader) {
                     Column {
-                        if (first.value) Avatar(ref = "C9uWzfb7", title = "Weekend Hikers", messageId = 41L, enabled = true)
-                        if (second.value) Avatar(ref = "C9uWzfb7", title = "Weekend Hikers", messageId = 41L, enabled = true)
+                        if (shown.value) {
+                            Avatar(ref = "C9uWzfb7", title = "Weekend Hikers", messageId = 41L, enabled = true)
+                            Avatar(ref = "other", title = "Book Club", messageId = 7L, enabled = true)
+                        }
+                        if (third.value) Avatar(ref = "C9uWzfb7", title = "Weekend Hikers", messageId = 41L, enabled = true)
                     }
                 }
             }
         }
         fun count(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().size
-        compose.waitUntil(5_000) { count(AvatarTags.IMAGE) == 1 }
-        // The first one comes back while the server is away, and shows the photo it kept.
-        compose.runOnIdle { now = IOException("offline"); first.value = false }
+        compose.waitUntil(5_000) { count(AvatarTags.IMAGE) == 2 }
+        // They come back while the server is away, and show the photos they kept.
+        compose.runOnIdle { now = IOException("offline"); shown.value = false }
         compose.waitForIdle()
-        compose.runOnIdle { first.value = true }
-        compose.waitUntil(5_000) { requests.size == 2 }
+        compose.runOnIdle { shown.value = true }
+        compose.waitUntil(5_000) { requests.size == 4 }
         Thread.sleep(300)
         compose.waitForIdle()
-        assertEquals(1, count(AvatarTags.IMAGE))
-        compose.runOnIdle { now = HttpException(NetworkResponse(code = 404)); second.value = true }
+        assertEquals(2, count(AvatarTags.IMAGE))
+        compose.runOnIdle {
+            if (dropped) loader.memoryCache!!.clear()
+            now = HttpException(NetworkResponse(code = 404))
+            third.value = true
+        }
         compose.waitUntil(5_000) { count(AvatarTags.INITIALS) == 2 }
-        assertEquals(0, count(AvatarTags.IMAGE))
+        // The other photo stays, and a refusal asks the server for nothing more.
+        assertEquals(1, count(AvatarTags.IMAGE))
+        assertEquals(5, requests.size)
     }
 }

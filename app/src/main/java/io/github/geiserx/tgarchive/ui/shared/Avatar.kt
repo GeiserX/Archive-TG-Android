@@ -13,9 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,8 +42,11 @@ import io.github.geiserx.tgarchive.ui.navigation.LocalSessionImageLoader
 import java.text.BreakIterator
 import java.util.Locale
 
-/** Counts the kept photos a server refused, so every avatar that still shows one looks again. */
-private var refusals by mutableIntStateOf(0)
+/**
+ * How often a server refused each kept photo, so every avatar that still shows that one looks again.
+ * By photo: another one can be gone from the memory cache, and its avatar must keep what it shows.
+ */
+private val refusals = mutableStateMapOf<MemoryCache.Key, Int>()
 
 /** Test tags of [Avatar]. */
 object AvatarTags {
@@ -117,12 +119,16 @@ fun Avatar(
             LaunchedEffect(state, loader) {
                 val image = (state as? AsyncImagePainter.State.Success)?.result?.image
                 if (image != null && image.shareable) loader.memoryCache?.set(kept, MemoryCache.Value(image))
-                if (gone && loader.memoryCache?.remove(kept) == true) refusals++
+                if (gone) {
+                    loader.memoryCache?.remove(kept)
+                    // Also when the cache had dropped it already: an avatar can still show it.
+                    refusals[kept] = (refusals[kept] ?: 0) + 1
+                }
             }
             val shown = when {
                 state is AsyncImagePainter.State.Success -> painter
                 gone -> null
-                else -> remember(state, kept, loader, refusals) { loader.memoryCache?.get(kept)?.image?.asPainter(context) }
+                else -> remember(state, kept, loader, refusals[kept]) { loader.memoryCache?.get(kept)?.image?.asPainter(context) }
             }
             if (shown != null) {
                 Image(
