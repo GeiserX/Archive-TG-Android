@@ -118,21 +118,24 @@ internal fun PlaceMessages(
                 viewport.ready = false
                 // Cancel this placement on another size change and keep the original target.
                 withFrameNanos { }
-                snapshotFlow { list.layoutInfo.totalItemsCount == latest.messages.size }.first { it }
-                val loaded = latest
-                val id = if (manual) viewport.top else placement.anchor
-                val index = id?.let(loaded::indexOf)?.takeIf { it >= 0 }?.let(latestRows::host)
-                val target = index ?: loaded.messages.lastIndex
-                if (manual && index != null) {
-                    list.scrollToItem(index, viewport.offset)
-                } else {
-                    list.place(target, loaded.messages.getOrNull(target)?.id, center = index != null)
-                    // An album can be taller than the screen; its row alone does not show the picture.
-                    if (index != null) {
-                        withFrameNanos { }
-                        list.scrollBy(viewport.toPicture(id, list.layoutInfo))
+                do {
+                    snapshotFlow { list.layoutInfo.totalItemsCount == latest.messages.size }.first { it }
+                    val loaded = latest
+                    val id = if (manual) viewport.top else placement.anchor
+                    val index = id?.let(loaded::indexOf)?.takeIf { it >= 0 }?.let(latestRows::host)
+                    val target = index ?: loaded.messages.lastIndex
+                    if (manual && index != null) {
+                        list.scrollToItem(index, viewport.offset)
+                    } else {
+                        list.place(target, loaded.messages.getOrNull(target)?.id, center = index != null)
+                        // An album can be taller than the screen; its row alone does not show the picture.
+                        if (index != null) {
+                            withFrameNanos { }
+                            list.scrollBy(viewport.toPicture(id, list.layoutInfo))
+                        }
                     }
-                }
+                    // Nothing holds the list until it is ready, so a page that came in meanwhile asks for another round.
+                } while (loaded !== latest)
                 placed = album
                 viewport.measured = size
                 viewport.ready = true
@@ -179,15 +182,25 @@ private fun HoldPlace(viewport: ThreadViewport, list: LazyListState, anchor: Lon
         val info = list.layoutInfo
         val before = info.visibleItemsInfo
         val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
-        val row = if (viewport.manual) before.lastOrNull { it.offset <= middle } else before.firstOrNull { it.key == held.target }
+        val row = if (viewport.manual) {
+            // The rows of a list shorter than the screen can all stand below its middle.
+            before.lastOrNull { it.offset <= middle } ?: before.firstOrNull()
+        } else before.firstOrNull { it.key == held.target }
         val index = if (viewport.manual) host(row?.key) else host(anchor)
         held.target = host(anchor)?.let { rows.rows[it].message.id }
         held.row = null
+        // The list is between two sizes: PlaceMessages puts this row back where it was.
+        if (viewport.manual && !viewport.ready && row != null) {
+            viewport.top = row.key as? Long
+            viewport.offset = -row.offset
+        }
         if (viewport.ready && row != null && index != null) {
             val top = before.first()
             val moved = rows.rows.indexOfFirst { it.message.id == top.key }.let { it < 0 || index - it != row.index - top.index }
-            // The request ends a scroll, so a moving list gets it only when rows came in between.
-            if (moved || !list.isScrollInProgress) {
+            // A list shorter than the screen stands at its bottom, and would jump to the top.
+            val short = top.offset > 0
+            // The request ends a scroll, so a moving list gets it only when it would lose its place.
+            if (moved || short || !list.isScrollInProgress) {
                 list.requestScrollToItem(index, -row.offset)
                 held.row = rows.rows[index].message.id
                 held.bottom = row.offset + row.size
@@ -200,7 +213,10 @@ private fun HoldPlace(viewport: ThreadViewport, list: LazyListState, anchor: Lon
         val key = held.row ?: return@LaunchedEffect
         withFrameNanos { }
         val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
-        if (viewport.ready && !list.isScrollInProgress) list.scrollBy((row.offset + row.size - held.bottom).toFloat())
+        // Not a scroll of its own: a finger on the list would refuse that.
+        if (viewport.ready) {
+            val _ = list.dispatchRawDelta((row.offset + row.size - held.bottom).toFloat())
+        }
     }
 }
 

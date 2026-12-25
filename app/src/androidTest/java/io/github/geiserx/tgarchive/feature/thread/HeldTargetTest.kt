@@ -2,6 +2,8 @@ package io.github.geiserx.tgarchive.feature.thread
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -14,6 +16,7 @@ import io.github.geiserx.tgarchive.api.model.*
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
+import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.time.Instant
 import kotlin.math.abs
@@ -31,10 +34,12 @@ import org.junit.Test
 class HeldTargetTest {
     @get:Rule val compose = createComposeRule()
     private val repo = DatedThread()
-    private val session = Session(7, repo, null, null, Role.VIEWER, false, true)
+    private val generation = mutableLongStateOf(7)
     private val playback = FakePlayback()
 
     private fun render(anchor: Long?, topic: Long? = null) = compose.setContent {
+        // Another login opens the thread from the start.
+        val session = remember(generation.longValue) { Session(generation.longValue, repo, null, null, Role.VIEWER, false, true) }
         TGArchiveTheme(darkTheme = true, dynamicColor = false) {
             Box(Modifier.size(340.dp, 520.dp)) {
                 ThreadScreen(
@@ -49,17 +54,21 @@ class HeldTargetTest {
     /** Where the bubble ends: a day header can come or go above it. */
     private fun bottom(id: Long): Dp = compose.onNodeWithTag("message.$id").getUnclippedBoundsInRoot().bottom
 
+    private fun waitUntilLoaded() {
+        compose.waitUntil(5_000) { !repo.waiting }
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).fetchSemanticsNodes().isEmpty()
+        }
+        compose.waitForIdle()
+    }
+
     private fun assertHeldWhile(id: Long, gate: CompletableDeferred<Unit>) {
         compose.waitUntil(5_000) { shown(id) && repo.waiting }
         compose.waitForIdle()
         compose.onNodeWithTag("message.$id").assertIsDisplayed()
         val before = bottom(id)
         gate.complete(Unit)
-        compose.waitUntil(5_000) { !repo.waiting }
-        compose.waitUntil(5_000) {
-            compose.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).fetchSemanticsNodes().isEmpty()
-        }
-        compose.waitForIdle()
+        waitUntilLoaded()
         compose.onNodeWithTag("message.$id").assertIsDisplayed()
         val after = bottom(id)
         assertTrue("the target moved from $before to $after", abs(before.value - after.value) <= 2f)
@@ -168,6 +177,72 @@ class HeldTargetTest {
         assertHeldWhile(row, gate)
     }
 
+    /** Two rows, and older ones on the way: by date the hit is the first of its page, and nothing fills the screen. */
+    private fun shortList(): CompletableDeferred<Unit> {
+        repo.all = (1L..60L).map { id ->
+            val date = when (id) {
+                1L -> 1010L
+                2L -> 1000L
+                else -> id * 10
+            }
+            Message(id, Instant.ofEpochSecond(date), text = "Row $id", senderName = "A")
+        }
+        return CompletableDeferred<Unit>().also { repo.older = it }
+    }
+
+    @Test fun aShortListStaysAtTheBottomAfterADrag() {
+        val gate = shortList()
+        render(anchor = 2)
+        compose.waitUntil(5_000) { shown(2) && repo.waiting }
+        compose.onNodeWithTag("thread.list").performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(0f, 12.dp.toPx())) }
+            up()
+        }
+        assertHeldWhile(2, gate)
+        compose.onNodeWithTag("message.60").assertIsDisplayed()
+    }
+
+    @Test fun aShortListStaysUnderAFinger() {
+        val gate = shortList()
+        render(anchor = 2)
+        compose.waitUntil(5_000) { shown(2) && repo.waiting }
+        compose.onNodeWithTag("thread.list").performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(0f, 12.dp.toPx())) }
+        }
+        assertHeldWhile(2, gate)
+        compose.onNodeWithTag("thread.list").performTouchInput { up() }
+    }
+
+    /**
+     * Retry closes the error bar, so the list grows and places the hit again. The
+     * page can come before, during and after that.
+     */
+    @Test fun aRetriedPageLeavesTheHitOnTheScreenWheneverItComes() {
+        mixed()
+        repo.refused = true
+        render(anchor = 100)
+        for (frames in 0..8) {
+            repo.refused = true
+            repo.newer = null
+            compose.runOnIdle { generation.longValue++ }
+            compose.waitUntil(5_000) { shown(100) && compose.onAllNodesWithTag(ErrorBannerTags.RETRY).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            repo.refused = false
+            val gate = slowNewer()
+            compose.mainClock.autoAdvance = false
+            compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
+            repeat(frames) { compose.mainClock.advanceTimeByFrame() }
+            gate.complete(Unit)
+            compose.mainClock.autoAdvance = true
+            compose.waitUntil(5_000) { shown(130) }
+            waitUntilLoaded()
+            compose.onNodeWithTag("message.100").assertIsDisplayed()
+            assertNewRowStandsAbove()
+        }
+    }
+
     @Test fun aReplyTargetStaysToo() {
         mixed()
         repo.all += (151L..200L).map { id ->
@@ -191,12 +266,16 @@ private class DatedThread : ArchiveRepository {
     @Volatile var older: CompletableDeferred<Unit>? = null
     @Volatile var newer: CompletableDeferred<Unit>? = null
 
+    /** The newer page fails. */
+    @Volatile var refused = false
+
     /** A page stands at its gate. */
     @Volatile var waiting = false
 
     override suspend fun chat(ref: String) = Chat(ref, "supergroup", title = "Group")
 
     override suspend fun messages(ref: String, limit: Int, cursor: Cursor, topicId: Long?): MessagePage {
+        if (refused && cursor is Cursor.After) throw ArchiveException(ApiError.Offline)
         val gate = when (cursor) {
             is Cursor.Before -> older
             is Cursor.After -> newer
