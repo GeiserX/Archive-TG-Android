@@ -12,3 +12,6 @@
 - Error messages say what to check. Retry shows only where it can help, and you can see that it tries.
 - A chat keeps its name and picture when the server does not answer. A topic shows its own name with the group under it.
 - The buttons under the password stay visible above the keyboard. A long file name keeps its ending. The app remembers your username on each of the last five servers.
+- A message you open from search stays in its place while the rest of the chat loads.
+- A tap anywhere on a voice message plays or pauses it.
+- After you turn the phone, Back no longer opens the keyboard over the tabs. A link shared to the app no longer adds another card to Recents.
