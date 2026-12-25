@@ -43,7 +43,6 @@ import io.github.geiserx.tgarchive.PendingShareLink
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.RETRY_SHOWS_MS
-import io.github.geiserx.tgarchive.api.canRetry
 import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.feature.connect.ConnectScreen
 import io.github.geiserx.tgarchive.feature.settings.SettingsViewModel
@@ -152,10 +151,9 @@ fun AppRoot(
                             loginKey = loginKey,
                             screens = screens,
                             imageLoader = imageLoaderFor(session),
-                            connectionProblem = problem?.message(),
+                            connectionProblem = problem,
                             onDismissConnectionProblem = store::dismissConnectionProblem,
-                            onRetryConnectionProblem = { retry { store.retryVerification() } }
-                                .takeIf { problem?.canRetry == true },
+                            onRetryConnectionProblem = { retry { store.retryVerification() } },
                             retryingConnectionProblem = retrying,
                             onExitDemo = { scope.launch { store.signOut() } },
                         )

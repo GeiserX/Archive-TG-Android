@@ -29,7 +29,7 @@ class HttpArchiveApiTest {
     private val server = MockWebServer().apply { start() }
     private val base = ServerAddress.parse(server.url("/a%20b").toString())
     private val ended = AtomicInteger()
-    private val api by lazy { HttpArchiveApi(base, folder.newFolder()) { ended.incrementAndGet() } }
+    private val api by lazy { HttpArchiveApi(base, folder.newFolder(), elapsed = { 5_000 }) { ended.incrementAndGet() } }
 
     @After fun close() {
         api.close()
@@ -168,7 +168,7 @@ class HttpArchiveApiTest {
         failure(ApiError.SetupRequired) { api.login("reader", "p") }
         api.active = true
         for ((code, error) in mapOf(400 to ApiError.InvalidRequest, 422 to ApiError.InvalidRequest,
-            403 to ApiError.AccessDenied, 404 to ApiError.NotFound, 429 to ApiError.RateLimited,
+            403 to ApiError.AccessDenied, 404 to ApiError.NotFound, 429 to ApiError.TooManyRequests(),
             500 to ApiError.Http(500), 503 to ApiError.DatabaseUnavailable)) {
             answer("html", code)
             failure(error) { api.stats() }
@@ -179,6 +179,16 @@ class HttpArchiveApiTest {
             failure(ApiError.SessionEnded) { api.stats() }
         }
         assertEquals(1, ended.get())
+    }
+
+    @Test fun aBusyServerIsNotTooManySignIns() = runBlocking {
+        answer("{}", 429, "Retry-After", "90")
+        // The end of the pause is on the clock that a change of the date does not move.
+        failure(ApiError.TooManyRequests(until = 5_000 + 90_000)) { api.stats() }
+        answer("{}", 429, "Retry-After", "90")
+        failure(ApiError.RateLimited) { api.login("reader", "p") }
+        answer(code = 429)
+        failure(ApiError.RateLimited) { api.tokenLogin("demo") }
     }
 
     /** Leaves five connections in the pool that the server has closed since, as after a while in the background. */

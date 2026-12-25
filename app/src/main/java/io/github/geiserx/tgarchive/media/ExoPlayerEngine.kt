@@ -14,16 +14,21 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import io.github.geiserx.tgarchive.api.MediaSource
+import io.github.geiserx.tgarchive.api.retryAfter
 import io.github.geiserx.tgarchive.session.Session
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import okhttp3.Headers.Companion.headersOf
 import okhttp3.OkHttpClient
 
 /**
@@ -34,7 +39,7 @@ import okhttp3.OkHttpClient
 @OptIn(UnstableApi::class)
 class ExoPlayerEngine(context: Context, client: OkHttpClient?) : PlayerEngine {
     private val exo: ExoPlayer = ExoPlayer.Builder(context)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(MediaDataSources.factory(context, client)))
+        .setMediaSourceFactory(MediaDataSources.sources(context, client))
         .setHandleAudioBecomingNoisy(true)
         .build()
     private var events: PlayerEngine.Events? = null
@@ -125,6 +130,26 @@ object MediaDataSources {
     /** Archive files through [client]; bundled demo files from the assets. No client means no network at all. */
     fun factory(context: Context, client: OkHttpClient?): DataSource.Factory =
         DefaultDataSource.Factory(context, client?.let { OkHttpDataSource.Factory(it) } ?: OfflineDataSource.Factory)
+
+    /** What a player loads from: [factory], with the retries of [ServerPause]. */
+    fun sources(context: Context, client: OkHttpClient?): DefaultMediaSourceFactory =
+        DefaultMediaSourceFactory(factory(context, client)).setLoadErrorHandlingPolicy(ServerPause)
+
+    /**
+     * Media3 asks again by itself, up to three times within seconds. A server that asked for a pause gets it first,
+     * and a pause longer than [LONGEST_MS] ends the load: then only the reader starts it again.
+     */
+    private object ServerPause : DefaultLoadErrorHandlingPolicy() {
+        private const val LONGEST_MS = 5_000L
+
+        override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val usual = super.getRetryDelayMsFor(loadErrorInfo)
+            val refusal = loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException ?: return usual
+            val header = refusal.headerFields.entries.firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }
+            val pause = header?.value?.firstOrNull()?.let { retryAfter(headersOf("Retry-After", it)) } ?: return usual
+            return if (usual == C.TIME_UNSET || pause > LONGEST_MS) C.TIME_UNSET else maxOf(usual, pause)
+        }
+    }
 
     fun uri(source: MediaSource): Uri? = when (source) {
         is MediaSource.Remote -> source.url.toString().toUri()

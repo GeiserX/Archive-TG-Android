@@ -8,8 +8,11 @@ import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import okhttp3.Headers.Companion.headersOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -17,13 +20,37 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ApiErrorTest {
     @Test fun onlyAnErrorThatCanPassOffersARetry() {
-        for (error in listOf(ApiError.Offline, ApiError.Timeout, ApiError.NoHttps, ApiError.DatabaseUnavailable, ApiError.Http(502))) {
+        for (error in listOf(ApiError.Offline, ApiError.Timeout, ApiError.NoHttps, ApiError.DatabaseUnavailable, ApiError.Http(502),
+            ApiError.Http(408), ApiError.TooManyRequests())) {
             assertTrue("$error", error.canRetry)
         }
         for (error in listOf(
             ApiError.WrongCredentials, ApiError.InvalidLink, ApiError.DifferentServer, ApiError.Tls,
             ApiError.RateLimited, ApiError.HttpsRequired, ApiError.SessionEnded, ApiError.Http(418),
         )) assertFalse("$error", error.canRetry)
+    }
+
+    @Test fun aServerCanSayWhenTheNextRequestMayCome() {
+        val now = 784_111_770_000 // 7 s before the date below.
+        fun after(value: String) = retryAfter(headersOf("Retry-After", value), now)
+        assertEquals(120_000L, after("120"))
+        assertEquals(7_000L, after("Sun, 06 Nov 1994 08:49:37 GMT"))
+        for (nothing in listOf("0", "-5", "soon", "Sun, 06 Nov 1994 08:49:20 GMT")) assertNull(nothing, after(nothing))
+        assertNull(retryAfter(headersOf(), now))
+        assertTrue("no overflow", checkNotNull(after("${Long.MAX_VALUE}")) > 0)
+    }
+
+    @Test fun onlyAPauseThatIsNotOverHoldsBackARequest() {
+        assertTrue(ApiError.TooManyRequests(until = 1_000).pauses { 999 })
+        assertFalse(ApiError.TooManyRequests(until = 1_000).pauses { 1_000 })
+        for (error in listOf(ApiError.TooManyRequests(), ApiError.Offline, null)) assertFalse("$error", error.pauses { 0 })
+    }
+
+    @Test fun eachCauseHasItsOwnSentence() {
+        assertNotEquals("a busy server says nothing about signing in",
+            ApiError.RateLimited.messageId(), ApiError.TooManyRequests().messageId())
+        assertNotEquals("this device's storage is not the server's answer",
+            ApiError.Decoding.messageId(), ApiError.Storage.messageId())
     }
 
     @Test fun onlyARefusedCertificateIsOne() {

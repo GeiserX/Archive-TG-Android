@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.api
 
+import android.os.SystemClock
 import io.github.geiserx.tgarchive.api.model.*
 import io.github.geiserx.tgarchive.session.ServerAddress
 import java.io.Closeable
@@ -27,6 +28,7 @@ class HttpArchiveApi internal constructor(
     internal val jar: ViewerCookieJar = ViewerCookieJar(server),
     // JSON is parsed here, never on the caller's thread: a page of messages can be large.
     private val decoding: CoroutineDispatcher = Dispatchers.Default,
+    private val elapsed: () -> Long = SystemClock::elapsedRealtime,
     private val onUnauthorized: () -> Unit = {},
 ) : ArchiveApi, Closeable {
     private val endpoint = Endpoint(server)
@@ -180,7 +182,7 @@ class HttpArchiveApi internal constructor(
                                     Result.failure(CancellationException("Session closed"))
                                 it.code != 200 -> {
                                     val detail = if (it.code == 500 || it.code == 503) it.peekBody(4096).string() else ""
-                                    Result.failure(ArchiveException(statusError(it.code, operation, detail)))
+                                    Result.failure(ArchiveException(statusError(it.code, operation, detail, retryAfter(it.headers)?.plus(elapsed()))))
                                 }
                                 else -> Result.success(it.body.string())
                             }

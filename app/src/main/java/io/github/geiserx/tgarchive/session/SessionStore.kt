@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive.session
 
 import android.content.Context
+import android.os.SystemClock
 import io.github.geiserx.tgarchive.api.*
 import io.github.geiserx.tgarchive.api.model.AuthCheck
 import io.github.geiserx.tgarchive.api.model.LoginResponse
@@ -26,7 +27,12 @@ sealed interface Phase {
         val server: ServerAddress,
         val prefilledToken: String? = null,
         val reason: EndReason? = null,
-    ) : Phase
+        /** The form this phase shows. Phases that share it keep what the form holds. */
+        val form: Any = Any(),
+    ) : Phase {
+        /** The same form, once a late [reason] is known: a link or typing in it stays. */
+        internal fun because(reason: EndReason) = SignIn(server, prefilledToken, reason, form)
+    }
     data class Ready(val session: Session) : Phase
 
     /**
@@ -45,6 +51,7 @@ class SessionStore internal constructor(
     private val cleanup: suspend (generation: Long, ending: Boolean) -> Unit,
     private val cacheDir: File?,
     private val now: () -> Long = System::currentTimeMillis,
+    private val elapsed: () -> Long = SystemClock::elapsedRealtime,
 ) : SessionActions {
     constructor(
         context: Context,
@@ -63,6 +70,10 @@ class SessionStore internal constructor(
     private val cooldowns = mutableMapOf<String, Job>()
     private val warningLock = Any()
     private var warningSource: WarningSource? = null
+    // A rotated cookie that is not on disk yet, while the verification warning hides that.
+    private var unsaved: ApiError? = null
+    // The download policy the server last confirmed, while a restored session shows a stricter one.
+    private var confirmedNoDownload: Boolean? = null
     private var nextGeneration = 0L
     private var selected: ServerAddress? = null
     private var previous: Phase.SignIn? = null
@@ -72,6 +83,8 @@ class SessionStore internal constructor(
     private val warning = MutableStateFlow<ApiError?>(null)
     val connectionProblem = warning.asStateFlow()
     private val unchecked = MutableStateFlow(false)
+    // Why the last check failed. It outlives the warning, which the reader can close.
+    @Volatile private var checkFailure: ApiError? = null
 
     /**
      * The restored login's role and download policy are still unconfirmed:
@@ -86,28 +99,38 @@ class SessionStore internal constructor(
     val canCancel: Boolean get() = previous != null
 
     private fun setWarning(error: ApiError, source: WarningSource? = null) = synchronized(warningLock) {
+        if (source == WarningSource.ROTATION) {
+            unsaved = error
+            // The login is still unverified: its warning and Retry stay until that ends or the reader closes them.
+            if (warningSource == WarningSource.VERIFICATION) return@synchronized
+        }
         warningSource = source
         warning.value = error
     }
 
     private fun clearWarning() = synchronized(warningLock) {
+        unsaved = null
         warningSource = null
         warning.value = null
     }
 
     private fun clearRotationStorageWarning() = synchronized(warningLock) {
+        unsaved = null
         if (warningSource == WarningSource.ROTATION && warning.value == ApiError.Storage) {
             warningSource = null
             warning.value = null
         }
     }
 
-    fun dismissConnectionProblem() {
+    /** Closes the warning. The one about an unsaved login that it covered shows next, once. */
+    fun dismissConnectionProblem() = synchronized(warningLock) {
+        val covered = unsaved.takeIf { warningSource == WarningSource.VERIFICATION }
         clearWarning()
+        if (covered != null) setWarning(covered, WarningSource.ROTATION)
     }
 
     private fun client(server: ServerAddress, generation: Long, cookie: Cookie? = null) =
-        HttpArchiveApi(server, cacheDir, ViewerCookieJar(server, cookie, now)) {
+        HttpArchiveApi(server, cacheDir, ViewerCookieJar(server, cookie, now), elapsed = elapsed) {
             scope.launch { sessionEnded(generation) }
         }
 
@@ -154,6 +177,7 @@ class SessionStore internal constructor(
         // Do not unlock downloads until the server confirms its current policy.
         val session = Session(generation, api, server.name, record.username, role, true, false)
         publish(session)
+        confirmedNoDownload = record.noDownload
         val ticket = verification.incrementAndGet()
         scope.launch { verifyRestored(session, record, api, ticket) }
         Unit
@@ -181,9 +205,9 @@ class SessionStore internal constructor(
         }
     }
 
-    /** [retryVerification], only while the last check of the restored login failed. */
+    /** [retryVerification], only while the last check of the restored login failed, and not in a pause the server asked for. */
     suspend fun retryPendingVerification() {
-        if (unchecked.value) retryVerification()
+        if (unchecked.value && !checkFailure.pauses(elapsed)) retryVerification()
     }
 
     /** Retry from the connection banner without creating a new server session. */
@@ -236,6 +260,7 @@ class SessionStore internal constructor(
                         leave(logout = false)
                     } else {
                         setWarning(error.error, WarningSource.VERIFICATION)
+                        checkFailure = error.error
                         unchecked.value = true
                     }
                 }
@@ -347,7 +372,9 @@ class SessionStore internal constructor(
                         publish(session)
                     }
                 } catch (error: ArchiveException) {
-                    if (error.error == ApiError.RateLimited) {
+                    // Too many requests during a sign-in counts for the sign-in, whichever one hit the limit.
+                    val tooMany = error.error == ApiError.RateLimited || error.error is ApiError.TooManyRequests
+                    if (tooMany) {
                         val base = server.base
                         limited.value = true
                         cooldowns.remove(base)?.cancel()
@@ -362,6 +389,7 @@ class SessionStore internal constructor(
                             }
                         }
                         cooldowns[base] = job
+                        throw ArchiveException(ApiError.RateLimited)
                     }
                     throw error
                 } finally {
@@ -411,7 +439,7 @@ class SessionStore internal constructor(
                             leave(logout = false)
                         } else {
                             try {
-                                save(latest, api)
+                                save(latest.copy(noDownload = confirmedNoDownload ?: latest.noDownload), api)
                                 // Persistence recovered: drop only the warning a failed rotation set.
                                 clearRotationStorageWarning()
                             } catch (error: ArchiveException) {
@@ -424,6 +452,7 @@ class SessionStore internal constructor(
         }
         clearWarning()
         unchecked.value = false
+        confirmedNoDownload = null
         current.value = Phase.Ready(session)
     }
 
@@ -479,8 +508,8 @@ class SessionStore internal constructor(
             try {
                 cleanup(session.generation, true)
             } finally {
-                if (!release.await() && server != null) {
-                    val local = Phase.SignIn(server, reason = EndReason.LOCAL_ONLY)
+                if (!release.await() && next is Phase.SignIn) {
+                    val local = next.because(EndReason.LOCAL_ONLY)
                     current.value = if (current.value is Phase.ClearFailed) Phase.ClearFailed(local) else local
                 }
                 if (api != null) dispose(api)

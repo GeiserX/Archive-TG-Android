@@ -74,8 +74,12 @@ internal data class LoginKey(
             },
         )
 
+        /**
+         * The host without the brackets of an IPv6 address, as 0.1.4 saved it. A port stays in: 0.1.4 left it
+         * out, so its record cannot tell two servers on one host apart, and that login starts at the top once.
+         */
         private fun Session.who(): String =
-            listOf(host.orEmpty(), username.orEmpty(), role.name, isDemo.toString()).joinToString("\u001F")
+            listOf(host.orEmpty().removeSurrounding("[", "]"), username.orEmpty(), role.name, isDemo.toString()).joinToString("\u001F")
     }
 }
 

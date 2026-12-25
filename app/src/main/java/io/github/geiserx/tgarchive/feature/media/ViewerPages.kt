@@ -64,7 +64,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
@@ -186,7 +185,7 @@ private fun rememberPagePlayer(
     val failed by rememberUpdatedState(onFailure)
     val player = remember(session, target) {
         ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(MediaDataSources.factory(context, MediaPolicy.client(session))))
+            .setMediaSourceFactory(MediaDataSources.sources(context, MediaPolicy.client(session)))
             .build()
             .apply {
                 // A GIF loops without sound and leaves other apps' audio alone.

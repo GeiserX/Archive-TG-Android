@@ -19,7 +19,14 @@ sealed interface ApiError {
     data object AccessDenied : ApiError
     data object DownloadsDisabled : ApiError
     data object NotFound : ApiError
+    /** Too many sign-ins. Both ways to sign in wait. */
     data object RateLimited : ApiError
+
+    /**
+     * Too many requests of another kind. The server takes the next one after [until], when it said so:
+     * a time on `SystemClock.elapsedRealtime()`, which a change of the device's date does not move.
+     */
+    data class TooManyRequests(val until: Long? = null) : ApiError
     data object DatabaseUnavailable : ApiError
     data object Timeout : ApiError
     data object Tls : ApiError
@@ -37,9 +44,17 @@ val ApiError.canRetry: Boolean
     get() = when (this) {
         ApiError.Offline, ApiError.Timeout, ApiError.NoHttps, ApiError.DatabaseUnavailable,
         ApiError.Decoding, ApiError.Storage, ApiError.LocalNetworkDenied -> true
-        is ApiError.Http -> status >= 500
+        // 408: the server gave up on a slow request.
+        is ApiError.Http -> status >= 500 || status == 408
+        is ApiError.TooManyRequests -> true
         else -> false
     }
+
+/** The server asked for a pause that is not over yet, so nothing may ask again by itself. */
+internal fun ApiError?.pauses(elapsed: () -> Long): Boolean {
+    val until = (this as? ApiError.TooManyRequests)?.until ?: return false
+    return until > elapsed()
+}
 
 /** How long a retry shows that it tries, even when it fails at once. */
 internal const val RETRY_SHOWS_MS = 700L

@@ -48,7 +48,7 @@ fun SignInScreen(
     val model: SignInViewModel = viewModel()
     val limited by store.rateLimited.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    key(phase) {
+    key(phase.form) {
         model.bind(phase, store.lastUsername)
         LaunchedEffect(incomingLink, model.busy) {
             if (incomingLink == null || model.busy) return@LaunchedEffect

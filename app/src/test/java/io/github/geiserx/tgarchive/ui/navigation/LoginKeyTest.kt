@@ -67,6 +67,20 @@ class LoginKeyTest {
     }
 
     @Test
+    fun aTaskFromBeforeTheHostShowedItsPortNeverOpensAnotherServer() {
+        fun restored(saved: String, now: String): Boolean {
+            val old = LoginKey.next(null, session(2).copy(host = saved), "p1", newKey)
+            return LoginKey.next(old, session(1).copy(host = now), "p2", newKey).key == old.key
+        }
+        // 0.1.4 saved the bare host.
+        assertEquals("only the brackets are new", true, restored("2001:db8::1", "[2001:db8::1]"))
+        assertEquals("the old record names no port", false, restored("archive.example", "archive.example:8443"))
+        assertEquals("the old record names no port", false, restored("2001:db8::1", "[2001:db8::1]:8443"))
+        assertEquals(true, restored("[2001:db8::1]:8443", "[2001:db8::1]:8443"))
+        assertEquals(false, restored("[2001:db8::1]:8443", "[2001:db8::1]:8444"))
+    }
+
+    @Test
     fun theRecordSavesAndRestores() {
         val record = LoginKey("p1", 7L, "who", "key")
         val saved = with(LoginKey.saver) {

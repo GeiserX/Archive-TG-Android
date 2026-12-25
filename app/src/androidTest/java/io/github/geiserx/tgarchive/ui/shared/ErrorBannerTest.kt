@@ -9,6 +9,8 @@ import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -91,6 +93,31 @@ class ErrorBannerTest {
         compose.runOnIdle { error.value = ApiError.WrongCredentials; retrying.value = true }
         compose.onNodeWithTag(ErrorBannerTags.RETRY).assertDoesNotExist()
         compose.onNodeWithTag(ErrorBannerTags.RETRYING).assertIsDisplayed()
+    }
+
+    @Test
+    fun aRetryWaitsForAsLongAsTheServerAsked() {
+        // The clock of the test, so nothing here waits for real.
+        val clock = compose.mainClock
+        val error = ApiError.TooManyRequests(until = clock.currentTime + 90_000)
+        var retries = 0
+        var dismissals = 0
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                ErrorBanner(error, onRetry = { retries++ }, onDismiss = { dismissals++ }, elapsed = { clock.currentTime })
+            }
+        }
+        val retry = compose.onNodeWithTag(ErrorBannerTags.RETRY)
+        retry.assertIsNotEnabled().performClick()
+        clock.advanceTimeBy(80_000)
+        retry.assertIsNotEnabled().performClick()
+        assertEquals("the server asked for a pause", 0, retries)
+        compose.onNodeWithTag(ErrorBannerTags.DISMISS).performClick()
+        assertEquals(1, dismissals)
+        // The wait ends by itself, with no other change on the screen.
+        clock.advanceTimeBy(11_000)
+        retry.assertIsEnabled().performClick()
+        assertEquals(1, retries)
     }
 
     @Test

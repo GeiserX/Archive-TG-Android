@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive.session
 
 import io.github.geiserx.tgarchive.api.*
+import io.github.geiserx.tgarchive.feature.signin.SignInViewModel
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
@@ -30,8 +31,10 @@ class SessionStoreTest {
 
     @After fun close() = server.close()
 
+    private var elapsed = 5_000L
+
     private fun store(scope: CoroutineScope, cacheDir: File? = null) = SessionStore(vault, scope,
-        { error("Unexpected demo") }, { generation, ending -> wipes += generation to ending }, cacheDir)
+        { error("Unexpected demo") }, { generation, ending -> wipes += generation to ending }, cacheDir, elapsed = { elapsed })
 
     /** An HTTP cache directory holding one file of a previous launch. */
     private fun cacheWithEntry(): Pair<File, File> {
@@ -239,6 +242,27 @@ class SessionStoreTest {
         assertEquals(2, server.requestCount)
     }
 
+    @Test fun comingBackAsksAgainOnlyAfterThePauseTheServerAskedFor() = runBlocking {
+        vault.saved = record()
+        val store = store(this)
+        server.enqueue(MockResponse(429, headersOf("Retry-After", "120"), ""))
+        store.restore()
+        withTimeout(3000) { store.verificationPending.first { it } }
+        assertEquals(ApiError.TooManyRequests(until = 125_000), store.connectionProblem.value)
+        reply(signedIn)
+        elapsed = 124_999
+        store.retryPendingVerification()
+        // Closing the banner does not end the pause.
+        store.dismissConnectionProblem()
+        store.retryPendingVerification()
+        assertEquals(1, server.requestCount)
+        assertTrue(store.verificationPending.value)
+        elapsed = 125_000
+        store.retryPendingVerification()
+        assertEquals(2, server.requestCount)
+        assertFalse(store.verificationPending.value)
+    }
+
     @Test fun anUnreadableLoginOnRetryWarnsAndStaysPending() = runBlocking {
         vault.saved = record()
         val store = store(this)
@@ -413,6 +437,60 @@ class SessionStoreTest {
         Unit
     }
 
+    @Test fun aLogoutThatFailsLateKeepsWhatTheFormHolds() = runBlocking {
+        val model = SignInViewModel()
+        lateinit var store: SessionStore
+        // The form shows while the logout still runs, and a link from another app lands in it.
+        store = SessionStore(vault, this, { error("Unexpected demo") }, { _, _ ->
+            if (store.form().reason == null) {
+                model.bind(store.form(), "reader")
+                model.open("$base/#token=x")
+            }
+        }, null)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        reply("", 503)
+        store.signOut()
+        assertEquals(EndReason.LOCAL_ONLY, store.form().reason)
+        model.bind(store.form(), "reader")
+        assertTrue(model.share)
+        assertEquals("$base/#token=x", model.token.text)
+        // Another sign-out is another form.
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        store.sessionEnded(store.ready().generation)
+        assertEquals(EndReason.ENDED, store.form().reason)
+        model.bind(store.form(), "reader")
+        assertFalse(model.share)
+        assertEquals("", model.token.text)
+    }
+
+    @Test fun onlyASignInStartsTheSignInCooldown() = runBlocking {
+        // Its own scope: the cooldown's minute must not hold the test.
+        val background = Job(coroutineContext.job)
+        val store = store(this + background)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        reply("", 429)
+        fails(ApiError.TooManyRequests()) { store.ready().repository.stats() }
+        store.sessionEnded(store.ready().generation)
+        assertFalse(store.rateLimited.value)
+        // The check right after a login belongs to the sign-in, so both ways to sign in wait.
+        reply("{}", cookie = true)
+        reply("", 429)
+        reply("{}") // The logout of the refused login.
+        fails(ApiError.RateLimited) { store.signIn("reader", "p") }
+        assertTrue(store.rateLimited.value)
+        background.cancel()
+    }
+
     @Test fun eachServerKeepsItsOwnCooldown() = runBlocking {
         val other = MockWebServer().apply { start() }
         try {
@@ -450,7 +528,8 @@ class SessionStoreTest {
         reply("", 503)
         store.restore()
         withTimeout(3000) { store.verificationPending.first { it } }
-        // A rotation that cannot be saved warns about storage.
+        // A rotation that cannot be saved warns about storage, once the reader closed the first warning.
+        store.dismissConnectionProblem()
         vault.failSave = true
         rotate("second")
         store.ready().repository.stats()
@@ -470,6 +549,119 @@ class SessionStoreTest {
         assertTrue(store.verificationPending.value)
     }
 
+    @Test fun aRotationNeverReplacesTheVerificationWarning() = runBlocking {
+        vault.saved = record()
+        val store = store(this)
+        reply("", 503)
+        store.restore()
+        withTimeout(3000) { store.verificationPending.first { it } }
+        vault.failSave = true
+        rotate("second")
+        store.ready().repository.stats()
+        withTimeout(3000) { while (vault.failedSaves == 0) delay(10) }
+        yield()
+        assertEquals(ApiError.DatabaseUnavailable, store.connectionProblem.value)
+        vault.failSave = false
+        rotate("third")
+        store.ready().repository.stats()
+        withTimeout(3000) { while (vault.saved?.value != "third") delay(10) }
+        yield()
+        assertEquals("Retry stays while the check is pending", ApiError.DatabaseUnavailable, store.connectionProblem.value)
+        assertTrue(store.verificationPending.value)
+        reply(signedIn)
+        store.retryVerification()
+        assertNull(store.connectionProblem.value)
+    }
+
+    /** A restored login whose check failed, and then a rotated cookie that could not be saved. */
+    private suspend fun unsavedBehindTheCheck(scope: CoroutineScope): SessionStore {
+        vault.saved = record()
+        val store = store(scope)
+        reply("", 503)
+        store.restore()
+        withTimeout(3000) { store.verificationPending.first { it } }
+        vault.failSave = true
+        rotate("second")
+        store.ready().repository.stats()
+        withTimeout(3000) { while (vault.failedSaves == 0) delay(10) }
+        yield()
+        assertEquals(ApiError.DatabaseUnavailable, store.connectionProblem.value)
+        return store
+    }
+
+    @Test fun anUnsavedLoginShowsOnceTheVerificationWarningIsClosed() = runBlocking {
+        val store = unsavedBehindTheCheck(this)
+        store.dismissConnectionProblem()
+        assertEquals("the login on disk is still the old one", ApiError.Storage, store.connectionProblem.value)
+        store.dismissConnectionProblem()
+        assertNull(store.connectionProblem.value)
+        // The reader has seen it: closing a later warning does not bring it back.
+        reply("", 503)
+        store.retryVerification()
+        assertEquals(ApiError.DatabaseUnavailable, store.connectionProblem.value)
+        store.dismissConnectionProblem()
+        assertNull(store.connectionProblem.value)
+    }
+
+    @Test fun aCheckThatFailsAgainKeepsTheUnsavedLoginBehindIt() = runBlocking {
+        val store = unsavedBehindTheCheck(this)
+        store.dismissConnectionProblem()
+        assertEquals(ApiError.Storage, store.connectionProblem.value)
+        reply("", 503)
+        store.retryVerification()
+        assertEquals(ApiError.DatabaseUnavailable, store.connectionProblem.value)
+        store.dismissConnectionProblem()
+        assertEquals(ApiError.Storage, store.connectionProblem.value)
+    }
+
+    @Test fun aLaterSaveEndsTheUnsavedLogin() = runBlocking {
+        val store = unsavedBehindTheCheck(this)
+        vault.failSave = false
+        rotate("third")
+        store.ready().repository.stats()
+        withTimeout(3000) { while (vault.saved?.value != "third") delay(10) }
+        yield()
+        store.dismissConnectionProblem()
+        assertNull(store.connectionProblem.value)
+    }
+
+    @Test fun aCheckThatWorksSavesTheLoginToo() = runBlocking {
+        val store = unsavedBehindTheCheck(this)
+        vault.failSave = false
+        reply(signedIn)
+        store.retryVerification()
+        assertEquals("second", vault.saved?.value)
+        assertNull(store.connectionProblem.value)
+        reply("", 503)
+        store.retryVerification()
+        store.dismissConnectionProblem()
+        assertNull("nothing is unsaved any more", store.connectionProblem.value)
+    }
+
+    @Test fun aRotationBeforeTheCheckKeepsTheConfirmedDownloadPolicy() = runBlocking {
+        vault.saved = record(noDownload = false)
+        val store = store(this)
+        reply("", 503)
+        store.restore()
+        withTimeout(3000) { store.verificationPending.first { it } }
+        rotate("second")
+        store.ready().repository.stats()
+        withTimeout(3000) { while (vault.saved?.value != "second") delay(10) }
+        assertTrue("locked until the check", store.ready().noDownload)
+        // An answer without the optional no_download keeps what the server last confirmed.
+        reply("""{"auth_required":true,"authenticated":true,"role":"viewer"}""")
+        store.retryVerification()
+        assertFalse(store.ready().noDownload)
+        assertFalse(checkNotNull(vault.saved).noDownload)
+        // Once confirmed, a rotation saves the session's own policy.
+        reply("""{"auth_required":true,"authenticated":true,"role":"viewer","no_download":true}""")
+        store.retryVerification()
+        rotate("third")
+        store.ready().repository.stats()
+        withTimeout(3000) { while (vault.saved?.value != "third") delay(10) }
+        assertTrue(checkNotNull(vault.saved).noDownload)
+    }
+
     @Test fun aRecoveredRotationClearsItsOwnWarning() = runBlocking {
         vault.saved = record()
         val store = store(this)
@@ -487,8 +679,8 @@ class SessionStoreTest {
         assertEquals("third", vault.saved?.value)
     }
 
-    private fun record(expiry: Long = Long.MAX_VALUE, address: String = base) =
-        StoredSession(address, "reader", "VIEWER", true, "fixture", expiry, false, "/")
+    private fun record(expiry: Long = Long.MAX_VALUE, address: String = base, noDownload: Boolean = true) =
+        StoredSession(address, "reader", "VIEWER", noDownload, "fixture", expiry, false, "/")
 
     @Test fun restoreKeepsTheLoginWhenTheServerNeedsSetup() = runBlocking {
         vault.saved = record()
@@ -631,13 +823,17 @@ class SessionStoreTest {
         var failClear = false
         var failLoad = false
         var failSave = false
+        var failedSaves = 0
         var onClear: () -> Unit = {}
         override suspend fun load(): StoredSession? {
             if (failLoad) throw ArchiveException(ApiError.Storage)
             return saved
         }
         override suspend fun save(session: StoredSession) {
-            if (failSave) throw ArchiveException(ApiError.Storage)
+            if (failSave) {
+                failedSaves++
+                throw ArchiveException(ApiError.Storage)
+            }
             saved = session
         }
         override suspend fun clear() {

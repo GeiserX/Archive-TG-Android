@@ -1,6 +1,14 @@
 package io.github.geiserx.tgarchive.feature.media
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -27,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -45,6 +54,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.media.MediaPolicy
 import io.github.geiserx.tgarchive.media.MediaTarget
@@ -136,7 +148,7 @@ fun MediaViewer(
     val loader = LocalSessionImageLoader.current
     val context = LocalContext.current
     // With Data Saver on, a page loads its file only once the reader has stopped on it.
-    val onlySettled = remember(pager.settledPage) { context.savesData() }
+    val saves = dataSaverHolds(pager.settledPage, savesData)
 
     LaunchedEffect(pager, items) {
         snapshotFlow { pager.settledPage }.collect { page ->
@@ -180,7 +192,9 @@ fun MediaViewer(
             ) { page ->
                 val target = items[page]
                 val active = pager.settledPage == page
-                if (onlySettled && !active) WaitingPage(session, target, loader) else when (target.media.type) {
+                // A page asks again as it appears: that can be sooner than the news of another network.
+                val waits = !active && (saves || remember { context.savesData() })
+                if (waits) WaitingPage(session, target, loader) else when (target.media.type) {
                     "video", "animation" ->
                         VideoPage(session, target, active, onChrome = { chrome = it }, onTap = { chrome = !chrome })
                     "video_note" ->
@@ -208,6 +222,48 @@ fun MediaViewer(
             }
         }
     }
+}
+
+/**
+ * Whether Data Saver holds the app back now. It follows the network, the setting and the return to the app,
+ * so a page that loads ahead stops when that starts to cost data. A new [page] asks again too.
+ */
+@Composable
+private fun dataSaverHolds(page: Int, savesData: Context.() -> Boolean): Boolean {
+    val context = LocalContext.current
+    val check by rememberUpdatedState(savesData)
+    var holds by remember(context) { mutableStateOf(context.savesData()) }
+    LaunchedEffect(context, page) { holds = context.check() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { holds = context.check() }
+    DisposableEffect(context) {
+        val network = context.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                holds = context.check()
+            }
+        }
+        val setting = object : BroadcastReceiver() {
+            override fun onReceive(received: Context, intent: Intent) {
+                holds = context.check()
+            }
+        }
+        val follows = try {
+            network?.registerDefaultNetworkCallback(callback, Handler(Looper.getMainLooper()))
+            network != null
+        } catch (_: RuntimeException) {
+            // The system allows an app only so many callbacks. A new page and the return to the app still ask.
+            false
+        }
+        ContextCompat.registerReceiver(
+            context, setting, IntentFilter(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose {
+            if (follows) network?.unregisterNetworkCallback(callback)
+            context.unregisterReceiver(setting)
+        }
+    }
+    return holds
 }
 
 @Composable

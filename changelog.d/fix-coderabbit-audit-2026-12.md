@@ -1,1 +1,5 @@
-- Tighten restored-session verification tickets, keep per-server 429 cooldowns independent, preserve verification storage warnings across cookie rotations, explicitly `fsync` session vault writes, and clarify server logout wording in store descriptions.
+- When the app checks a saved login more than once, only the newest answer counts.
+- Too many sign-in attempts on one server no longer block a sign-in on another.
+- A warning that your saved login is still unchecked, and its Retry, stay until the check works or you close the warning.
+- The app makes sure that your saved login is on the device's storage before it relies on it.
+- The store page says that your server may keep a session open when a sign-out does not reach it.

@@ -29,7 +29,7 @@ All pictures show the demo archive that is built into the app.
 - The chat list shows previews, folders, archived chats and forum topics, and you can search it by title.
 - Messages show formatted text, replies, forwards, reactions, polls, locations, contacts, stickers and pinned messages.
 - Photos, videos, round videos and voice notes open in the app. Documents open in a compatible app you choose.
-- Search covers every message your login can see, and a result opens at its place in the chat.
+- Search looks through the messages your login can see, and a result opens at its place in the chat. Your server needs its search index for this. A very broad search shows only the first 5,000 or so results.
 - Light, dark or the system's own setting, in English and Spanish.
 - A built-in demo opens an invented archive, with no server and no account.
 - The app is native Kotlin and Jetpack Compose, for Android phones and tablets.

@@ -235,6 +235,30 @@ class ThreadScreenTest {
         assertVisible(200)
     }
 
+    @Test fun aTimedOutOlderPageLoadsAfterRetry() = olderPageLoadsAfterRetry(ApiError.Http(408))
+
+    @Test fun anOlderPageABusyServerRefusedLoadsAfterRetry() = olderPageLoadsAfterRetry(ApiError.TooManyRequests())
+
+    /** Scrolling stops at a failed page, so the banner is the only way on. */
+    private fun olderPageLoadsAfterRetry(failure: ApiError) {
+        render()
+        assertVisible(200)
+        repo.failure = failure
+        compose.onNodeWithTag("thread.list").performScrollToIndex(0)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(ErrorBannerTags.RETRY).fetchSemanticsNodes().isNotEmpty() }
+        val failed = repo.requests.toList()
+        assertTrue("${failed.last()}", failed.last() is Cursor.Before)
+        repo.failure = null
+        compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
+        compose.waitUntil(5_000) { repo.requests.size > failed.size }
+        assertEquals("the same page again", failed.last(), repo.requests[failed.size])
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(ErrorBannerTags.BANNER).fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(5_000) {
+            compose.onNodeWithTag("thread.list").performScrollToIndex(0)
+            compose.onAllNodesWithTag("message.101").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test fun missingChatInvalidatesListsAndClosesAfterAcknowledgment() {
         repo.failure = ApiError.NotFound
         render()

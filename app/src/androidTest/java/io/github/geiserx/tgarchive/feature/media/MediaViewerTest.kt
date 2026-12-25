@@ -3,7 +3,9 @@ package io.github.geiserx.tgarchive.feature.media
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.AssetManager
+import android.net.ConnectivityManager
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -35,6 +37,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ColorImage
@@ -55,6 +60,7 @@ import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -385,6 +391,122 @@ class MediaViewerTest {
 
     @Test fun withoutDataSaverTheNextPageLoadsDuringTheSwipe() {
         assertTrue("2_photo" in originalsDuringASwipe(savesData = false).first)
+    }
+
+    /** The viewer on three photos whose files never finish, on a network that starts free. */
+    private inner class ChangingNetwork {
+        @Volatile var savesData = false
+        val started = CopyOnWriteArrayList<String>()
+        val stopped = CopyOnWriteArrayList<String>()
+        private val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+
+        init {
+            val loader = ImageLoader.Builder(compose.activity).components {
+                add(object : Interceptor {
+                    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+                        val name = chain.request.data.toString().substringAfterLast('/')
+                        started += name
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            stopped += name
+                        }
+                    }
+                })
+            }.build()
+            val items = listOf(photo(1), photo(2), photo(3))
+            compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
+            compose.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                    ProvideSessionImageLoader(loader) {
+                        MediaViewer(assetSession(), items, items[0], {}, null, {}, savesData = { savesData })
+                    }
+                }
+            }
+            compose.waitUntil(5_000) { started.isNotEmpty() }
+            compose.waitForIdle()
+            assertEquals(listOf("1_photo"), started.toList())
+        }
+
+        fun leaveAndReturn() = compose.runOnUiThread {
+            owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+
+        /** A finger holds the pager between the first two pages. */
+        fun drag() {
+            compose.onNodeWithTag(MediaViewerTags.PAGER).performTouchInput {
+                down(centerRight)
+                repeat(8) { moveBy(Offset(-width / 12f, 0f)) }
+            }
+            compose.waitForIdle()
+        }
+    }
+
+    @Test fun aPageThatAppearsAfterTheNetworkChangedWaits() {
+        val viewer = ChangingNetwork()
+        viewer.savesData = true
+        viewer.drag()
+        assertEquals("same page, another network", listOf("1_photo"), viewer.started.toList())
+    }
+
+    @Test fun aPageThatLoadsAheadStopsWhenDataSaverHoldsTheAppBack() {
+        val viewer = ChangingNetwork()
+        viewer.drag()
+        compose.waitUntil(5_000) { "2_photo" in viewer.started }
+        viewer.savesData = true
+        viewer.leaveAndReturn()
+        compose.waitUntil(5_000) { "2_photo" in viewer.stopped }
+        assertTrue("the page on screen goes on", "1_photo" !in viewer.stopped)
+    }
+
+    /** The system's own message about Data Saver, with the viewer open and no return to the app. */
+    @Test fun aPageThatLoadsAheadStopsWhenTheReaderTurnsDataSaverOn() {
+        val viewer = ChangingNetwork()
+        viewer.drag()
+        compose.waitUntil(5_000) { "2_photo" in viewer.started }
+        try {
+            viewer.savesData = true
+            shell("cmd netpolicy set restrict-background true")
+            compose.waitUntil(10_000) { "2_photo" in viewer.stopped }
+        } finally {
+            shell("cmd netpolicy set restrict-background false")
+        }
+    }
+
+    private fun shell(command: String) {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { while (it.read() >= 0) { /* to its end */ } }
+    }
+
+    /** The system allows an app about a hundred network callbacks. The viewer must open without one too. */
+    @Test fun theViewerOpensWhenTheSystemTakesNoMoreNetworkCallbacks() {
+        val network = compose.activity.getSystemService(ConnectivityManager::class.java)
+        val taken = mutableListOf<ConnectivityManager.NetworkCallback>()
+        try {
+            var full = false
+            while (!full && taken.size < 1_000) {
+                val callback = ConnectivityManager.NetworkCallback()
+                try {
+                    network.registerDefaultNetworkCallback(callback)
+                    taken += callback
+                } catch (_: RuntimeException) {
+                    full = true
+                }
+            }
+            assertTrue("the limit was reached", full)
+            val viewer = ChangingNetwork()
+            viewer.drag()
+            compose.waitUntil(5_000) { "2_photo" in viewer.started }
+            viewer.savesData = true
+            viewer.leaveAndReturn()
+            compose.waitUntil(5_000) { "2_photo" in viewer.stopped }
+        } finally {
+            taken.forEach(network::unregisterNetworkCallback)
+        }
     }
 
     @Test fun theScreenKeepsTheSwipedItemThroughRecreation() {

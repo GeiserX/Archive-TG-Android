@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -31,6 +32,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
 import coil3.compose.AsyncImagePainter
 import coil3.compose.asPainter
 import coil3.compose.rememberAsyncImagePainter
@@ -41,12 +43,52 @@ import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.ui.navigation.LocalSessionImageLoader
 import java.text.BreakIterator
 import java.util.Locale
+import java.util.WeakHashMap
 
 /**
- * How often a server refused each kept photo, so every avatar that still shows that one looks again.
- * By photo: another one can be gone from the memory cache, and its avatar must keep what it shows.
+ * What the server refused to the avatars of a session, so every avatar of a photo hides it, also one that loaded it before.
+ * Only a load that starts after the refusal can bring a photo back. The others then load again too: their picture is older.
  */
-private val refusals = mutableStateMapOf<MemoryCache.Key, Int>()
+private class Refusals {
+    /** How often the server refused a photo, and up to which refusal that is over. */
+    private data class Count(val refused: Int = 0, val over: Int = 0)
+
+    private val counts = mutableStateMapOf<MemoryCache.Key, Count>()
+
+    private operator fun get(photo: MemoryCache.Key) = counts[photo] ?: Count()
+
+    fun refused(photo: MemoryCache.Key) = this[photo].refused
+
+    /** The refusal after which an avatar that first saw number [seen] loads its photo. */
+    fun turn(photo: MemoryCache.Key, seen: Int) = maxOf(seen, this[photo].over)
+
+    fun hides(photo: MemoryCache.Key) = this[photo].run { refused > over }
+
+    @Synchronized
+    fun refuse(photo: MemoryCache.Key) {
+        counts[photo] = this[photo].run { copy(refused = refused + 1) }
+    }
+
+    /** False for a load of an older [turn]: its answer says nothing about now. */
+    @Synchronized
+    fun allow(photo: MemoryCache.Key, turn: Int): Boolean {
+        val count = this[photo]
+        if (turn != count.refused) return false
+        if (count.over != turn) counts[photo] = count.copy(over = turn)
+        return true
+    }
+
+    @Synchronized
+    fun clear() = counts.keys.toList().forEach { counts[it] = this[it].run { copy(over = refused) } }
+}
+
+/** The refusals go with their loader. */
+private val refusals = WeakHashMap<ImageLoader, Refusals>()
+
+private fun refusalsOf(loader: ImageLoader) = synchronized(refusals) { refusals.getOrPut(loader) { Refusals() } }
+
+/** Every avatar that hides its photo loads it again. Goes with clearing the memory of [loader]. */
+internal fun clearRefusals(loader: ImageLoader) = refusalsOf(loader).clear()
 
 /** Test tags of [Avatar]. */
 object AvatarTags {
@@ -112,23 +154,29 @@ fun Avatar(
                     .size(pixels)
                     .build()
             }
-            val painter = rememberAsyncImagePainter(model = request, imageLoader = loader)
-            val state by painter.state.collectAsState()
             val kept = MemoryCache.Key("avatar:$ref:$messageId")
+            val refused = remember(loader) { refusalsOf(loader) }
+            val seen = remember(refused, kept) { refused.refused(kept) }
+            val turn = refused.turn(kept, seen)
+            // A new turn is a new load, without the picture from before the refusal.
+            val painter = key(turn) { rememberAsyncImagePainter(model = request, imageLoader = loader) }
+            val state by painter.state.collectAsState()
             val gone = (state as? AsyncImagePainter.State.Error)?.result?.throwable?.isRefusal() == true
             LaunchedEffect(state, loader) {
                 val image = (state as? AsyncImagePainter.State.Success)?.result?.image
-                if (image != null && image.shareable) loader.memoryCache?.set(kept, MemoryCache.Value(image))
+                if (image != null && refused.allow(kept, turn) && image.shareable) {
+                    loader.memoryCache?.set(kept, MemoryCache.Value(image))
+                }
                 if (gone) {
                     loader.memoryCache?.remove(kept)
                     // Also when the cache had dropped it already: an avatar can still show it.
-                    refusals[kept] = (refusals[kept] ?: 0) + 1
+                    refused.refuse(kept)
                 }
             }
             val shown = when {
+                gone || refused.hides(kept) -> null
                 state is AsyncImagePainter.State.Success -> painter
-                gone -> null
-                else -> remember(state, kept, loader, refusals[kept]) { loader.memoryCache?.get(kept)?.image?.asPainter(context) }
+                else -> remember(state, kept, loader) { loader.memoryCache?.get(kept)?.image?.asPainter(context) }
             }
             if (shown != null) {
                 Image(
