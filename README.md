@@ -14,6 +14,16 @@ Archive TG is the Android reader for [Archive-TG](https://github.com/GeiserX/Arc
 
 Archive TG is part of the open-source Archive-TG project. It is independent of Telegram.
 
+## Android testers wanted
+
+**We need your help.** If you find Archive TG useful, please join the Google Play test. Google only lets us publish the app after 12 people have been in the test for 14 days in a row.
+
+1. Join the [testers group](https://groups.google.com/g/geiserx-android-testers) with the Google account you use in the Play Store.
+2. Open the [test page](https://play.google.com/apps/testing/io.github.geiserx.tgarchive) with the same account and tap **Become a tester**.
+3. Tap **download it on Google Play**, install the app, and keep it installed until the test ends.
+
+More details and help: [issue #82](https://github.com/GeiserX/Archive-TG-Android/issues/82).
+
 ## Screenshots
 
 <p align="center">
