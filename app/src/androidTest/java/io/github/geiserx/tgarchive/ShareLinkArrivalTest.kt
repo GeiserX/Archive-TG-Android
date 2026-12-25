@@ -181,7 +181,8 @@ class ShareLinkArrivalTest {
                     "/api/auth/check" -> MockResponse(200, headersOf(), """{"auth_required":true,"authenticated":$signedIn,"role":"viewer"}""")
                     "/api/login" -> MockResponse(200, login, """{"success":true,"role":"viewer"}""")
                     "/api/logout" -> {
-                        fail.await(4, TimeUnit.SECONDS)
+                        // No limit of its own: the app gives up after its five seconds, and that is a late failure too.
+                        fail.await(30, TimeUnit.SECONDS)
                         MockResponse(500, headersOf(), "")
                     }
                     else -> MockResponse(503, headersOf(), "")
