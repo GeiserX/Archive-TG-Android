@@ -145,9 +145,9 @@ Leave those four out. Pick exactly one cursor mode.
 | Mode | Additional parameters | Meaning |
 |---|---|---|
 | Newest | None | Latest by date then ID descending. |
-| Older | `before_date` and `before_id` | Strictly before the oldest visible window tuple. Format its instant in UTC ISO 8601 with Z and preserve significant fractions. |
+| Older | `before_date` and `before_id` | Strictly before the last tuple reached by date. That is not always the oldest visible one: a page by ID can bring an old date. Format its instant in UTC ISO 8601 with Z and preserve significant fractions. |
 | Anchor | `before_id=hitId+1` only | IDs below the bound in descending order, including the hit. Check overflow before adding. |
-| Newer | `after_id=maxLoadedId` only | Nearest greater IDs up to limit. Server reverses that slice to newest first. |
+| Newer | `after_id` only, with the last ID reached by ID | That is not always the highest loaded ID: an older page can bring a higher one. Nearest greater IDs up to limit. Server reverses that slice to newest first. |
 
 Merge by ID within ref. Sort ascending by date then ID for display.
 The anchor and newer modes page by ID, and the older mode pages by date then ID. The window stays contiguous while IDs follow date order, which Telegram keeps within a chat. Imported history can break that order (an old date on a new ID), and then a search window can miss a message next to the hit. The server offers no date-based newer cursor, so we accept that gap, as the iOS app does, until the server adds one ([Telegram-Archive#720](https://github.com/GeiserX/Telegram-Archive/issues/720)).

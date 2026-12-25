@@ -199,6 +199,59 @@ class ThreadViewModelTest {
         assertEquals(ApiError.Offline, model.state.value.error)
     }
 
+    /** Pages as the server does: two cursors go by date, two by ID. */
+    private fun serve(rows: List<Message>) {
+        val byDate = rows.sortedWith(compareByDescending(Message::date).thenByDescending(Message::id))
+        repo.respond = { cursor ->
+            val page = when (cursor) {
+                Cursor.Newest -> byDate
+                is Cursor.Before -> byDate.filter { it.date < cursor.date || it.date == cursor.date && it.id < cursor.id }
+                is Cursor.BeforeId -> rows.filter { it.id < cursor.id }.sortedByDescending(Message::id)
+                is Cursor.After -> rows.filter { it.id > cursor.id }.sortedBy(Message::id)
+            }
+            MessagePage(page.take(PageSize), 0)
+        }
+    }
+
+    private fun TestScope.assertEveryMessageLoads(rows: List<Message>, hit: Long) {
+        serve(rows)
+        for (olderFirst in listOf(true, false)) {
+            repo.calls.clear()
+            val model = model(hit)
+            model.open()
+            advanceUntilIdle()
+            while (model.state.value.window.run { hasOlder || hasNewer }) {
+                assertTrue("paging ends: ${repo.calls}", repo.calls.size < 12)
+                assertNull(model.state.value.error)
+                val window = model.state.value.window
+                if (window.hasOlder && (olderFirst || !window.hasNewer)) model.older() else model.newer()
+                advanceUntilIdle()
+            }
+            assertEquals(rows.map { it.id }.sorted(), model.state.value.window.messages.map { it.id }.sorted())
+            assertEquals("no page is asked for twice", repo.calls.distinct(), repo.calls)
+        }
+    }
+
+    @Test fun anOlderPageWithHighIdsHidesNoNewerMessage() = runTest(main) {
+        // The page by date before the hit brings 85 to 104. The rows 7 to 84 are newer than the hit.
+        val rows = (1L..104L).map { id ->
+            val date = when (id) {
+                3L -> 1_500L
+                in 1L..6L -> 1_000 + id
+                in 7L..84L -> 2_000 + id
+                else -> id
+            }
+            Message(id, Instant.ofEpochSecond(date))
+        }
+        assertEveryMessageLoads(rows, hit = 6)
+    }
+
+    @Test fun aNewerPageWithAnOldDateHidesNoOlderMessage() = runTest(main) {
+        // The page by ID after the hit brings 161, which is older than 11 to 110. None of those is loaded yet.
+        val rows = (1L..160L).map { Message(it, Instant.ofEpochSecond(it * 10)) } + Message(161, Instant.ofEpochSecond(105))
+        assertEveryMessageLoads(rows, hit = 160)
+    }
+
     private class TestRepository : ArchiveRepository {
         val calls = mutableListOf<Cursor>()
         var metadataCalls = 0

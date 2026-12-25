@@ -131,4 +131,21 @@ class MessageWindowTest {
         // Not After(5000): scrolling down would then skip 111..4999.
         assertEquals(Cursor.After(110), back.newer)
     }
+
+    @Test fun aNewerPageWithAnImportedOldDateKeepsTheOlderCursor() {
+        fun rows(ids: LongRange) = ids.map { Message(it, Instant.ofEpochSecond(it)) }
+        val start = MessageWindow.first(MessagePage(rows(101L..110L), 0), anchored = true)
+        val forward = start.append(MessagePage(rows(111L..114L) + Message(500, Instant.ofEpochSecond(5)), 0), limit = 15)
+        assertEquals(500L, forward.messages.first().id)
+        // Not before the imported row: that would skip 6..100.
+        assertEquals(Cursor.Before(Instant.ofEpochSecond(101), 101), forward.older)
+        // A full older page fits between that row and the rest, and the next one goes on from its end.
+        val back = forward.prepend(MessagePage(rows(51L..100L), 0))
+        assertEquals(listOf(500L) + (51L..114L), back.messages.map(Message::id))
+        assertEquals(Cursor.Before(Instant.ofEpochSecond(51), 51), back.older)
+        // A trim drops rows above the cursor too, so it moves up to reach them again.
+        val trimmed = forward.append(MessagePage(rows(115L..120L), 0), limit = 15)
+        assertEquals((106L..120L).toList(), trimmed.messages.map(Message::id))
+        assertEquals(Cursor.Before(Instant.ofEpochSecond(106), 106), trimmed.older)
+    }
 }
