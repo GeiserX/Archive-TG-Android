@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 internal fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
 
 class SignInViewModel : ViewModel() {
-    private var form: Phase.SignIn? = null
+    private var form: Any? = null
     var username by mutableStateOf("")
     val password = TextFieldState()
     var token by mutableStateOf(TextFieldValue())
@@ -52,9 +52,9 @@ class SignInViewModel : ViewModel() {
         private set
 
     fun bind(phase: Phase.SignIn, lastUsername: String?) {
-        if (phase === form) return
+        if (phase.form === form) return
         clear()
-        form = phase
+        form = phase.form
         username = lastUsername.orEmpty()
         share = phase.prefilledToken != null
         token = atEnd(phase.prefilledToken.orEmpty())

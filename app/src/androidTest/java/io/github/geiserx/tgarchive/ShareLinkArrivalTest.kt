@@ -23,17 +23,26 @@ import androidx.test.runner.lifecycle.Stage
 import io.github.geiserx.tgarchive.demo.DemoArchiveRepository
 import io.github.geiserx.tgarchive.feature.chats.ChatListTags
 import io.github.geiserx.tgarchive.feature.settings.SettingsViewModel
+import io.github.geiserx.tgarchive.session.EndReason
 import io.github.geiserx.tgarchive.session.Hints
 import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.SessionStore
 import io.github.geiserx.tgarchive.session.SessionVault
 import io.github.geiserx.tgarchive.session.StoredSession
 import io.github.geiserx.tgarchive.ui.navigation.RootTags
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.Headers.Companion.headersOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -157,6 +166,53 @@ class ShareLinkArrivalTest {
         runBlocking { store.signOut() }
         waitFor("connect.linkReady")
         compose.onNodeWithTag("connect.address").assertTextContains("archive.example", substring = true)
+    }
+
+    /** Sign In shows while the server still thinks about the sign-out. Its late failure must not empty the form. */
+    @Test
+    fun aLinkForTheServerJustLeftStaysWhenTheSignOutFailsLate() {
+        val fail = CountDownLatch(1)
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val login = headersOf("Set-Cookie", "viewer_auth=fixture; HttpOnly; Path=/")
+                val signedIn = request.headers["Cookie"] != null
+                return when (request.url.encodedPath) {
+                    "/api/auth/check" -> MockResponse(200, headersOf(), """{"auth_required":true,"authenticated":$signedIn,"role":"viewer"}""")
+                    "/api/login" -> MockResponse(200, login, """{"success":true,"role":"viewer"}""")
+                    "/api/logout" -> {
+                        fail.await(4, TimeUnit.SECONDS)
+                        MockResponse(500, headersOf(), "")
+                    }
+                    else -> MockResponse(503, headersOf(), "")
+                }
+            }
+        }
+        server.start()
+        try {
+            val link = server.url("/").toString() + "#token=abc"
+            start(Intent(Intent.ACTION_MAIN))
+            waitFor(RootTags.CONNECT)
+            runBlocking {
+                store.connect(link.substringBefore('#'))
+                store.signIn("reader", "p")
+            }
+            waitFor(RootTags.READY)
+            app.startActivity(send(link).setClass(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            waitFor(RootTags.SHARE_LINK)
+            closeNotice()
+            scope.launch { store.signOut() }
+            waitFor("signin.token")
+            compose.onNodeWithTag("signin.token").assertTextContains(link)
+            fail.countDown()
+            compose.waitUntil(10_000) { (store.phase.value as? Phase.SignIn)?.reason == EndReason.LOCAL_ONLY }
+            compose.waitForIdle()
+            compose.onNodeWithTag("signin.linkTab").assertIsSelected()
+            compose.onNodeWithTag("signin.token").assertTextContains(link)
+        } finally {
+            fail.countDown()
+            server.close()
+        }
     }
 
     /** A share sheet asks for a new task each time; the copy that is open takes the link instead. */
