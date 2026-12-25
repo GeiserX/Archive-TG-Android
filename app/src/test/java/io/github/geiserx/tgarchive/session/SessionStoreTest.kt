@@ -573,6 +573,71 @@ class SessionStoreTest {
         assertNull(store.connectionProblem.value)
     }
 
+    /** A restored login whose check failed, and then a rotated cookie that could not be saved. */
+    private suspend fun unsavedBehindTheCheck(scope: CoroutineScope): SessionStore {
+        vault.saved = record()
+        val store = store(scope)
+        reply("", 503)
+        store.restore()
+        withTimeout(3000) { store.verificationPending.first { it } }
+        vault.failSave = true
+        rotate("second")
+        store.ready().repository.stats()
+        withTimeout(3000) { while (vault.failedSaves == 0) delay(10) }
+        yield()
+        assertEquals(ApiError.DatabaseUnavailable, store.connectionProblem.value)
+        return store
+    }
+
+    @Test fun anUnsavedLoginShowsOnceTheVerificationWarningIsClosed() = runBlocking {
+        val store = unsavedBehindTheCheck(this)
+        store.dismissConnectionProblem()
+        assertEquals("the login on disk is still the old one", ApiError.Storage, store.connectionProblem.value)
+        store.dismissConnectionProblem()
+        assertNull(store.connectionProblem.value)
+        // The reader has seen it: closing a later warning does not bring it back.
+        reply("", 503)
+        store.retryVerification()
+        assertEquals(ApiError.DatabaseUnavailable, store.connectionProblem.value)
+        store.dismissConnectionProblem()
+        assertNull(store.connectionProblem.value)
+    }
+
+    @Test fun aCheckThatFailsAgainKeepsTheUnsavedLoginBehindIt() = runBlocking {
+        val store = unsavedBehindTheCheck(this)
+        store.dismissConnectionProblem()
+        assertEquals(ApiError.Storage, store.connectionProblem.value)
+        reply("", 503)
+        store.retryVerification()
+        assertEquals(ApiError.DatabaseUnavailable, store.connectionProblem.value)
+        store.dismissConnectionProblem()
+        assertEquals(ApiError.Storage, store.connectionProblem.value)
+    }
+
+    @Test fun aLaterSaveEndsTheUnsavedLogin() = runBlocking {
+        val store = unsavedBehindTheCheck(this)
+        vault.failSave = false
+        rotate("third")
+        store.ready().repository.stats()
+        withTimeout(3000) { while (vault.saved?.value != "third") delay(10) }
+        yield()
+        store.dismissConnectionProblem()
+        assertNull(store.connectionProblem.value)
+    }
+
+    @Test fun aCheckThatWorksSavesTheLoginToo() = runBlocking {
+        val store = unsavedBehindTheCheck(this)
+        vault.failSave = false
+        reply(signedIn)
+        store.retryVerification()
+        assertEquals("second", vault.saved?.value)
+        assertNull(store.connectionProblem.value)
+        reply("", 503)
+        store.retryVerification()
+        store.dismissConnectionProblem()
+        assertNull("nothing is unsaved any more", store.connectionProblem.value)
+    }
+
     @Test fun aRotationBeforeTheCheckKeepsTheConfirmedDownloadPolicy() = runBlocking {
         vault.saved = record(noDownload = false)
         val store = store(this)

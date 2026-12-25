@@ -70,6 +70,8 @@ class SessionStore internal constructor(
     private val cooldowns = mutableMapOf<String, Job>()
     private val warningLock = Any()
     private var warningSource: WarningSource? = null
+    // A rotated cookie that is not on disk yet, while the verification warning hides that.
+    private var unsaved: ApiError? = null
     // The download policy the server last confirmed, while a restored session shows a stricter one.
     private var confirmedNoDownload: Boolean? = null
     private var nextGeneration = 0L
@@ -97,26 +99,34 @@ class SessionStore internal constructor(
     val canCancel: Boolean get() = previous != null
 
     private fun setWarning(error: ApiError, source: WarningSource? = null) = synchronized(warningLock) {
-        // The login is still unverified: its warning and Retry stay until that ends or the reader closes them.
-        if (source == WarningSource.ROTATION && warningSource == WarningSource.VERIFICATION) return@synchronized
+        if (source == WarningSource.ROTATION) {
+            unsaved = error
+            // The login is still unverified: its warning and Retry stay until that ends or the reader closes them.
+            if (warningSource == WarningSource.VERIFICATION) return@synchronized
+        }
         warningSource = source
         warning.value = error
     }
 
     private fun clearWarning() = synchronized(warningLock) {
+        unsaved = null
         warningSource = null
         warning.value = null
     }
 
     private fun clearRotationStorageWarning() = synchronized(warningLock) {
+        unsaved = null
         if (warningSource == WarningSource.ROTATION && warning.value == ApiError.Storage) {
             warningSource = null
             warning.value = null
         }
     }
 
-    fun dismissConnectionProblem() {
+    /** Closes the warning. The one about an unsaved login that it covered shows next, once. */
+    fun dismissConnectionProblem() = synchronized(warningLock) {
+        val covered = unsaved.takeIf { warningSource == WarningSource.VERIFICATION }
         clearWarning()
+        if (covered != null) setWarning(covered, WarningSource.ROTATION)
     }
 
     private fun client(server: ServerAddress, generation: Long, cookie: Cookie? = null) =
