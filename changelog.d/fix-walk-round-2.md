@@ -9,3 +9,5 @@
 - A live location says when it was last there, and a location that no app can show says that there is no map app.
 - Screen readers name the map in a message.
 - The number of reactions taken back says what it counts.
+- The messages for a share link that does not work and for a certificate that is not trusted say what to do next. A server at home needs a domain name for its certificate.
+- The note about saved copies in Settings no longer speaks of signing out on a server that has no sign-in.

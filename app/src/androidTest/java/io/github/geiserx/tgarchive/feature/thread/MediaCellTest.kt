@@ -92,7 +92,7 @@ class MediaCellTest {
             val base = LocalContext.current
             val noApps = remember(base) {
                 object : ContextWrapper(base) {
-                    override fun startActivity(intent: Intent?) = throw ActivityNotFoundException("no map app")
+                    override fun startActivity(intent: Intent?): Unit = throw ActivityNotFoundException("no map app")
                 }
             }
             CompositionLocalProvider(LocalContext provides noApps) { TGArchiveTheme { MediaCell(location, 1, context) } }
