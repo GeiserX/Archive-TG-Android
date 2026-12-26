@@ -16,3 +16,5 @@
 - A search in Chats clears when you go to another tab. It stays while you open a chat and come back.
 - On a phone, the prompt of the empty second pane no longer flashes when you change screens.
 - On a tablet, the keyboard no longer cuts the prompt beside the search.
+- The answer to a refused sign-in stands right under the field, not at the end of the page.
+- With the keyboard open, a form keeps the field you type in and its buttons in view together.
