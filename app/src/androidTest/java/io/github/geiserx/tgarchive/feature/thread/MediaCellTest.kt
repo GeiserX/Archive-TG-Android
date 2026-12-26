@@ -97,6 +97,19 @@ class MediaCellTest {
         assertEquals(wide.bottom.value, time().bottom.value, 1f)
     }
 
+    @Test fun atALargeFontTheEmojiOfAFailedStickerStaysClearOfTheTime() {
+        val sticker = MessageContent.Sticker(file.copy(fileName = "a.webp", width = 512, height = 256), "\u2b50")
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(2f)) {
+                TGArchiveTheme { MediaCell(sticker, 1, context) { Text("12:00", Modifier.testTag("time")) } }
+            }
+        }
+        val emoji = compose.onNodeWithContentDescription("\u2b50", substring = true).getUnclippedBoundsInRoot()
+        val time = compose.onNodeWithTag("time").getUnclippedBoundsInRoot()
+        assertTrue("$emoji has room for its line", emoji.bottom - emoji.top >= 140.dp)
+        assertTrue("$emoji $time", time.top >= emoji.bottom - 1.dp)
+    }
+
     @Test fun aLiveLocationSaysWhenItWasThere() {
         val live = MessageContent.Location(
             "geo_live", RawData(geoLive = LiveLocation(4.0, 6.0)), null, Instant.parse("2019-05-15T12:00:00Z"),

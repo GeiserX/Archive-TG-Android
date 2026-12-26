@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -434,7 +435,9 @@ internal fun StickerCell(
     val emoji: @Composable (Modifier) -> Unit = {
         Text(sticker.emoji ?: "☺", it.alpha(LocalPictureAlpha.current), fontSize = 64.sp, lineHeight = 72.sp, maxLines = 1)
     }
-    if (!file.drawableSticker()) {
+    var failed by remember(file, context) { mutableStateOf(false) }
+    // At a larger font the emoji outgrows the box of the sticker and runs into the time in its corner.
+    if (!file.drawableSticker() || failed && LocalDensity.current.fontScale > 1f) {
         // Only the emoji shows, so the time stands right under that.
         Column(modifier, horizontalAlignment = Alignment.End) {
             emoji(Modifier.clearAndSetSemantics { contentDescription = label })
@@ -455,7 +458,10 @@ internal fun StickerCell(
         ) {
             // The session loader supplies AnimatedImageDecoder on API 28+.
             val color = LocalContentColor.current
-            ArchivePicture(file, context, thumbnail = false, ContentScale.Fit, loading = { PictureLoading(color) }) { emoji(Modifier) }
+            ArchivePicture(file, context, thumbnail = false, ContentScale.Fit, loading = { PictureLoading(color) }) {
+                emoji(Modifier)
+                SideEffect { failed = true }
+            }
         }
         if (footer != null) Box(Modifier.align(Alignment.BottomEnd)) { footer() }
     }
