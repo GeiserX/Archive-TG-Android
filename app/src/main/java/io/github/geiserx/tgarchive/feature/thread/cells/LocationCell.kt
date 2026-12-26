@@ -89,7 +89,7 @@ internal fun LocationCell(
                     .semantics { contentDescription = map },
                 contentAlignment = Alignment.Center,
             ) {
-                ArchivePicture(file, context, thumbnail = false, overlay = {
+                ArchivePicture(file, context, thumbnail = false, loading = { PictureLoading(muted) }, overlay = {
                     if (details.uri != null) MapPin()
                 }) { fallback() }
             }

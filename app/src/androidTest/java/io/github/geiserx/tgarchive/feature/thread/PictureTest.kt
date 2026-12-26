@@ -33,11 +33,13 @@ import io.github.geiserx.tgarchive.api.model.Message
 import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.api.model.RawData
 import io.github.geiserx.tgarchive.feature.thread.cells.CellContext
+import io.github.geiserx.tgarchive.feature.thread.cells.PICTURE_LOADING_TAG
 import io.github.geiserx.tgarchive.ui.navigation.ProvideSessionImageLoader
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +51,9 @@ class PictureTest {
     private val loads = CopyOnWriteArrayList<Pair<String, Size>>()
     private val limits = CopyOnWriteArrayList<Size>()
     private var color = 0
+
+    /** Holds every load while it is set. */
+    private var gate: CompletableDeferred<Unit>? = null
     private var shown by mutableStateOf(emptyList<Message>())
     private val photo = MessageMedia(id = "a", type = "photo", downloaded = true, width = 1280, height = 853)
 
@@ -58,6 +63,7 @@ class PictureTest {
             add(object : Interceptor {
                 override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
                     val name = chain.request.data.toString().substringAfterLast('/')
+                    gate?.await()
                     limits += chain.request.maxBitmapSize
                     loads += name to chain.size
                     if (name.startsWith("thumb") && thumbError != null) return ErrorResult(null, chain.request, thumbError)
@@ -110,6 +116,17 @@ class PictureTest {
         assertEquals(step(cell.height), loads.last().second.height)
         // The limit for a panorama too, or it stays soft in a cell that grows within a step.
         assertEquals(Size(step(cell.width).px * 2, step(cell.height).px * 2), limits.last())
+    }
+
+    @Test fun aPictureOnItsWaySaysThatItLoads() {
+        val held = CompletableDeferred<Unit>()
+        gate = held
+        show(listOf(message()))
+        fun signs() = compose.onAllNodesWithTag(PICTURE_LOADING_TAG, useUnmergedTree = true).fetchSemanticsNodes().size
+        compose.waitUntil(5_000) { signs() == 1 }
+        compose.onNodeWithTag(PICTURE_LOADING_TAG, useUnmergedTree = true).assertIsDisplayed()
+        held.complete(Unit)
+        compose.waitUntil(5_000) { signs() == 0 }
     }
 
     @Test fun aThumbnailThatIsSharpEnoughIsTheOnlyRequest() {

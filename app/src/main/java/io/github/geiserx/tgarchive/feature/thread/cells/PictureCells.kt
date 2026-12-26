@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +54,7 @@ import io.github.geiserx.tgarchive.ui.navigation.LoadStopped
 import io.github.geiserx.tgarchive.ui.navigation.LocalSessionImageLoader
 import io.github.geiserx.tgarchive.ui.theme.ArchiveShape
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
+import kotlinx.coroutines.delay
 
 /** What Coil loads for [file], or null when it may not load. Resolve opaque keys only after access checks; never use a URL from the message. */
 @Composable
@@ -83,6 +85,9 @@ internal val LocalPictureAlpha = compositionLocalOf { 1f }
  * thumbnail stays. A refusal (403) is final: after one for the thumbnail
  * nothing else is requested, and one for the original is always shown.
  *
+ * [loading] shows while the first picture is on its way, once that takes long
+ * enough to notice: a picture from the cache must not flicker.
+ *
  * An edit can replace a file under the same key. Only the URL the server
  * supplies tells, so a new one starts the picture over.
  */
@@ -93,6 +98,7 @@ internal fun ArchivePicture(
     thumbnail: Boolean,
     scale: ContentScale = ContentScale.Crop,
     sharpen: Boolean = false,
+    loading: @Composable () -> Unit = {},
     overlay: @Composable () -> Unit = {},
     fallback: @Composable (Int) -> Unit,
 ) = key(file.id, file.url) {
@@ -134,9 +140,29 @@ internal fun ArchivePicture(
         })
     } else {
         if (originalFailure == refused) Box(Modifier.fillMaxSize().padding(6.dp)) { Badge(stringResource(refused), Modifier) }
-        if (shown != null) overlay()
+        if (shown != null) overlay() else {
+            var slow by remember(model) { mutableStateOf(false) }
+            LaunchedEffect(model) {
+                delay(LOADING_AFTER_MS)
+                slow = true
+            }
+            if (slow) loading()
+        }
     }
 }
+
+private const val LOADING_AFTER_MS = 300L
+
+/** Says that a picture is on its way. The picture's own description is enough for a screen reader. */
+@Composable
+internal fun PictureLoading(color: Color, size: Dp = 36.dp) {
+    CircularProgressIndicator(Modifier.size(size).clearAndSetSemantics { testTag = PICTURE_LOADING_TAG }, color = color)
+}
+
+internal const val PICTURE_LOADING_TAG = "picture.loading"
+
+/** Around the play button, which stands in the middle. */
+private val LOADING_AROUND_PLAY = 60.dp
 
 /** The original over a thumbnail of [shown] pixels, unless that one already fills the cell. */
 @Composable
@@ -214,9 +240,13 @@ internal fun PictureTile(target: MediaTarget, context: CellContext, modifier: Mo
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        ArchivePicture(file, context, thumbnail = true, sharpen = photo) {
+        val words = if (faded) LocalContentColor.current else Color.White
+        ArchivePicture(
+            file, context, thumbnail = true, sharpen = photo,
+            loading = { if (photo) PictureLoading(words) else PictureLoading(words, LOADING_AROUND_PLAY) },
+        ) {
             if (photo) Text(
-                stringResource(it), Modifier.padding(12.dp), color = if (faded) LocalContentColor.current else Color.White, textAlign = TextAlign.Center,
+                stringResource(it), Modifier.padding(12.dp), color = words, textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -347,7 +377,10 @@ internal fun VideoNoteCell(target: MediaTarget, context: CellContext, modifier: 
                     if (context.videoSurface != null && (playing || state?.status == PlaybackStatus.PAUSED)) {
                         context.videoSurface(target)
                     } else {
-                        ArchivePicture(file, context, thumbnail = true) {}
+                        val ring = if (LocalPictureAlpha.current < 1f) LocalContentColor.current else Color.White
+                        ArchivePicture(file, context, thumbnail = true, loading = {
+                            if (state?.status != PlaybackStatus.LOADING) PictureLoading(ring, LOADING_AROUND_PLAY)
+                        }) {}
                     }
                     if (state?.status == PlaybackStatus.LOADING) CircularProgressIndicator(color = Color.White)
                     else if (!playing || context.videoSurface == null) PlayGlyph(playing)

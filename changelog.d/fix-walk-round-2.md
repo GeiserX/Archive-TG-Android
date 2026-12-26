@@ -18,3 +18,4 @@
 - On a tablet, the keyboard no longer cuts the prompt beside the search.
 - The answer to a refused sign-in stands right under the field, not at the end of the page.
 - With the keyboard open, a form keeps the field you type in and its buttons in view together.
+- A picture that is still on its way shows that it loads.
