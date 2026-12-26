@@ -46,6 +46,8 @@ intents, not collection or sharing by the developer.
 ## Permissions to declare
 
 - `INTERNET`: reach the user's server.
+- `ACCESS_NETWORK_STATE`: see whether the network is metered, so that Data Saver can hold large pictures
+  and videos back. Android grants it at install, without a question. Nothing about the network leaves the device.
 - `ACCESS_LOCAL_NETWORK`: reach a server on the local network (Android 17 and
   later). Requested only when the user connects to a local address.
 
