@@ -240,6 +240,25 @@ class SettingsViewModelTest {
         assertEquals(R.string.settings_role_master, SettingsViewModel.roleLabel(Role.MASTER))
     }
 
+    @Test fun onlyAPullSaysOverThePageThatItFailed() {
+        val offline = { throw ArchiveException(ApiError.Offline) }
+        val model = SettingsViewModel(session(StatsRepository(offline, offline, { shown }, offline)), RecordingActions()) { 0L }
+        assertEquals(ApiError.Offline, model.state.value.error)
+        assertNull(model.state.value.pullFailure)
+
+        model.load(refresh = true)
+        assertEquals(ApiError.Offline, model.state.value.pullFailure)
+        model.pullFailureShown()
+        assertNull(model.state.value.pullFailure)
+        assertEquals(ApiError.Offline, model.state.value.error)
+
+        model.load(refresh = true)
+        assertNull(model.state.value.pullFailure)
+        model.load(refresh = true)
+        assertEquals(ApiError.Offline, model.state.value.pullFailure)
+        assertEquals(shown, model.state.value.stats)
+    }
+
     @Test fun aRetryKeepsTheFiguresAndShowsThatItTries() {
         val clock = TestCoroutineScheduler()
         Dispatchers.setMain(UnconfinedTestDispatcher(clock))
@@ -253,6 +272,8 @@ class SettingsViewModelTest {
         assertTrue(model.state.value.refreshing)
         clock.advanceTimeBy(RETRY_SHOWS_MS + 1)
         assertEquals(ApiError.Offline, model.state.value.error)
+        // Retry stands beside the message in the last section, so nothing shows over the page.
+        assertNull(model.state.value.pullFailure)
         assertFalse(model.state.value.refreshing)
     }
 }

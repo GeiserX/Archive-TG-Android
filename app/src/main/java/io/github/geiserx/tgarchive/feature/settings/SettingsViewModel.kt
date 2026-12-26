@@ -27,6 +27,8 @@ data class SettingsState(
     val error: ApiError? = null,
     /** Which action [error] came from, so Retry repeats that action and not another. */
     val failed: SettingsAction? = null,
+    /** Why the reader's pull failed, until the page said so over its rows. The first load fails without it. */
+    val pullFailure: ApiError? = null,
     /** Bytes the app keeps in its cache folder; null until measured or when unreadable. */
     val cacheBytes: Long? = null,
     val clearing: Boolean = false,
@@ -73,7 +75,7 @@ class SettingsViewModel(
     /** `GET /api/stats` on open, on pull and on Retry. A new load replaces a running one. */
     fun load(refresh: Boolean = false, retry: Boolean = false) {
         loadJob?.cancel()
-        current.update { it.copy(loading = it.stats == null, refreshing = refresh, error = null, failed = null) }
+        current.update { it.copy(loading = it.stats == null, refreshing = refresh, error = null, failed = null, pullFailure = null) }
         loadJob = viewModelScope.launch {
             try {
                 val stats = showingRetry(retry) { session.repository.stats() }
@@ -84,11 +86,14 @@ class SettingsViewModel(
                 val shown = error.error.takeUnless { it == ApiError.SessionEnded }
                 current.update {
                     it.copy(loading = false, refreshing = false, error = shown,
-                        failed = shown?.let { SettingsAction.LOAD_STATS })
+                        failed = shown?.let { SettingsAction.LOAD_STATS }, pullFailure = shown.takeIf { refresh && !retry })
                 }
             }
         }
     }
+
+    /** The reader saw why the pull failed. */
+    fun pullFailureShown() = current.update { it.copy(pullFailure = null) }
 
     /** The banner's Retry: repeats the action that failed, a stats load or a cache clear. */
     fun retry() {

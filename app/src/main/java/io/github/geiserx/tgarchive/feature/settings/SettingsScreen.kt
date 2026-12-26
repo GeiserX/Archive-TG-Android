@@ -27,6 +27,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -35,9 +36,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.api.model.ArchiveStats
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
@@ -140,6 +144,7 @@ fun SettingsScreen(
         theme = theme,
         onRefresh = { model.load(refresh = true) },
         onRetry = model::retry,
+        onPullFailureShown = model::pullFailureShown,
         onClearCache = { model.clearCache() },
         onLanguage = {
             language = it
@@ -170,9 +175,19 @@ internal fun SettingsContent(
     onOpen: (Route) -> Unit,
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
+    onPullFailureShown: () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     val open = rememberLinkOpener(snackbar)
+    // The section that says it stands at the end of the page, and the reader pulled at the top.
+    state.pullFailure?.message()?.let { message ->
+        val shown by rememberUpdatedState(onPullFailureShown)
+        LaunchedEffect(message) {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(message, duration = SnackbarDuration.Long)
+            shown()
+        }
+    }
     val exit = SettingsViewModel.exitAction(session)
     var confirming by rememberSaveable { mutableStateOf(false) }
 

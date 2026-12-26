@@ -238,6 +238,19 @@ class SettingsScreenTest {
         }
     }
 
+    @Test fun aFailedPullSaysSoOverThePageAndMovesNothing() {
+        val loaded = SettingsState(stats = ArchiveStats(chats = 1, showStats = true), loading = false, cacheBytes = 1_000_000)
+        var state by mutableStateOf(loaded)
+        content(session(), state, window = DpSize(411.dp, 800.dp), live = { state })
+        val place = top(SettingsTags.THEME + "system")
+        // The first load fails quietly: only the last section says it, and that is off the screen.
+        compose.runOnIdle { state = SettingsState(loading = false, error = ApiError.Offline, failed = SettingsAction.LOAD_STATS) }
+        compose.onNodeWithText(text(R.string.api_error_offline)).assertDoesNotExist()
+        compose.runOnIdle { state = loaded.copy(error = ApiError.Offline, failed = SettingsAction.LOAD_STATS, pullFailure = ApiError.Offline) }
+        compose.onNodeWithText(text(R.string.api_error_offline)).assertIsDisplayed()
+        assertEquals(place, top(SettingsTags.THEME + "system"))
+    }
+
     @Test fun thePageDoesNotSlideUnderAReaderAtItsEnd() {
         var state by mutableStateOf(SettingsState())
         content(session(), state, window = DpSize(411.dp, 800.dp), live = { state })
