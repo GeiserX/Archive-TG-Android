@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -235,7 +234,7 @@ private fun ThreadList(
                     onAnchor = { id, tile -> viewport.picture = id to tile },
                     onCaption = { id, words -> viewport.caption = id to words },
                     first = row === start, aside = aside, jump = model::jumpTo,
-                    bubble = if (row === rows.rows.last()) Modifier.onSizeChanged { viewport.newest = it.height } else Modifier,
+                    onHeight = if (row === rows.rows.last()) ({ viewport.newest = it }) else null,
                 )
             }
         }

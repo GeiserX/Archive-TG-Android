@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -70,8 +71,8 @@ internal fun MessageRow(
     first: Boolean = false,
     /** How far own messages stand from the end, so that the arrow to the newest one covers none. Up to [RowMargin]. */
     aside: Dp = 0.dp,
-    /** For the message itself, without the day or the line over it. */
-    bubble: Modifier = Modifier,
+    /** Hears the height of the message itself, without the day or the line over it. */
+    onHeight: ((Int) -> Unit)? = null,
     jump: (Long) -> Unit,
 ) {
     if (row.hidden) return
@@ -97,12 +98,13 @@ internal fun MessageRow(
         val outline = if (highlight) {
             Modifier.border(2.dp, ArchiveTheme.colors.anchorStroke, if (message.service) ArchiveShape.capsule else shape)
         } else Modifier
+        val measured = if (onHeight != null) Modifier.onSizeChanged { onHeight(it.height) } else Modifier
         if (message.service) {
             // Both sides stay free, so the arrow covers none, and a long one keeps its lines when the arrow comes.
-            Box(bubble.padding(horizontal = RowMargin).then(tag).then(outline)) { ServiceRow(message) }
+            Box(measured.padding(horizontal = RowMargin).then(tag).then(outline)) { ServiceRow(message) }
         } else {
             Row(
-                bubble.fillMaxWidth().padding(
+                measured.fillMaxWidth().padding(
                     // The width stays the same, so no line breaks elsewhere and no message moves up or down.
                     start = if (message.isOutgoing) RowMargin - aside else 0.dp,
                     end = if (message.isOutgoing) aside else RowMargin,
