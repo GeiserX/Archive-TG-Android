@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.ui.navigation
 
+import android.app.Activity
 import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
@@ -123,7 +124,7 @@ fun AppRoot(
         }
     }
     ShareLinkNotice(pending, (phase as? Phase.Ready)?.session)
-    if (phase is Phase.Connect || phase is Phase.SignIn) HideFromRecents()
+    HideFromRecents(phase is Phase.Connect || phase is Phase.SignIn)
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (val current = phase) {
@@ -171,17 +172,21 @@ fun AppRoot(
 
 /** Keeps the picture of a form out of the list of recent apps: a share link in it opens the archive. */
 @Composable
-private fun HideFromRecents() {
+private fun HideFromRecents(hidden: Boolean) {
     val activity = LocalActivity.current ?: return
-    DisposableEffect(activity) {
-        // Older versions can only keep a window out of every picture, a screenshot too.
-        if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(false)
-        else activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose {
-            if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(true)
-            else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
+    // Set both ways: the system remembers it for the task, also after it ended the app behind a form.
+    DisposableEffect(activity, hidden) {
+        activity.hideFromRecents(hidden)
+        onDispose {}
     }
+    DisposableEffect(activity) { onDispose { activity.hideFromRecents(false) } }
+}
+
+private fun Activity.hideFromRecents(hidden: Boolean) {
+    // Older versions can only keep a window out of every picture, a screenshot too.
+    if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!hidden)
+    else if (hidden) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
 }
 
 /** Says why a share from another app opens nothing now: it has no usable link, or a [session] is open. */

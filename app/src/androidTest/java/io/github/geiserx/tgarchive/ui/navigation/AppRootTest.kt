@@ -148,15 +148,16 @@ class AppRootTest {
         }
         waitFor(RootTags.CONNECT)
         compose.waitForIdle()
-        assertEquals(listOf(false), pictures)
+        // On while the app looks for a login: a system that still has them off gets the change.
+        assertEquals(listOf(true, false), pictures)
         runBlocking { store.startDemo() }
         waitFor(RootTags.READY)
         compose.waitForIdle()
-        assertEquals(listOf(false, true), pictures)
+        assertEquals(listOf(true, false, true), pictures)
         compose.onNodeWithTag(ShellTags.DEMO_EXIT).performClick()
         waitFor(RootTags.CONNECT)
         compose.waitForIdle()
-        assertEquals(listOf(false, true, false), pictures)
+        assertEquals(listOf(true, false, true, false), pictures)
     }
 
     @Test
