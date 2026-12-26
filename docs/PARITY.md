@@ -182,7 +182,7 @@ These are scope boundaries, decided on purpose. The rows above describe what the
 - Quick Look and the iOS photo-library prompt are platform features. Use Android viewers, the system chooser and Save As to let users choose where a file goes.
 - Android removes install-private credentials at uninstall. The server may keep an abandoned session until expiry. There is no surviving Keychain record for reinstall cleanup.
 - Keep Secure cookies on HTTPS even on a LAN. A server that marks its cookie Secure needs HTTPS. This matches the server's documented cookie policy.
-- iOS shows TGS and WebM sticker alternatives. Retain these fallbacks to avoid a second animation runtime. Keep custom emoji characters and a reaction glyph because an image lookup adds a request per unfamiliar emoji.
+- iOS shows TGS and WebM sticker alternatives. Retain these fallbacks to avoid a second animation runtime. Keep custom emoji characters in text. A custom reaction shows the ordinary emoji it stands for, and a glyph when the server does not name one, because its picture adds a request per emoji.
 - Draw an album as one grid only when nothing would be lost in it; otherwise keep separate bubbles. Show a link preview as a card of text, without its picture. Defer rich block trees and spoiler animation because the reference reader displays captions and basic entities.
 - Keep pinned and edited marks. Defer pinned lists, edit and reaction history, older poll and preview states, gallery, calendar, avatar history, chat stats and message filters. The iOS reader exposes no corresponding screens.
 - Defer sockets, push, change feeds, tag pages, in-chat search and automatic refresh. Manual reload and global search cover the reader workflow.
