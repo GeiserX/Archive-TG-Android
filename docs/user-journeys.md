@@ -8,11 +8,11 @@ The walkers were AI agents (Gemini and Codex) on Android emulators, with invente
 
 | Round | Date | Build | Walks | Goals scored | Reached | Failed |
 | --- | --- | --- | --- | --- | --- | --- |
-| Trial | 2026-12-24 | early builds of the redesign, some with planted faults | 4 | 28 | 17 | 4 |
+| Trial | 2026-12-24 | early builds of the redesign, some with planted faults | 4 | 21 | 17 | 4 |
 | 1 | 2026-12-24 | `2a2f329`, a commit of [#80](https://github.com/GeiserX/Archive-TG-Android/pull/80) | 5 | 43 | 39 | 4 |
 | 2 | 2026-12-26 | `ef2d58d` ([#81](https://github.com/GeiserX/Archive-TG-Android/pull/81)) | 4 | 33 | 33 | 0 |
 
-- In the trial, 7 more goals do not count, because two walkers read the app's source code.
+- The trial had 28 goals. 7 of them do not count, because two walkers read the app's source code.
 - In round 1, the 39 goals are 35 done, 3 done with a minor issue and 1 done with help.
 - In round 2, the 33 goals are 24 done and 9 done with a minor issue.
 - The fixes of [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) and [#87](https://github.com/GeiserX/Archive-TG-Android/pull/87) came after round 2. No full walk has used the released 0.2.0 build.
@@ -153,7 +153,7 @@ The number is the count of actions. In round 1, two walkers did the goals of the
 
 The code review for [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) names one more open fault. In Settings, the row "Downloads are off" can disappear after a start of the app.
 
-The checks also refuted some reports of round 2. A completed sign-out leaves no chat content on the phone. The picture behind a share link without downloads is refused by the server. The blurry picture was a small test file.
+The checks also refuted some reports of round 2. A completed sign-out leaves no chat content in the app. Files that you saved outside the app stay. The picture behind a share link without downloads is refused by the server. The blurry picture was a small test file.
 
 ## Update from 0.1.4 to 0.2.0
 
@@ -181,7 +181,7 @@ These are wishes that the walks support. None of them is planned or promised.
 - After the server recovered, one tap on Retry brought the chat back.
 - After an ended session, the app kept the address and the user name and said why it asked for the password.
 - The app refused an untrusted certificate.
-- No walker saw a chat after signing out.
+- No walker saw a chat in the app after signing out.
 - Spanish was complete on every screen that the walkers saw. The dark appearance changed only the app.
 
 ## Not verified
