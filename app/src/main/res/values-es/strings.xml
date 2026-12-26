@@ -105,6 +105,7 @@
     <string name="settings_stats_messages">Mensajes</string>
     <string name="settings_stats_media">Archivos multimedia</string>
     <string name="settings_stats_last_backup">Última copia</string>
+    <string name="settings_stats_hidden">Tu servidor no muestra las cifras del archivo.</string>
     <string name="settings_clear_cache">Borrar caché</string>
     <string name="settings_clear_cache_done">Caché borrada</string>
     <string name="settings_clear_cache_footer">Elimina las fotos y los archivos guardados en este dispositivo. Se vuelven a descargar al abrirlos.</string>

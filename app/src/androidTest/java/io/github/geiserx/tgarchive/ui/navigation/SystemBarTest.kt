@@ -190,7 +190,7 @@ class SystemBarTest {
         val end = paneEnd()
         tap(ShellTags.TAB_SETTINGS)
         waitFor(hasTestTag(SettingsTags.LIST))
-        assertRunsUnderTheBar(SettingsTags.LIST, hasTestTag(SettingsTags.EXIT), end)
+        assertRunsUnderTheBar(SettingsTags.LIST, hasTestTag(SettingsTags.FIGURES), end)
     }
 
     @Test fun theAboutScreen() {

@@ -3,3 +3,4 @@
 - The line that marks the start of a chat or topic shows when you wait at the top.
 - A chat shows that it loads until its messages appear.
 - A warning about this device's storage closes with one tap.
+- The choices under Settings stay in place while the archive figures load. The figures now stand at the end of the page.

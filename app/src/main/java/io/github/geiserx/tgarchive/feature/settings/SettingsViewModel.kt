@@ -34,8 +34,11 @@ data class SettingsState(
     val cacheCleared: Boolean = false,
     val leaving: Boolean = false,
 ) {
-    /** The Archive section shows only when the server's owner allows it. */
+    /** The figures show only when the server's owner allows it. */
     val visibleStats: ArchiveStats? get() = stats?.takeIf { it.showStats == true }
+
+    /** The server answered, and its owner does not show the figures. */
+    val statsHidden: Boolean get() = stats != null && visibleStats == null
 }
 
 /** The actions whose failure shows the error banner. */

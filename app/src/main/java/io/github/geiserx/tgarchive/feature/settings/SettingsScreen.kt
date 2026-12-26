@@ -90,6 +90,8 @@ object SettingsTags {
     const val SIGNED_IN_AS = "settings.signedInAs"
     const val NO_DOWNLOAD = "settings.noDownload"
     const val ARCHIVE = "settings.archive"
+    const val FIGURES = "settings.figures"
+    const val HIDDEN = "settings.figures.hidden"
     const val LOADING = "settings.loading"
     const val CLEAR_CACHE = "settings.clearCache"
     const val CACHE_CLEARED = "settings.clearCache.done"
@@ -115,8 +117,8 @@ suspend fun cacheSize(context: Context): Long? = withContext(Dispatchers.IO) {
 }
 
 /**
- * The Settings tab: where the app is connected and as whom, the archive's
- * figures, light or dark, the app language, the cache, links, About and the way out.
+ * The Settings tab: where the app is connected and as whom, light or dark, the
+ * app language, the cache, links, About, the way out and the archive's figures.
  * Lane G wires it: `SettingsScreen(session, container.sessionStore, onOpen)`.
  */
 @Composable
@@ -188,7 +190,8 @@ internal fun SettingsContent(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding.exceptBottom()).fillMaxSize()) {
-            state.error?.let { ErrorBanner(it, onRetry = onRetry) }
+            // Figures that did not load say so in their own section, so no control moves.
+            state.error?.takeIf { state.failed != SettingsAction.LOAD_STATS }?.let { ErrorBanner(it, onRetry = onRetry) }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
                 onRefresh = onRefresh,
@@ -200,14 +203,6 @@ internal fun SettingsContent(
                         contentPadding = PaddingValues(bottom = 24.dp + padding.calculateBottomPadding()),
                     ) {
                         connection(session)
-                        if (state.loading) {
-                            item {
-                                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(Modifier.size(32.dp).testTag(SettingsTags.LOADING))
-                                }
-                            }
-                        }
-                        state.visibleStats?.let { archive(it) }
                         appearance(theme, onTheme)
                         languages(language, onLanguage)
                         storage(state, onClearCache)
@@ -238,6 +233,7 @@ internal fun SettingsContent(
                                     .testTag(SettingsTags.EXIT),
                             ) }
                         }
+                        archive(state, onRetry)
                     }
                 }
             }
@@ -321,23 +317,43 @@ private fun LazyListScope.connection(session: Session) {
     }
 }
 
-private fun LazyListScope.archive(stats: ArchiveStats) {
+/**
+ * The archive's figures come from the server after the page shows, so they stand last: nothing under them can move.
+ * What takes the place of the progress sign is never lower than it, or a reader at the end would see the page slide.
+ */
+private fun LazyListScope.archive(state: SettingsState, onRetry: () -> Unit) {
     section(R.string.settings_section_archive)
-    item {
-        val locale = LocalLocale.current.platformLocale
-        val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
-        Group(Modifier.testTag(SettingsTags.ARCHIVE)) {
-            stats.chats?.let { Figure(R.string.settings_stats_chats, numbers.format(it)) }
-            stats.messages?.let { Figure(R.string.settings_stats_messages, numbers.format(it)) }
-            stats.mediaFiles?.let { Figure(R.string.settings_stats_media, numbers.format(it)) }
-            stats.lastBackupTime?.let { last ->
-                val formatter = remember(locale) {
-                    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-                        .withLocale(locale)
-                        .withZone(ZoneId.systemDefault())
+    item(key = "archive") {
+        Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag(SettingsTags.FIGURES)) {
+            if (state.loading) {
+                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(32.dp).testTag(SettingsTags.LOADING))
                 }
-                Figure(R.string.settings_stats_last_backup, formatter.format(last))
             }
+            state.visibleStats?.let { Figures(it) }
+            if (state.statsHidden) {
+                GroupNote(stringResource(R.string.settings_stats_hidden), Modifier.testTag(SettingsTags.HIDDEN))
+            }
+            state.error?.takeIf { state.failed == SettingsAction.LOAD_STATS }?.let { ErrorBanner(it, onRetry = onRetry) }
+        }
+    }
+}
+
+@Composable
+private fun Figures(stats: ArchiveStats) {
+    val locale = LocalLocale.current.platformLocale
+    val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    Group(Modifier.testTag(SettingsTags.ARCHIVE)) {
+        stats.chats?.let { Figure(R.string.settings_stats_chats, numbers.format(it)) }
+        stats.messages?.let { Figure(R.string.settings_stats_messages, numbers.format(it)) }
+        stats.mediaFiles?.let { Figure(R.string.settings_stats_media, numbers.format(it)) }
+        stats.lastBackupTime?.let { last ->
+            val formatter = remember(locale) {
+                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                    .withLocale(locale)
+                    .withZone(ZoneId.systemDefault())
+            }
+            Figure(R.string.settings_stats_last_backup, formatter.format(last))
         }
     }
 }
@@ -349,7 +365,8 @@ private fun LazyListScope.storage(state: SettingsState, onClearCache: () -> Unit
         Group {
             ListItem(
                 content = { Text(stringResource(R.string.settings_clear_cache)) },
-                supportingContent = state.cacheBytes?.let { { Text(Formatter.formatShortFileSize(context, it)) } },
+                // The line stands empty until the size is measured, so the rows below keep their place.
+                supportingContent = { Text(state.cacheBytes?.let { Formatter.formatShortFileSize(context, it) }.orEmpty()) },
                 trailingContent = {
                     if (state.clearing) {
                         CircularProgressIndicator(Modifier.size(24.dp))

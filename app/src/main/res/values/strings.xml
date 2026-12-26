@@ -108,6 +108,7 @@
     <string name="settings_stats_messages">Messages</string>
     <string name="settings_stats_media">Media files</string>
     <string name="settings_stats_last_backup">Last backup</string>
+    <string name="settings_stats_hidden">Your server does not show the archive\'s figures.</string>
     <string name="settings_clear_cache">Clear Cache</string>
     <string name="settings_clear_cache_done">Cache cleared</string>
     <string name="settings_clear_cache_footer">Removes the photos and files kept on this device. They download again when you open them.</string>

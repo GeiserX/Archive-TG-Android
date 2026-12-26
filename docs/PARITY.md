@@ -154,7 +154,7 @@ Status: Done, Partial (what is missing), or Not planned (why). Checked against `
 | iOS feature | iOS file(s) | Android screen or file | Lane | Status |
 |---|---|---|---|---|
 | Host, account, owner, viewer, link label without first token prefix, anonymous or demo and downloads-disabled indicator. | `Features/Settings/SettingsModel.swift`, `Features/Settings/SettingsView.swift` | `feature/settings/SettingsScreen.kt` | F | Done |
-| Only show enabled stats and supplied counts, media and localized backup date. Load on open, pull or retry. Handle session loss. | `API/Models/ArchiveStats.swift`, `Features/Settings/SettingsModel.swift` | `feature/settings/SettingsViewModel.kt` | F | Done |
+| Only show enabled stats and supplied counts, media and localized backup date. Load on open, pull or retry. Handle session loss. On Android the figures stand last on the page. | `API/Models/ArchiveStats.swift`, `Features/Settings/SettingsModel.swift` | `feature/settings/SettingsViewModel.kt` | F | Done |
 | Clear Cache explanation and success check. Separate Sign Out and Disconnect confirmations with busy state. Immediate Exit Demo. | `Features/Settings/SettingsView.swift` | `feature/settings/SettingsScreen.kt` | F | Done |
 | App name, icon, version and build, independent-project disclosure, public Android source, privacy policy and GPL links. | `Features/Settings/AboutView.swift` | `feature/about/AboutScreen.kt` | F | Done |
 | Offline bundled chats, deleted accounts, folders and membership, archived list, topics, stats and local title filtering. | `Demo/DemoArchive.swift`, `Resources/DemoArchive/DemoArchive.json` | `demo/DemoArchiveRepository.kt` | F | Done |
