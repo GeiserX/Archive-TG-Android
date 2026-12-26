@@ -3,10 +3,13 @@ package io.github.geiserx.tgarchive.feature.thread
 import android.content.ActivityNotFoundException
 import android.content.ContextWrapper
 import android.content.Intent
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -73,6 +76,25 @@ class MediaCellTest {
         compose.onNodeWithContentDescription("⭐", substring = true).assertIsDisplayed()
         compose.runOnIdle { content.value = MessageContent.Unsupported("future") }
         compose.onNodeWithText(label(R.string.preview_kind_unsupported)).assertIsDisplayed()
+    }
+
+    @Test fun theTimeOfAStickerStandsAtTheStickerItself() {
+        val sticker = mutableStateOf(MessageContent.Sticker(file.copy(fileName = "a.tgs", width = 512, height = 512), "\u2b50"))
+        compose.setContent {
+            TGArchiveTheme { MediaCell(sticker.value, 1, context) { Text("12:00", Modifier.testTag("time")) } }
+        }
+        fun bounds() = compose.onNodeWithContentDescription("\u2b50", substring = true).getUnclippedBoundsInRoot()
+        fun time() = compose.onNodeWithTag("time").getUnclippedBoundsInRoot()
+        // An animated sticker shows as its emoji, with the time right under it.
+        assertTrue("${bounds()} ${time()}", time().top - bounds().bottom in (-1).dp..4.dp)
+        val emoji = bounds()
+        assertTrue("$emoji", emoji.bottom - emoji.top < 120.dp)
+        // A wide sticker leaves no empty room above and under it.
+        compose.runOnIdle { sticker.value = MessageContent.Sticker(file.copy(fileName = "a.webp", width = 512, height = 256), "\u2b50") }
+        val wide = bounds()
+        assertEquals(86f, (wide.bottom - wide.top).value, 1f)
+        assertEquals(172f, (wide.right - wide.left).value, 1f)
+        assertEquals(wide.bottom.value, time().bottom.value, 1f)
     }
 
     @Test fun aLiveLocationSaysWhenItWasThere() {

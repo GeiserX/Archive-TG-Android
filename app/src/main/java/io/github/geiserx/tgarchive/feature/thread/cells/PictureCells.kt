@@ -414,6 +414,8 @@ internal fun MessageMedia.drawableSticker(): Boolean {
     return mime.startsWith("image/") || name.endsWith(".webp") || name.endsWith(".png")
 }
 
+private const val STICKER_SIDE = 172f
+
 @Composable
 internal fun StickerCell(
     sticker: MessageContent.Sticker, context: CellContext, modifier: Modifier, footer: (@Composable () -> Unit)?,
@@ -425,18 +427,30 @@ internal fun StickerCell(
         return
     }
     val label = listOfNotNull(stringResource(R.string.preview_kind_sticker), sticker.emoji).joinToString(" ")
-    Box(modifier.width(172.dp).aspectRatio(1f)) {
+    val emoji: @Composable (Modifier) -> Unit = {
+        Text(sticker.emoji ?: "☺", it.alpha(LocalPictureAlpha.current), fontSize = 64.sp, lineHeight = 72.sp, maxLines = 1)
+    }
+    if (!file.drawableSticker()) {
+        // Only the emoji shows, so the time stands right under that.
+        Column(modifier, horizontalAlignment = Alignment.End) {
+            emoji(Modifier.clearAndSetSemantics { contentDescription = label })
+            footer?.invoke()
+        }
+        return
+    }
+    val w = file.width ?: 0
+    val h = file.height ?: 0
+    // As wide or high as before, and the other side only as long as the sticker. The least width leaves room for the time.
+    val ratio = if (w > 0 && h > 0) w.toFloat() / h else 1f
+    val width = (STICKER_SIDE * ratio).coerceIn(STICKER_SIDE * 0.6f, STICKER_SIDE)
+    val height = (STICKER_SIDE / ratio).coerceIn(STICKER_SIDE * 0.4f, STICKER_SIDE)
+    Box(modifier.size(width.dp, height.dp)) {
         Box(
             Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
-            val fallback: @Composable () -> Unit = {
-                Text(sticker.emoji ?: "☺", Modifier.alpha(LocalPictureAlpha.current), fontSize = 64.sp, lineHeight = 72.sp, maxLines = 1)
-            }
-            if (file.drawableSticker()) {
-                // The session loader supplies AnimatedImageDecoder on API 28+.
-                ArchivePicture(file, context, thumbnail = false, ContentScale.Fit) { fallback() }
-            } else fallback()
+            // The session loader supplies AnimatedImageDecoder on API 28+.
+            ArchivePicture(file, context, thumbnail = false, ContentScale.Fit) { emoji(Modifier) }
         }
         if (footer != null) Box(Modifier.align(Alignment.BottomEnd)) { footer() }
     }
