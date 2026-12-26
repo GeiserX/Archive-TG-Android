@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -363,6 +364,15 @@ class MediaViewerTest {
     @Test fun theRetryOfAVideoWaitsForThePauseOfABusyServer() = theRetryWaitsForThePause("video", 429)
 
     @Test fun theRetryOfARoundVideoWaitsForThePauseOfAServerThatIsDown() = theRetryWaitsForThePause("video_note", 503)
+
+    @Test fun aPauseThatCannotBeReadDoesNotHoldTheRetryOfAVideo() {
+        val answer = MockResponse.Builder().code(503).addHeaderLenient("Retry-After", "caf\u00e9").build()
+        videoAnsweredWith("video", answer) { requests ->
+            val asked = requests()
+            compose.onNodeWithTag(MediaViewerTags.RETRY).assertIsDisplayed().assertIsEnabled().performClick()
+            compose.waitUntil(5_000) { requests() > asked }
+        }
+    }
 
     @Test fun theRetryOfAVideoWorksOnceThePauseIsOver() {
         val start = SystemClock.elapsedRealtime()

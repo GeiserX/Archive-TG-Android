@@ -243,6 +243,17 @@ class PictureTest {
         compose.waitUntil(5_000) { loads.size == 4 }
     }
 
+    @Test fun aPauseThatCannotBeReadDoesNotStopTheApp() {
+        val unread = HttpException(
+            NetworkResponse(code = 503, headers = NetworkHeaders.Builder().set("Retry-After", "caf\u00e9").build()),
+        )
+        show(listOf(message()), thumbError = unread, originalError = unread)
+        compose.waitUntil(5_000) { loads.size == 2 }
+        settle()
+        closed++
+        compose.waitUntil(5_000) { loads.size == 4 }
+    }
+
     private val sticker = MessageMedia("s", type = "sticker", downloaded = true, fileName = "a.webp", width = 512, height = 512)
 
     /** At a large font the emoji of a failed sticker has another place than the sticker. */
