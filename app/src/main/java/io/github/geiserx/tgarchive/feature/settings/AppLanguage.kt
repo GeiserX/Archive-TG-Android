@@ -41,12 +41,12 @@ object AppLanguage {
      */
     fun keepSystemChoice(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val mark = ComponentName(context, "androidx.appcompat.app.AppLocalesMetadataHolderService")
+        val packages = context.packageManager
+        // From the second start on, this one read is all.
+        if (packages.getComponentEnabledSetting(mark) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return
         if (context.getSystemService(LocaleManager::class.java).applicationLocales.isEmpty) return
-        context.packageManager.setComponentEnabledSetting(
-            ComponentName(context, "androidx.appcompat.app.AppLocalesMetadataHolderService"),
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP,
-        )
+        packages.setComponentEnabledSetting(mark, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
     }
 
     /** A language's own name in that language ("English", "Español"), so a reader always finds theirs. */
