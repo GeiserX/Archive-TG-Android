@@ -32,6 +32,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -56,7 +57,7 @@ import java.util.Date
 
 private val SenderAvatar = 34.dp
 
-/** The free side of a message, across from its sender's. */
+/** The free side of a message, across from its sender's. The centred lines keep it free on both sides. */
 internal val RowMargin = 44.dp
 
 @Composable
@@ -84,11 +85,15 @@ internal fun MessageRow(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (first) Text(
-            stringResource(if (topic == null) R.string.chat_start else R.string.chat_topic_start), Modifier.padding(top = 8.dp, bottom = 12.dp),
+            stringResource(if (topic == null) R.string.chat_start else R.string.chat_topic_start),
+            Modifier.padding(start = RowMargin, end = RowMargin, top = 8.dp, bottom = 12.dp), textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (row.startsDay) {
-            DayHeader(row.message.date.atZone(ZoneId.systemDefault()).toLocalDate())
+            // As a service message, so the arrow covers no part of a long date.
+            Box(Modifier.padding(horizontal = RowMargin)) {
+                DayHeader(row.message.date.atZone(ZoneId.systemDefault()).toLocalDate())
+            }
             Spacer(Modifier.height(8.dp))
         }
         val shape = bubbleShape(message.isOutgoing, row.startsRun, row.endsRun)

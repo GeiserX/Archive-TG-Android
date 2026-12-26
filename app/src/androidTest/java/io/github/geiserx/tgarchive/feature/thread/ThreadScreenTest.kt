@@ -2,12 +2,16 @@ package io.github.geiserx.tgarchive.feature.thread
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
@@ -277,6 +281,38 @@ class ThreadScreenTest {
         compose.onNodeWithText("2019", substring = true).assertDoesNotExist()
         compose.onNodeWithText("${today.year}", substring = true).assertDoesNotExist()
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
+    }
+
+    @Test fun theCentredLinesLeaveTheArrowItsRoomAtLargeText() {
+        val date = Instant.parse("2019-09-25T12:00:00Z")
+        val row = listOf(Message(1, date, text = "hello")).threadRows(ZoneOffset.UTC, false).rows.single()
+        val cells = CellContext("chat", false, { MediaSource.Missing }, playback, {})
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(2f)) {
+                TGArchiveTheme {
+                    // The rows of a phone 320 dp wide.
+                    Box(Modifier.width(304.dp).testTag("rows")) { MessageRow(row, cells, null, false, null, first = true) {} }
+                }
+            }
+        }
+        val rows = compose.onNodeWithTag("rows").getUnclippedBoundsInRoot()
+        val lines = mapOf(
+            "day" to compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)),
+            "start" to compose.onNodeWithText(label(R.string.chat_start)),
+        )
+        for ((name, line) in lines) {
+            line.assertIsDisplayed()
+            val bounds = line.getUnclippedBoundsInRoot()
+            val before = (bounds.left - rows.left).value
+            val after = (rows.right - bounds.right).value
+            assertTrue("$name leaves $before and $after", minOf(before, after) >= RowMargin.value - 0.5f)
+            assertEquals("$name stands in the middle", before, after, 1.5f)
+        }
+        // On more lines, with nothing cut.
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("2019", substring = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
+        assertTrue(layouts.single().lineCount > 1)
+        assertFalse(layouts.single().hasVisualOverflow)
     }
 
     @Test fun customReactionsShowTheEmojiTheyStandFor() {

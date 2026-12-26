@@ -31,3 +31,4 @@
 - A video that does not load keeps Done on the screen and has a Retry. The Retry waits when the server asked for a pause. A video that is refused or missing says so and has none.
 - The place of a map that did not load no longer looks like a gap in the message.
 - On the sign-in screen, the help under the password shows in full above the keyboard where the window has room.
+- With large text, the arrow to the newest message no longer covers the end of a long date in a chat. The date goes on more lines.
