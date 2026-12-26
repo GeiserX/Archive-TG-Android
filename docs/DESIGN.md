@@ -323,6 +323,7 @@ Test a full read followed by a seek because they can share a URL.
 ### Documents and export
 
 Show filename without the numeric storage prefix, MIME icon and human-readable size.
+The row grows with the name, so a name that fits the bubble stays on one line.
 Where downloads are allowed, the row has a 48 dp download button that starts Save As, like a long press.
 On tap fetch the original again through OkHttp. Stage files under a private cache directory per generation, ref and key.
 Use safe generated directory names and a sanitized basename capped at 200 characters.

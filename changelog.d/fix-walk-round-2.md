@@ -1,1 +1,2 @@
+- The name of a file stays on one line when it fits, and the download button stands at the end of the message.
 - A warning about this device's storage closes with one tap.

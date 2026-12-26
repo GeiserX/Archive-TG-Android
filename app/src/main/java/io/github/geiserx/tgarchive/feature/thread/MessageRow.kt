@@ -176,6 +176,8 @@ private fun MessageBubble(
                 val picture = content.isPicture && shown
                 val slot = when {
                     picture || content is MessageContent.Location && content.map(context) != null -> Modifier.bubbleEdge()
+                    // The download button stands at the bubble's end.
+                    content is MessageContent.Document -> Modifier.bubbleStretch()
                     // The box that says why a file is missing is as wide as its caption.
                     after && content.isPicture -> Modifier.bubbleStretch()
                     else -> Modifier
