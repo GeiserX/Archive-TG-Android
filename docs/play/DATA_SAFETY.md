@@ -16,7 +16,7 @@ server.
 | Does your app collect or share any of the required user data types? | **Yes** | The app sends the username, the password or share-link token, and search queries to the server address the user enters, and to no other place (`session/ServerAddress.kt`, `api/HttpArchiveApi.kt`). |
 | Data types collected | **Personal info: User IDs** (username, password or share-link token). **App activity: In-app search history** (search queries). | Each is sent only to the user's server, for **App functionality**, and not shared. User IDs are required to sign in to a server that asks for a login. Search history is optional: a query is sent only when the user searches. The built-in demo sends nothing. |
 | Is all of the user data collected by your app encrypted in transit? | **No** | https to any public address, but plain http is allowed to a local-network address, so a local sign-in can send the password unencrypted. The app refuses http to a public address in `session/ServerAddress.kt` and again per request (`PublicAddress` in `api/`); `res/xml/network_security_config.xml` permits cleartext in general, so those checks are the guard. |
-| Do you provide a way for users to request that their data is deleted? | **No** | The developer holds no user data. The data the app sends lives on the user's own server, and its owner deletes it there. On the device, sign out deletes the session, the cache and the temporary file copies, and keeps the last server address and username to fill the forms; uninstall deletes everything in the app's storage. Files the user saved with Save As stay where the user put them. |
+| Do you provide a way for users to request that their data is deleted? | **No** | The developer holds no user data. The data the app sends lives on the user's own server, and its owner deletes it there. On the device, sign out deletes the session, the cache and the temporary file copies, and keeps the last server address and username, and those of up to four earlier servers, to fill the forms; uninstall deletes everything in the app's storage. Files the user saved with Save As stay where the user put them. |
 | Data shared with third parties | **None** | No SDKs that send data: no analytics, ads, crash reporting or Google Play Services in `gradle/libs.versions.toml`. |
 | Security practices: committed to the Play Families Policy | **No** | The app is not designed for children. |
 | Independent security review | **No** | |
@@ -25,8 +25,8 @@ server.
 
 | Data | Where it goes | Stored on the device | Deleted when |
 |---|---|---|---|
-| Server address | Only to that server. | Yes, encrypted with an Android Keystore key, to fill the connect screen. | Uninstall. |
-| Username | Only to that server, at sign-in. | Yes, encrypted, to fill the sign-in screen. | Uninstall. |
+| Server address | Only to that server. | Yes, encrypted with an Android Keystore key, to fill the connect screen. Up to four earlier servers where the user used a username stay too. | Uninstall. |
+| Username | Only to that server, at sign-in. | Yes, encrypted, to fill the sign-in screen, one for each of those servers. | Uninstall. |
 | Password or share-link token | Only to that server, at sign-in. | **Never.** | Not stored. |
 | Session cookie | Only to that server, on each request. | Yes, encrypted (AES-GCM, Android Keystore key, `session/SessionVault.kt`). | Sign out, session end, uninstall. |
 | Chats, messages, search results | From the server, shown on screen. | Only in memory while shown. | When the screen closes. |
