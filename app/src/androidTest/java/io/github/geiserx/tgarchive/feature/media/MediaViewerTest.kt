@@ -22,11 +22,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -49,11 +51,13 @@ import coil3.request.ImageResult
 import coil3.request.SuccessResult
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ArchiveRepository
+import io.github.geiserx.tgarchive.api.HttpArchiveApi
 import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.session.Role
+import io.github.geiserx.tgarchive.session.ServerAddress
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.ProvideSessionImageLoader
 import io.github.geiserx.tgarchive.ui.navigation.Route
@@ -61,6 +65,10 @@ import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.awaitCancellation
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -310,6 +318,58 @@ class MediaViewerTest {
     @Test fun aVideoThatDoesNotLoadKeepsDoneAndCanBeTriedAgain() = aVideoThatDoesNotLoadCanBeTriedAgain("video")
 
     @Test fun aRoundVideoThatDoesNotLoadKeepsDoneAndCanBeTriedAgain() = aVideoThatDoesNotLoadCanBeTriedAgain("video_note")
+
+    /** The viewer on a video that the server answers with [response]. [check] gets the number of requests so far. */
+    private fun videoAnsweredWith(type: String, response: MockResponse, check: (requests: () -> Int) -> Unit) {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = response
+        }
+        server.start()
+        val api = HttpArchiveApi(ServerAddress.parse("http://127.0.0.1:${server.port}"))
+        try {
+            val session = Session(1, api, null, null, Role.VIEWER, false, false)
+            compose.setContent { Viewer(session, listOf(video(1, type))) }
+            val status = hasTestTag(MediaViewerTags.STATUS)
+            // The player tries a few times by itself first.
+            compose.waitUntil(20_000) { compose.onAllNodes(status, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            check { server.requestCount }
+        } finally {
+            api.stop()
+            server.close()
+        }
+    }
+
+    private fun aVideoWithoutRetry(type: String, code: Int, words: Int) = videoAnsweredWith(type, MockResponse(code = code)) {
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).assertTextEquals(string(words))
+        compose.onNodeWithTag(MediaViewerTags.RETRY).assertDoesNotExist()
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+    }
+
+    @Test fun aRefusedVideoSaysSoWithoutARetry() = aVideoWithoutRetry("video", 403, R.string.media_downloads_off)
+
+    @Test fun aMissingRoundVideoSaysSoWithoutARetry() = aVideoWithoutRetry("video_note", 404, R.string.chat_file_missing)
+
+    private fun theRetryWaitsForThePause(type: String, code: Int) {
+        val busy = MockResponse.Builder().code(code).addHeader("Retry-After", "8").build()
+        videoAnsweredWith(type, busy) { requests ->
+            val asked = requests()
+            val retry = compose.onNodeWithTag(MediaViewerTags.RETRY)
+            retry.assertIsDisplayed().assertIsNotEnabled().performClick()
+            SystemClock.sleep(1_000)
+            compose.waitForIdle()
+            assertEquals("nothing reaches the server in its pause", asked, requests())
+            compose.waitUntil(15_000) {
+                compose.onAllNodes(hasTestTag(MediaViewerTags.RETRY) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            retry.performClick()
+            compose.waitUntil(5_000) { requests() > asked }
+        }
+    }
+
+    @Test fun theRetryOfAVideoWaitsForThePauseOfABusyServer() = theRetryWaitsForThePause("video", 429)
+
+    @Test fun theRetryOfARoundVideoWaitsForThePauseOfAServerThatIsDown() = theRetryWaitsForThePause("video_note", 503)
 
     @Test fun goingToTheBackgroundPausesAPlayingClip() {
         val context = assetsContext()

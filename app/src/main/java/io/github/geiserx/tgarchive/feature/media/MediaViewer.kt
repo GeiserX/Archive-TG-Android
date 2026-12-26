@@ -312,9 +312,9 @@ private fun TopBar(
     }
 }
 
-/** The status of an item that cannot show: downloads off, no file, or a failed load, which [onRetry] tries again. */
+/** The status of an item that cannot show: downloads off, no file, or a failed load, which [onRetry] tries again unless it still [waits]. */
 @Composable
-internal fun MediaStatus(text: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
+internal fun MediaStatus(text: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null, waits: Boolean = false) {
     Column(
         modifier.fillMaxSize(), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
@@ -327,7 +327,7 @@ internal fun MediaStatus(text: String, modifier: Modifier = Modifier, onRetry: (
                 .padding(horizontal = 20.dp, vertical = 14.dp)
                 .testTag(MediaViewerTags.STATUS),
         )
-        if (onRetry != null) FilledTonalButton(onRetry, Modifier.heightIn(min = 48.dp).testTag(MediaViewerTags.RETRY)) {
+        if (onRetry != null) FilledTonalButton(onRetry, Modifier.heightIn(min = 48.dp).testTag(MediaViewerTags.RETRY), enabled = !waits) {
             Text(stringResource(R.string.banner_retry))
         }
     }
