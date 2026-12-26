@@ -36,6 +36,9 @@ sealed interface ApiError {
     data object NoHttps : ApiError
     data object Decoding : ApiError
     data object Storage : ApiError
+
+    /** Cached pictures of an ended session could not be deleted. */
+    data object CacheKept : ApiError
     data class Http(val status: Int) : ApiError
 }
 

@@ -19,6 +19,7 @@
     <string name="api_error_offline">No se puede conectar con tu servidor. Comprueba tu conexión y que tu servidor esté encendido.</string>
     <string name="api_error_decoding">Tu servidor ha enviado una respuesta que esta versión no sabe leer.</string>
     <string name="api_error_storage">Archive TG no ha podido leer o guardar sus datos en este dispositivo. Comprueba el espacio libre y vuelve a intentarlo, o cierra la app y ábrela de nuevo.</string>
+    <string name="api_error_cache_kept">Archive TG no ha podido borrar las imágenes guardadas en este dispositivo. No volverá a usarlas e intentará borrarlas la próxima vez que se abra.</string>
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Escribe la dirección de tu servidor, como archive.example.com, o pega un enlace compartido.</string>
     <string name="session_error_proxy_auth_unsupported">Esta versión no admite el inicio de sesión mediante proxy.</string>

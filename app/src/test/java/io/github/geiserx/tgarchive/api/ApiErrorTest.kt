@@ -27,6 +27,7 @@ class ApiErrorTest {
         for (error in listOf(
             ApiError.WrongCredentials, ApiError.InvalidLink, ApiError.DifferentServer, ApiError.Tls,
             ApiError.RateLimited, ApiError.HttpsRequired, ApiError.SessionEnded, ApiError.Http(418),
+            ApiError.CacheKept,
         )) assertFalse("$error", error.canRetry)
     }
 

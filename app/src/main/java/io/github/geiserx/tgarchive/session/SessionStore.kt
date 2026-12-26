@@ -52,6 +52,8 @@ class SessionStore internal constructor(
     private val cacheDir: File?,
     private val now: () -> Long = System::currentTimeMillis,
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
+    /** Deletes a folder with all in it. False when something stayed. */
+    private val deleteFolder: (File) -> Boolean = File::deleteRecursively,
 ) : SessionActions {
     constructor(
         context: Context,
@@ -74,6 +76,10 @@ class SessionStore internal constructor(
     private var unsaved: ApiError? = null
     // The download policy the server last confirmed, while a restored session shows a stricter one.
     private var confirmedNoDownload: Boolean? = null
+    /** The last deletion of the picture cache failed, so no session may use its folder. */
+    private var cacheKept = false
+    /** Stands beside the cache from the start of a deletion until it worked, so a later launch knows too. */
+    private val cacheMark = cacheDir?.let { File(it.path + ".delete") }
     private var nextGeneration = 0L
     private var selected: ServerAddress? = null
     private var previous: Phase.SignIn? = null
@@ -129,10 +135,13 @@ class SessionStore internal constructor(
         if (covered != null) setWarning(covered, WarningSource.ROTATION)
     }
 
-    private fun client(server: ServerAddress, generation: Long, cookie: Cookie? = null) =
-        HttpArchiveApi(server, cacheDir, ViewerCookieJar(server, cookie, now), elapsed = elapsed) {
+    private suspend fun client(server: ServerAddress, generation: Long, cookie: Cookie? = null): HttpArchiveApi {
+        val left = cacheMark != null && (cacheKept || withContext(Dispatchers.IO) { cacheMark.exists() })
+        if (left) dropCache()
+        return HttpArchiveApi(server, cacheDir.takeUnless { cacheKept }, ViewerCookieJar(server, cookie, now), elapsed = elapsed) {
             scope.launch { sessionEnded(generation) }
         }
+    }
 
     override suspend fun restore() = changes.withLock {
         if (current.value != Phase.Restoring) return@withLock
@@ -184,12 +193,33 @@ class SessionStore internal constructor(
     }
 
     /**
-     * Deletes the HTTP cache when no saved login restores: whatever is in it
-     * (a crash skipped the sign-out wipe) belongs to nobody. A login that
-     * restores keeps its cache, so its photos do not download again on every launch.
+     * Deletes the HTTP cache, through [api] while a session has it open. It goes
+     * at a sign-out, and when no saved login restores: whatever is in it (a
+     * crash skipped the sign-out wipe) belongs to nobody. A login that restores
+     * keeps its cache, so its photos do not download again on every launch.
+     *
+     * When something stays, the reader hears it once, and no session uses the
+     * folder until a later try works.
      */
-    private suspend fun dropCache() {
-        withContext(Dispatchers.IO) { cacheDir?.deleteRecursively() }
+    private suspend fun dropCache(api: HttpArchiveApi? = null) {
+        if (cacheDir == null || cacheMark == null) return
+        val deleted = withContext(Dispatchers.IO) {
+            try {
+                cacheMark.createNewFile()
+            } catch (_: IOException) {
+                // The flag below still counts for this launch.
+            }
+            try {
+                api?.deleteCache()
+            } catch (_: IOException) {
+                // The next line tries what is left.
+            }
+            deleteFolder(cacheDir).also { if (it) cacheMark.delete() }
+        }
+        val before = cacheKept
+        cacheKept = !deleted
+        if (!deleted && !before) setWarning(ApiError.CacheKept)
+        if (deleted && warning.value == ApiError.CacheKept) clearWarning()
     }
 
     /**
@@ -450,7 +480,10 @@ class SessionStore internal constructor(
                 }
             }
         }
+        // A session can open right after the one whose pictures stayed: the reader still has to see that.
+        val kept = warning.value == ApiError.CacheKept
         clearWarning()
+        if (kept) setWarning(ApiError.CacheKept)
         unchecked.value = false
         confirmedNoDownload = null
         current.value = Phase.Ready(session)
@@ -504,9 +537,12 @@ class SessionStore internal constructor(
             // Sign In form that a relaunch would skip by restoring the login.
             current.value = Phase.Leaving
             current.value = if (clearRecord()) next else Phase.ClearFailed(next)
-            val release = async { !logout || server == null || api == null || release(api) }
-            // The server can take the whole five seconds, and the app can be killed meanwhile.
-            val wipe = launch(Dispatchers.IO) { if (api != null) deleteCache(api) }
+            val release = async {
+                // The pictures go first: the server can take the whole five seconds, and the app can be
+                // killed meanwhile. The logout goes out also when they could not be deleted.
+                if (api != null) dropCache(api)
+                !logout || server == null || api == null || release(api)
+            }
             try {
                 cleanup(session.generation, true)
             } finally {
@@ -514,17 +550,8 @@ class SessionStore internal constructor(
                     val local = next.because(EndReason.LOCAL_ONLY)
                     current.value = if (current.value is Phase.ClearFailed) Phase.ClearFailed(local) else local
                 }
-                wipe.join()
                 if (api != null) dispose(api)
             }
-        }
-    }
-
-    private fun deleteCache(api: HttpArchiveApi) {
-        try {
-            api.deleteCache()
-        } catch (_: IOException) {
-            cacheDir?.deleteRecursively()
         }
     }
 
@@ -534,13 +561,16 @@ class SessionStore internal constructor(
         false
     }
 
-    private suspend fun dispose(api: HttpArchiveApi) = withContext(NonCancellable + Dispatchers.IO) {
-        try {
-            api.close()
-        } catch (_: IOException) {
-            cacheDir?.deleteRecursively()
+    private suspend fun dispose(api: HttpArchiveApi) = withContext(NonCancellable) {
+        val closed = withContext(Dispatchers.IO) {
+            try {
+                api.close()
+                true
+            } catch (_: IOException) {
+                false
+            }
         }
-        Unit
+        if (!closed) dropCache()
     }
 
     override suspend fun clearCache() = changes.withLock {
@@ -553,6 +583,8 @@ class SessionStore internal constructor(
                 throw ArchiveException(ApiError.Storage)
             }
         }
-        Unit
+        // The session runs without the folder while an older deletion is still due.
+        if (cacheKept) dropCache()
+        if (cacheKept) throw ArchiveException(ApiError.CacheKept)
     }
 }

@@ -22,6 +22,7 @@
     <string name="api_error_offline">Can\'t reach your server. Check your connection, and that your server is on.</string>
     <string name="api_error_decoding">Your server sent an answer this version can\'t read.</string>
     <string name="api_error_storage">Archive TG couldn\'t read or save its data on this device. Check the free space and try again, or close the app and open it again.</string>
+    <string name="api_error_cache_kept">Archive TG couldn\'t delete the pictures kept on this device. It won\'t use them again, and it tries to delete them the next time it starts.</string>
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Enter your server\'s address, like archive.example.com, or paste a share link.</string>
     <string name="session_error_proxy_auth_unsupported">Proxy sign-in isn\'t supported in this version.</string>
