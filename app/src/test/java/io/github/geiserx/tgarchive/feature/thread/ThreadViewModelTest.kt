@@ -302,6 +302,26 @@ class ThreadViewModelTest {
         assertFalse(model.state.value.unavailable)
     }
 
+    @Test fun aFailedBatchOfCustomEmojiIsAskedAgainWithTheNextPage() = runTest(main) {
+        val all = (1..CUSTOM_EMOJI_IDS + 1).map { "$it" }
+        val model = model()
+        repo.respond = { cursor ->
+            if (cursor == Cursor.Newest) MessagePage(
+                (151L..200L).map { reacted(it, *(if (it == 151L) all.map { id -> "custom_$id" } else emptyList()).toTypedArray()) }, 0,
+            )
+            else MessagePage(listOf(reacted(1)), 0)
+        }
+        repo.emoji = { throw ArchiveException(ApiError.Offline) }
+        model.open()
+        advanceUntilIdle()
+        assertEquals(listOf(all.take(CUSTOM_EMOJI_IDS)), repo.emojiCalls)
+        repo.emoji = { ids -> ids.associateWith { CustomEmoji("☀️") } }
+        model.older()
+        advanceUntilIdle()
+        assertEquals(all.chunked(CUSTOM_EMOJI_IDS), repo.emojiCalls.drop(1))
+        assertEquals(all.toSet(), model.state.value.emoji.keys)
+    }
+
     private class TestRepository : ArchiveRepository {
         val emojiCalls = mutableListOf<List<String>>()
         var emoji: (List<String>) -> Map<String, CustomEmoji> = { emptyMap() }

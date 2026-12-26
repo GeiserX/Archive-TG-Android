@@ -61,11 +61,15 @@ internal class ThreadViewModel(
 
     /** Beside the messages, like the topic's name: a failure, or a server without this, leaves the common sign. */
     private suspend fun nameEmoji(messages: List<Message>) {
-        val ids = messages.flatMap { it.reactions.orEmpty() }.mapNotNull { it.customId }.filter(asked::add)
+        val ids = messages.flatMap { it.reactions.orEmpty() }.mapNotNull { it.customId }
+            .distinct().filter { it !in asked }
         for (some in ids.chunked(CUSTOM_EMOJI_IDS)) {
+            asked += some
             val known = try {
                 repository.customEmoji(some)
-            } catch (_: ArchiveException) {
+            } catch (e: ArchiveException) {
+                // The next page asks again, unless the server is too old to know these.
+                if (e.error != ApiError.NotFound) asked -= some.toSet()
                 return
             }
             val named = known.mapNotNull { (id, emoji) -> emoji.alt.nonBlank()?.let { id to it } }
