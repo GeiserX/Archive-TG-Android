@@ -24,9 +24,12 @@ data class SettingsState(
     val stats: ArchiveStats? = null,
     val loading: Boolean = true,
     val refreshing: Boolean = false,
+    /** Why the figures did not load, said in their own section. */
+    val statsError: ApiError? = null,
+    /** Why another action failed, said over the page. */
     val error: ApiError? = null,
-    /** Which action [error] came from, so Retry repeats that action and not another. */
-    val failed: SettingsAction? = null,
+    /** [error] came from Clear Cache, so its Retry clears again. */
+    val clearFailed: Boolean = false,
     /** Why the reader's pull failed, until the page said so over its rows. The first load fails without it. */
     val pullFailure: ApiError? = null,
     /** Bytes the app keeps in its cache folder; null until measured or when unreadable. */
@@ -42,9 +45,6 @@ data class SettingsState(
     /** The server answered, and its owner does not show the figures. */
     val statsHidden: Boolean get() = stats != null && visibleStats == null
 }
-
-/** The actions whose failure shows the error banner. */
-enum class SettingsAction { LOAD_STATS, CLEAR_CACHE }
 
 /** The button at the bottom of Settings, and whether it asks first (DESIGN.md "Leave"). */
 enum class ExitAction(@param:StringRes val label: Int, val confirms: Boolean) {
@@ -75,7 +75,10 @@ class SettingsViewModel(
     /** `GET /api/stats` on open, on pull and on Retry. A new load replaces a running one. */
     fun load(refresh: Boolean = false, retry: Boolean = false) {
         loadJob?.cancel()
-        current.update { it.copy(loading = it.stats == null, refreshing = refresh, error = null, failed = null, pullFailure = null) }
+        current.update {
+            it.copy(loading = it.stats == null, refreshing = refresh, statsError = null,
+                error = null, clearFailed = false, pullFailure = null)
+        }
         loadJob = viewModelScope.launch {
             try {
                 val stats = showingRetry(retry) { session.repository.stats() }
@@ -85,8 +88,8 @@ class SettingsViewModel(
             } catch (error: ArchiveException) {
                 val shown = error.error.takeUnless { it == ApiError.SessionEnded }
                 current.update {
-                    it.copy(loading = false, refreshing = false, error = shown,
-                        failed = shown?.let { SettingsAction.LOAD_STATS }, pullFailure = shown.takeIf { refresh && !retry })
+                    it.copy(loading = false, refreshing = false, statsError = shown,
+                        pullFailure = shown.takeIf { refresh && !retry })
                 }
             }
         }
@@ -95,18 +98,15 @@ class SettingsViewModel(
     /** The reader saw why the pull failed. */
     fun pullFailureShown() = current.update { it.copy(pullFailure = null) }
 
-    /** The banner's Retry: repeats the action that failed, a stats load or a cache clear. */
-    fun retry() {
-        when (current.value.failed) {
-            SettingsAction.CLEAR_CACHE -> clearCache(retry = true)
-            // Figures that stay hide the loading row, so the pull indicator shows the try.
-            SettingsAction.LOAD_STATS, null -> load(refresh = current.value.stats != null, retry = true)
-        }
-    }
+    /** Retry over the page. */
+    fun retry() = if (current.value.clearFailed) clearCache(retry = true) else retryStats()
+
+    /** Retry in the figures' section. Figures that stay hide the loading row, so the pull indicator shows the try. */
+    fun retryStats() = load(refresh = current.value.stats != null, retry = true)
 
     fun clearCache(retry: Boolean = false) {
         if (current.value.clearing) return
-        current.update { it.copy(clearing = true, cacheCleared = false, error = null, failed = null) }
+        current.update { it.copy(clearing = true, cacheCleared = false, error = null, clearFailed = false) }
         viewModelScope.launch {
             try {
                 showingRetry(retry) { actions.clearCache() }
@@ -114,7 +114,7 @@ class SettingsViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: ArchiveException) {
-                current.update { it.copy(clearing = false, error = error.error, failed = SettingsAction.CLEAR_CACHE) }
+                current.update { it.copy(clearing = false, error = error.error, clearFailed = true) }
             }
             measureCache()
         }
@@ -131,7 +131,7 @@ class SettingsViewModel(
                 throw error
             } catch (error: ArchiveException) {
                 // SessionStore shows a failed deletion itself (Phase.ClearFailed); this guards other SessionActions.
-                current.update { it.copy(error = error.error, failed = null) }
+                current.update { it.copy(error = error.error, clearFailed = false) }
             } finally {
                 current.update { it.copy(leaving = false) }
             }

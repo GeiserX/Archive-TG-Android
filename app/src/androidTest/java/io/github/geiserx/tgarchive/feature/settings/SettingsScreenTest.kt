@@ -87,6 +87,7 @@ class SettingsScreenTest {
     private class Calls {
         var refreshes = 0
         var retries = 0
+        var statsRetries = 0
         var clears = 0
         var leaves = 0
         val languages = mutableListOf<String?>()
@@ -120,6 +121,7 @@ class SettingsScreenTest {
                         theme = theme,
                         onRefresh = { calls.refreshes++ },
                         onRetry = { calls.retries++ },
+                        onRetryStats = { calls.statsRetries++ },
                         onClearCache = { calls.clears++ },
                         onLanguage = { chosen = it; calls.languages += it },
                         onTheme = { theme = it; calls.themes += it },
@@ -196,11 +198,24 @@ class SettingsScreenTest {
     }
 
     @Test fun anErrorShowsABannerWhoseRetryReloads() {
-        val calls = content(session(), SettingsState(loading = false, error = ApiError.Offline, failed = SettingsAction.LOAD_STATS))
+        val calls = content(session(), SettingsState(loading = false, statsError = ApiError.Offline))
         scrollTo(ErrorBannerTags.BANNER)
         compose.onNodeWithTag(ErrorBannerTags.MESSAGE).assertTextContains(text(R.string.api_error_offline))
         compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
-        compose.runOnIdle { assertEquals(1, calls.retries) }
+        compose.runOnIdle {
+            assertEquals(1, calls.statsRetries)
+            assertEquals(0, calls.retries)
+        }
+    }
+
+    @Test fun aFailedClearSaysSoOverThePageWithARetryOfItsOwn() {
+        val calls = content(session(), SettingsState(loading = false, error = ApiError.Storage, clearFailed = true))
+        compose.onNodeWithTag(ErrorBannerTags.MESSAGE).assertTextContains(text(R.string.api_error_storage))
+        compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
+        compose.runOnIdle {
+            assertEquals(1, calls.retries)
+            assertEquals(0, calls.statsRetries)
+        }
     }
 
     @Test fun aServerThatHidesItsFiguresSaysSo() {
@@ -220,7 +235,7 @@ class SettingsScreenTest {
         SettingsState(stats = ArchiveStats(1234, 56789, 321, Instant.EPOCH, showStats = true), loading = false, cacheBytes = 1_000_000),
         SettingsState(stats = ArchiveStats(chats = 1, showStats = true), loading = false, cacheBytes = 1_000_000),
         SettingsState(stats = ArchiveStats(showStats = false), loading = false, cacheBytes = 1_000_000),
-        SettingsState(loading = false, error = ApiError.Offline, failed = SettingsAction.LOAD_STATS, cacheBytes = 1_000_000),
+        SettingsState(loading = false, statsError = ApiError.Offline, cacheBytes = 1_000_000),
     )
 
     private fun top(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
@@ -252,9 +267,9 @@ class SettingsScreenTest {
         content(session(), state, window = DpSize(411.dp, 800.dp), live = { state })
         val place = top(SettingsTags.THEME + "system")
         // The first load fails quietly: only the last section says it, and that is off the screen.
-        compose.runOnIdle { state = SettingsState(loading = false, error = ApiError.Offline, failed = SettingsAction.LOAD_STATS) }
+        compose.runOnIdle { state = SettingsState(loading = false, statsError = ApiError.Offline) }
         compose.onNodeWithText(text(R.string.api_error_offline)).assertDoesNotExist()
-        compose.runOnIdle { state = loaded.copy(error = ApiError.Offline, failed = SettingsAction.LOAD_STATS, pullFailure = ApiError.Offline) }
+        compose.runOnIdle { state = loaded.copy(statsError = ApiError.Offline, pullFailure = ApiError.Offline) }
         compose.onNodeWithText(text(R.string.api_error_offline)).assertIsDisplayed()
         assertEquals(place, top(SettingsTags.THEME + "system"))
     }

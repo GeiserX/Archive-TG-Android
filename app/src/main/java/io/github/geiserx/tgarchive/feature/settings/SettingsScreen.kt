@@ -147,6 +147,7 @@ fun SettingsScreen(
         theme = theme,
         onRefresh = { model.load(refresh = true) },
         onRetry = model::retry,
+        onRetryStats = model::retryStats,
         onPullFailureShown = model::pullFailureShown,
         onClearCache = { model.clearCache() },
         onLanguage = {
@@ -172,6 +173,7 @@ internal fun SettingsContent(
     theme: ThemeMode,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
+    onRetryStats: () -> Unit,
     onClearCache: () -> Unit,
     onLanguage: (String?) -> Unit,
     onTheme: (ThemeMode) -> Unit,
@@ -216,7 +218,7 @@ internal fun SettingsContent(
     ) { padding ->
         Column(Modifier.padding(padding.exceptBottom()).fillMaxSize()) {
             // Figures that did not load say so in their own section, so no control moves.
-            state.error?.takeIf { state.failed != SettingsAction.LOAD_STATS }?.let { ErrorBanner(it, onRetry = onRetry) }
+            state.error?.let { ErrorBanner(it, onRetry = onRetry) }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
                 onRefresh = onRefresh,
@@ -258,7 +260,7 @@ internal fun SettingsContent(
                                     .testTag(SettingsTags.EXIT),
                             ) }
                         }
-                        archive(state, onRetry)
+                        archive(state, onRetryStats)
                     }
                 }
             }
@@ -359,7 +361,7 @@ private fun LazyListScope.archive(state: SettingsState, onRetry: () -> Unit) {
             if (state.statsHidden) {
                 GroupNote(stringResource(R.string.settings_stats_hidden), Modifier.testTag(SettingsTags.HIDDEN))
             }
-            state.error?.takeIf { state.failed == SettingsAction.LOAD_STATS }?.let { ErrorBanner(it, onRetry = onRetry) }
+            state.statsError?.let { ErrorBanner(it, onRetry = onRetry) }
         }
     }
 }
