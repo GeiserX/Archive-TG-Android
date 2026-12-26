@@ -18,6 +18,7 @@ import coil3.ImageLoader
 import coil3.decode.DataSource
 import coil3.intercept.Interceptor
 import coil3.network.HttpException
+import coil3.network.NetworkHeaders
 import coil3.network.NetworkResponse
 import coil3.request.CachePolicy
 import coil3.request.ErrorResult
@@ -82,7 +83,7 @@ class PictureTest {
     private fun show(
         messages: List<Message>, noDownload: Boolean = false, thumbWidth: Int = 100, thumbHeight: Int = thumbWidth * 2 / 3,
         thumbError: Throwable? = null, originalError: Throwable? = null, color: Int = 0xff00ff00.toInt(),
-        width: Dp = 360.dp, senders: Boolean = false,
+        width: Dp = 360.dp, senders: Boolean = false, fontScale: Float = 1f,
     ) {
         this.color = color
         val cells = CellContext("ref", noDownload, { request ->
@@ -98,7 +99,9 @@ class PictureTest {
             val row = shown.threadRows(ZoneOffset.UTC, noDownload).rows.last()
             TGArchiveTheme(darkTheme = true, dynamicColor = false) {
                 ProvideSessionImageLoader(images) {
-                    Box(Modifier.size(width, 600.dp).testTag("root")) { MessageRow(row, cells, null, senders, null) {} }
+                    DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale)) {
+                        Box(Modifier.size(width, 600.dp).testTag("root")) { MessageRow(row, cells, null, senders, null) {} }
+                    }
                 }
             }
         }
@@ -191,6 +194,59 @@ class PictureTest {
         compose.waitForIdle()
         assertEquals(listOf("thumb-a", "original-a"), names())
     }
+
+    @Test fun aMissingPictureIsNotAskedForAgainAfterTheViewer() {
+        val missing = HttpException(NetworkResponse(code = 404))
+        show(listOf(message()), thumbError = missing, originalError = missing)
+        compose.waitUntil(5_000) { loads.size == 2 }
+        compose.waitForIdle()
+        closed++
+        compose.waitForIdle()
+        assertEquals(listOf("thumb-a", "original-a"), names())
+    }
+
+    @Test fun anOriginalThatShowsWithoutItsThumbnailStaysAfterTheViewer() {
+        show(listOf(message()), thumbError = IllegalStateException())
+        compose.waitUntil(5_000) { loads.size == 2 }
+        compose.waitForIdle()
+        closed++
+        compose.waitForIdle()
+        assertEquals(listOf("thumb-a", "original-a"), names())
+    }
+
+    @Test fun aPauseOfTheServerHoldsAfterTheViewer() {
+        val busy = HttpException(NetworkResponse(code = 429, headers = NetworkHeaders.Builder().set("Retry-After", "6").build()))
+        show(listOf(message()), thumbError = busy, originalError = busy)
+        compose.waitUntil(5_000) { loads.size == 2 }
+        compose.waitForIdle()
+        closed++
+        compose.waitForIdle()
+        assertEquals("the pause goes on", listOf("thumb-a", "original-a"), names())
+        Thread.sleep(6_100)
+        closed++
+        compose.waitUntil(5_000) { loads.size == 4 }
+    }
+
+    private val sticker = MessageMedia("s", type = "sticker", downloaded = true, fileName = "a.webp", width = 512, height = 512)
+
+    /** At a large font the emoji of a failed sticker has another place than the sticker. */
+    private fun stickerAfterTheViewer(error: Throwable): List<String> {
+        show(listOf(message(media = sticker)), originalError = error, fontScale = 2f)
+        compose.waitUntil(5_000) { loads.size == 1 }
+        compose.waitForIdle()
+        closed++
+        compose.waitForIdle()
+        return names()
+    }
+
+    @Test fun aRefusedStickerIsNotAskedForAgainAfterTheViewer() =
+        assertEquals(listOf("original-s"), stickerAfterTheViewer(HttpException(NetworkResponse(code = 403))))
+
+    @Test fun aMissingStickerIsNotAskedForAgainAfterTheViewer() =
+        assertEquals(listOf("original-s"), stickerAfterTheViewer(HttpException(NetworkResponse(code = 404))))
+
+    @Test fun aStickerThatDidNotLoadIsAskedForAgainAfterTheViewer() =
+        assertEquals(listOf("original-s", "original-s"), stickerAfterTheViewer(IllegalStateException()))
 
     @Test fun aRefusedOriginalWinsOverAMissingThumbnail() {
         show(

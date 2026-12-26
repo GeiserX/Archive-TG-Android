@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.feature.thread.cells
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +46,7 @@ import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.api.model.Message
 import io.github.geiserx.tgarchive.api.model.MessageMedia
+import io.github.geiserx.tgarchive.api.retryAfter
 import io.github.geiserx.tgarchive.feature.thread.MessageContent
 import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.media.PlaybackStatus
@@ -77,6 +79,10 @@ private fun failureText(error: Throwable): Int = when ((error as? HttpException)
     else -> if (generateSequence(error) { it.cause }.any { it is LeftForViewer }) R.string.media_open else R.string.media_failed
 }
 
+/** When the server takes the next try after [error], on `SystemClock.elapsedRealtime()`: now, or after the pause it asked for. */
+private fun nextTry(error: Throwable): Long =
+    SystemClock.elapsedRealtime() + (retryAfter((error as? HttpException)?.response?.headers?.get("Retry-After")) ?: 0)
+
 /** How opaque a picture is: less in a deleted message. The words and marks over it stay solid. */
 internal val LocalPictureAlpha = compositionLocalOf { 1f }
 
@@ -89,7 +95,8 @@ internal val LocalPictureAlpha = compositionLocalOf { 1f }
  * [loading] shows until there is a picture or none is to come, once that takes
  * long enough to notice: a picture from the cache must not flicker.
  *
- * A picture that could not load tries again when the reader comes back from the viewer.
+ * A picture that could not load tries again when the reader comes back from the viewer, but not
+ * in a pause the server asked for. One that is refused or missing does not.
  *
  * An edit can replace a file under the same key. Only the URL the server
  * supplies tells, so a new one starts the picture over.
@@ -115,13 +122,16 @@ internal fun ArchivePicture(
     var final by remember(model) { mutableStateOf(false) }
     var originalFailure by remember(original) { mutableIntStateOf(0) }
     var originalShown by remember(original) { mutableStateOf(false) }
+    var pausedUntil by remember(model) { mutableLongStateOf(0) }
     val closed = context.viewerClosed()
     var tried by remember { mutableIntStateOf(closed) }
     LaunchedEffect(closed) {
         // Not at the start: a load that failed at once must keep its answer.
         if (tried == closed) return@LaunchedEffect
         tried = closed
-        if (failure == R.string.media_failed) {
+        if (SystemClock.elapsedRealtime() < pausedUntil) return@LaunchedEffect
+        // The original can show without its thumbnail, and must not go away for it.
+        if (failure == R.string.media_failed && (!originalShown || originalFailure != 0)) {
             failure = 0
             final = false
         }
@@ -132,7 +142,7 @@ internal fun ArchivePicture(
     val shown = loaded
     val tooBig = (file.fileSize ?: 0) > LIST_ORIGINAL_BYTES
     val sharpens = original != null && !tooBig && originalFailure == 0 && !final && (problem != 0 || shown != null)
-    Box(Modifier.fillMaxSize().alpha(LocalPictureAlpha.current)) {
+    if (problem == 0 || sharpens) Box(Modifier.fillMaxSize().alpha(LocalPictureAlpha.current)) {
         if (problem == 0) AsyncImage(
             model = model,
             imageLoader = checkNotNull(loader),
@@ -143,9 +153,13 @@ internal fun ArchivePicture(
             onError = {
                 failure = failureText(it.result.throwable)
                 final = failure == refused || it.result.throwable is LoadStopped
+                pausedUntil = nextTry(it.result.throwable)
             },
         )
-        if (sharpens) Original(checkNotNull(original), checkNotNull(loader), file, shown, scale, { originalShown = true }) { originalFailure = it }
+        if (sharpens) Original(checkNotNull(original), checkNotNull(loader), file, shown, scale, { originalShown = true }) {
+            originalFailure = failureText(it)
+            pausedUntil = maxOf(pausedUntil, nextTry(it))
+        }
     }
     if (problem != 0) {
         if (!sharpens) fallback(when {
@@ -186,7 +200,7 @@ private val LOADING_AROUND_PLAY = 60.dp
 @Composable
 private fun Original(
     model: String, loader: ImageLoader, file: MessageMedia, shown: IntSize?, scale: ContentScale,
-    onSuccess: () -> Unit, onError: (Int) -> Unit,
+    onSuccess: () -> Unit, onError: (Throwable) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val stretched = shown == null || shown.width < constraints.maxWidth || shown.height < constraints.maxHeight
@@ -208,7 +222,7 @@ private fun Original(
         key(width, height) {
             AsyncImage(
                 model = request, imageLoader = loader, contentDescription = null, modifier = Modifier.fillMaxSize(),
-                contentScale = scale, onSuccess = { onSuccess() }, onError = { onError(failureText(it.result.throwable)) },
+                contentScale = scale, onSuccess = { onSuccess() }, onError = { onError(it.result.throwable) },
             )
         }
     }
@@ -449,9 +463,7 @@ internal fun StickerCell(
     val emoji: @Composable (Modifier) -> Unit = {
         Text(sticker.emoji ?: "☺", it.alpha(LocalPictureAlpha.current), fontSize = 64.sp, lineHeight = 72.sp, maxLines = 1)
     }
-    var failed by remember(file, context, context.viewerClosed()) { mutableStateOf(false) }
-    // At a larger font the emoji outgrows the box of the sticker and runs into the time in its corner.
-    if (!file.drawableSticker() || failed && LocalDensity.current.fontScale > 1f) {
+    if (!file.drawableSticker()) {
         // Only the emoji shows, so the time stands right under that.
         Column(modifier, horizontalAlignment = Alignment.End) {
             emoji(Modifier.clearAndSetSemantics { contentDescription = label })
@@ -465,18 +477,28 @@ internal fun StickerCell(
     val ratio = if (w > 0 && h > 0) w.toFloat() / h else 1f
     val width = (STICKER_SIDE * ratio).coerceIn(STICKER_SIDE * 0.6f, STICKER_SIDE)
     val height = (STICKER_SIDE / ratio).coerceIn(STICKER_SIDE * 0.4f, STICKER_SIDE)
-    Box(modifier.size(width.dp, height.dp)) {
-        Box(
-            Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            // The session loader supplies AnimatedImageDecoder on API 28+.
-            val color = LocalContentColor.current
-            ArchivePicture(file, context, thumbnail = false, ContentScale.Fit, loading = { PictureLoading(color) }) {
-                emoji(Modifier)
-                SideEffect { failed = true }
+    var failed by remember(file, context) { mutableStateOf(false) }
+    // At a larger font the emoji outgrows the box of the sticker and runs into the time in its corner.
+    // Then the time stands under it. The picture keeps its place in the code, and so what it knows about its failure.
+    val under = failed && LocalDensity.current.fontScale > 1f
+    Column(modifier, horizontalAlignment = Alignment.End) {
+        Box(if (under) Modifier else Modifier.size(width.dp, height.dp)) {
+            Box(
+                (if (under) Modifier else Modifier.fillMaxSize()).clearAndSetSemantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                // The session loader supplies AnimatedImageDecoder on API 28+.
+                val color = LocalContentColor.current
+                ArchivePicture(file, context, thumbnail = false, ContentScale.Fit, loading = { PictureLoading(color) }) {
+                    emoji(Modifier)
+                    DisposableEffect(Unit) {
+                        failed = true
+                        onDispose { failed = false }
+                    }
+                }
             }
+            if (footer != null && !under) Box(Modifier.align(Alignment.BottomEnd)) { footer() }
         }
-        if (footer != null) Box(Modifier.align(Alignment.BottomEnd)) { footer() }
+        if (under) footer?.invoke()
     }
 }
