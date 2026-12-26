@@ -3,11 +3,15 @@ package io.github.geiserx.tgarchive.feature.thread
 import android.content.ActivityNotFoundException
 import android.content.ContextWrapper
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -146,6 +150,23 @@ class MediaCellTest {
         compose.onNodeWithContentDescription(label(R.string.chat_location_map)).assertHasClickAction().performClick()
         compose.onNodeWithText(label(R.string.chat_location_no_app), substring = true).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.chat_location_unavailable), substring = true).assertDoesNotExist()
+    }
+
+    @Test fun theBubbleShowsAroundAMapThatDidNotLoad() {
+        val map = MessageMedia("map", type = "geo", downloaded = true, fileName = "map_0123456789abcdef.png")
+        val location = MessageContent.Location("geo", RawData(geo = GeoPoint(4.0, 6.0)), map)
+        compose.setContent {
+            TGArchiveTheme(darkTheme = false, dynamicColor = false) {
+                Box(Modifier.background(Color.White)) { MediaCell(location, 1, context) }
+            }
+        }
+        val image = compose.onNodeWithContentDescription(label(R.string.chat_location_map), useUnmergedTree = true)
+            .captureToImage().toPixelMap()
+        val middle = image.height / 2
+        for ((x, y) in listOf(1 to middle, image.width - 2 to middle, image.width / 2 to 1)) {
+            assertEquals("the bubble at $x, $y", Color.White, image[x, y])
+        }
+        assertNotEquals("the place of the map", Color.White, image[image.width / 8, middle])
     }
 
     @Test fun playbackAndTranscript() {

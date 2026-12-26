@@ -85,13 +85,13 @@ internal fun LocationCell(
         if (file != null) {
             val map = stringResource(R.string.chat_location_map)
             Box(
-                Modifier.fillMaxWidth().height(160.dp).background(ArchiveTheme.colors.bubbleInset)
+                Modifier.fillMaxWidth().height(160.dp)
                     .semantics { contentDescription = map },
                 contentAlignment = Alignment.Center,
             ) {
-                ArchivePicture(file, context, thumbnail = false, loading = { PictureLoading(muted) }, overlay = {
+                ArchivePicture(file, context, thumbnail = false, loading = { NoMapYet { PictureLoading(muted) } }, overlay = {
                     if (details.uri != null) MapPin()
-                }) { fallback() }
+                }) { NoMapYet(fallback) }
             }
         } else {
             Box(
@@ -120,6 +120,16 @@ internal fun LocationCell(
             }
         }
     }
+}
+
+/** In the place of a map that loads or did not. The bubble shows around it, or the bubble would look cut in two. */
+@Composable
+private fun NoMapYet(content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().padding(start = 12.dp, top = 12.dp, end = 12.dp)
+            .background(ArchiveTheme.colors.bubbleInset, MaterialTheme.shapes.medium),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 @Composable
