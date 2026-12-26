@@ -88,8 +88,17 @@ class MediaFileActionsTest {
     }
 
     @Test fun anotherAppGetsTheCleanNameOfAFile() {
-        val intent = MediaIntents.view(context, StagedFile(File(context.cacheDir, "${MediaIntents.DIRECTORY}/budget.pdf"), "application/pdf", "budget.pdf"))
-        assertEquals("budget.pdf", intent.getStringExtra(Intent.EXTRA_TITLE))
+        // The server puts a number before the name. Only this folder is open to other apps.
+        val folder = File(context.cacheDir, "${MediaIntents.DIRECTORY}/clean-name-test")
+        try {
+            val files = MediaFiles(folder, { instrumentation.context.assets.open(it) }, { null })
+            val numbered = target.copy(media = target.media.copy(fileName = "12_budget.pdf"))
+            val intent = MediaIntents.view(context, runBlocking { files.stage(session, numbered) { session } })
+            assertEquals("budget.pdf", intent.getStringExtra(Intent.EXTRA_TITLE))
+            assertEquals("budget.pdf", MediaIntents.name(context, checkNotNull(intent.data)))
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     // The system picker is replaced by the launch callback; this covers our side of it.
