@@ -345,6 +345,38 @@ class ThreadScreenTest {
         assertTrue("$rows", rows.any { it in heights })
     }
 
+    @Test fun theArrowComesOnlyOnceTheMessagesHaveMadeRoom() {
+        repo.long = true
+        repo.service = setOf(190L, 192L, 194L, 196L, 198L)
+        render()
+        assertVisible(200)
+        compose.mainClock.autoAdvance = false
+        fun assertClear(): Boolean {
+            if (!arrowShows()) return false
+            val left = arrow.getUnclippedBoundsInRoot().left
+            for (id in 150L..200L) {
+                val node = compose.onAllNodesWithTag("message.$id")
+                if (node.fetchSemanticsNodes().isEmpty()) continue
+                val end = node[0].getUnclippedBoundsInRoot().right
+                assertTrue("message $id ends at $end, the arrow starts at $left", end.value <= left.value + 0.5f)
+            }
+            return true
+        }
+        compose.onNodeWithTag("thread.list").performTouchInput {
+            down(center)
+            repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, 12.dp.toPx())) }
+            repeat(3) { advanceEventTime(100); move() }
+            up()
+        }
+        val frames = (1..60).count {
+            compose.mainClock.advanceTimeByFrame()
+            assertClear()
+        }
+        assertTrue("the arrow showed in $frames frames", frames in 1..59)
+        assertTrue("a long service row was there", repo.service.any { compose.onAllNodesWithTag("message.$it").fetchSemanticsNodes().isNotEmpty() })
+        compose.mainClock.autoAdvance = true
+    }
+
     @Test fun loadingThenEmpty() {
         val gate = CompletableDeferred<Unit>()
         repo.gate = gate
@@ -451,6 +483,9 @@ private class FakeThread : ArchiveRepository {
 
     /** Messages as wide as they can be, and every other one the reader's own. */
     var long = false
+
+    /** Of these, a long line of the chat itself instead of a message. */
+    var service = emptySet<Long>()
     override suspend fun customEmoji(ids: List<String>) =
         mapOf("1" to CustomEmoji("☀️"), "2" to CustomEmoji("🌙")).filterKeys { it in ids }
     override suspend fun chat(ref: String): Chat {
@@ -477,7 +512,7 @@ private class FakeThread : ArchiveRepository {
                 replyToMsgId = reply.second.takeIf { id == reply.first }, replyToText = "Row ${reply.second}".takeIf { id == reply.first },
                 reactions = reactions.takeIf { id == 200L },
             ).let {
-                if (id !in album) it else it.copy(
+                if (id in service) it.copy(rawData = RawData(actionType = "new_action"), isOutgoing = false) else if (id !in album) it else it.copy(
                     text = it.text.takeIf { id == caption }, replyToMsgId = null, rawData = RawData(groupedId = "g"),
                     media = MessageMedia("m$id", type = "photo", downloaded = true, width = 600, height = 1200),
                 )

@@ -37,6 +37,9 @@ internal class ThreadViewport(
     /** The messages stand in their place, so they can be drawn. A resize does not hide them again. */
     val shown: Boolean get() = ready || measured != IntSize.Zero
 
+    /** How high the newest message is, without the day over it. */
+    var newest by mutableIntStateOf(0)
+
     /** How far the reader has moved the list, added up. */
     var dragged = 0f
         private set

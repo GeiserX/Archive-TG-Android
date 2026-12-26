@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive.feature.thread
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -183,17 +186,27 @@ private fun ThreadList(
     }
     // Whether the newest message is off the screen. It keeps its value while the messages find their place.
     var away by remember(viewport) { mutableStateOf(false) }
-    LaunchedEffect(list, viewport, window) {
+    val readable = with(LocalDensity.current) { 24.dp.roundToPx() }
+    LaunchedEffect(list, viewport, window, readable) {
         snapshotFlow {
             val info = list.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()
-            if (!viewport.ready || last == null || info.totalItemsCount != window.messages.size) null
-            else last.index < info.totalItemsCount - 1
+            when {
+                !viewport.ready || last == null || info.totalItemsCount != window.messages.size -> null
+                last.index < info.totalItemsCount - 1 -> true
+                // By its bubble, which ends the row: a day header above it is not the message, and
+                // what stands under the system's bar cannot be read.
+                else -> {
+                    val end = info.viewportEndOffset - info.afterContentPadding
+                    end - (last.offset + last.size - viewport.newest) < minOf(viewport.newest / 2, readable)
+                }
+            }
         }.collect { if (it != null) away = it }
     }
-    val arrow = window.hasNewer || away
-    // Its spring can pass both ends when the arrow comes and goes quickly.
-    val aside by animateDpAsState(if (arrow) RowMargin else 0.dp, label = "aside")
+    // The messages make the room first, and take it back once the arrow is gone.
+    val wanted = window.hasNewer || away
+    val aside by animateDpAsState(if (wanted) RowMargin else 0.dp, tween(150), label = "aside")
+    val arrow = wanted && aside == RowMargin
     Box(Modifier.widthIn(max = ArchiveDimens.threadMaxWidth).fillMaxSize()) {
         // Messages scroll under the system's own bar; the newest one rests above it.
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -221,7 +234,8 @@ private fun ThreadList(
                     row, cells, topic, state.showsSenders, placement.anchor,
                     onAnchor = { id, tile -> viewport.picture = id to tile },
                     onCaption = { id, words -> viewport.caption = id to words },
-                    first = row === start, aside = aside.coerceIn(0.dp, RowMargin), jump = model::jumpTo,
+                    first = row === start, aside = aside, jump = model::jumpTo,
+                    bubble = if (row === rows.rows.last()) Modifier.onSizeChanged { viewport.newest = it.height } else Modifier,
                 )
             }
         }
