@@ -321,10 +321,12 @@ class ThreadScreenTest {
         repo.long = true
         render()
         assertVisible(200)
-        fun shown(id: Long) = compose.onAllNodesWithTag("message.$id").fetchSemanticsNodes().singleOrNull()
+        // The list also prepares rows that it has not placed yet.
+        fun shown(id: Long) = compose.onAllNodesWithTag("message.$id").fetchSemanticsNodes().singleOrNull { it.layoutInfo.isPlaced }
         val heights = (190L..200L).mapNotNull { id -> shown(id)?.let { id to it.size.height } }.toMap()
         // At the newest message, the reader's own ones stand at the end.
-        assertEquals(332f, compose.onNodeWithTag("message.200").getUnclippedBoundsInRoot().right.value, 1f)
+        val end = compose.onNodeWithTag("thread.list").getUnclippedBoundsInRoot().right.value - 8
+        assertEquals(end, compose.onNodeWithTag("message.200").getUnclippedBoundsInRoot().right.value, 1f)
         // Only as far as the newest message goes away, so that others stay on the screen.
         compose.onNodeWithTag("thread.list").performTouchInput {
             down(center)
@@ -382,6 +384,20 @@ class ThreadScreenTest {
         assertTrue("the arrow showed", frames > 0)
         assertTrue("with a long service row", repo.service.any { compose.onAllNodesWithTag("message.$it").fetchSemanticsNodes().isNotEmpty() })
         compose.mainClock.autoAdvance = true
+    }
+
+    /** An animation can pass its end by a rounding step. */
+    @Test fun aMessageMayMoveAsideByAHairTooMuch() {
+        val aside = mutableStateOf(0.dp)
+        val row = listOf(Message(1, Instant.EPOCH, text = "hello", isOutgoing = true)).threadRows(ZoneOffset.UTC, false).rows.single()
+        val cells = CellContext("chat", false, { MediaSource.Missing }, playback, {})
+        compose.setContent { TGArchiveTheme { MessageRow(row, cells, null, false, null, aside = { aside.value }) {} } }
+        val message = compose.onNodeWithTag("message.1")
+        val end = message.getUnclippedBoundsInRoot().right.value
+        for (hair in listOf(RowMargin + 0.001.dp, (-0.001).dp)) {
+            compose.runOnIdle { aside.value = hair }
+            assertEquals(end - hair.value, message.getUnclippedBoundsInRoot().right.value, 1f)
+        }
     }
 
     @Test fun loadingThenEmpty() {

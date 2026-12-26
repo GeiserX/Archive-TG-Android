@@ -204,8 +204,9 @@ private fun ThreadList(
     }
     // The messages make the room first, and take it back once the arrow is gone.
     val wanted = window.hasNewer || away
-    val aside by animateDpAsState(if (wanted) RowMargin else 0.dp, tween(150), label = "aside")
-    val arrow = wanted && aside == RowMargin
+    val aside = animateDpAsState(if (wanted) RowMargin else 0.dp, tween(150), label = "aside")
+    val room by remember(aside) { derivedStateOf { aside.value == RowMargin } }
+    val arrow = wanted && room
     Box(Modifier.widthIn(max = ArchiveDimens.threadMaxWidth).fillMaxSize()) {
         // Messages scroll under the system's own bar; the newest one rests above it.
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -233,7 +234,7 @@ private fun ThreadList(
                     row, cells, topic, state.showsSenders, placement.anchor,
                     onAnchor = { id, tile -> viewport.picture = id to tile },
                     onCaption = { id, words -> viewport.caption = id to words },
-                    first = row === start, aside = aside, jump = model::jumpTo,
+                    first = row === start, aside = { aside.value }, jump = model::jumpTo,
                     onHeight = if (row === rows.rows.last()) ({ viewport.newest = it }) else null,
                 )
             }

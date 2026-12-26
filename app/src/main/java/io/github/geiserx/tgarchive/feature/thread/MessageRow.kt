@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.tgarchive.R
@@ -70,7 +71,7 @@ internal fun MessageRow(
     /** Nothing older is in the archive. */
     first: Boolean = false,
     /** How far own messages stand from the end, so that the arrow to the newest one covers none. Up to [RowMargin]. */
-    aside: Dp = 0.dp,
+    aside: () -> Dp = { 0.dp },
     /** Hears the height of the message itself, without the day or the line over it. */
     onHeight: ((Int) -> Unit)? = null,
     jump: (Long) -> Unit,
@@ -104,11 +105,10 @@ internal fun MessageRow(
             Box(measured.padding(horizontal = RowMargin).then(tag).then(outline)) { ServiceRow(message) }
         } else {
             Row(
-                measured.fillMaxWidth().padding(
-                    // The width stays the same, so no line breaks elsewhere and no message moves up or down.
-                    start = if (message.isOutgoing) RowMargin - aside else 0.dp,
-                    end = if (message.isOutgoing) aside else RowMargin,
-                ),
+                // Moved, not made narrower, so no line breaks elsewhere and no message moves up or down. Read as the
+                // row is placed: the arrow then never shows a frame before the room is there.
+                if (message.isOutgoing) measured.fillMaxWidth().padding(start = RowMargin).offset { IntOffset(-aside().roundToPx(), 0) }
+                else measured.fillMaxWidth().padding(end = RowMargin),
                 horizontalArrangement = if (message.isOutgoing) Arrangement.End else Arrangement.Start,
             ) {
                 if (avatar) {
