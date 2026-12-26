@@ -11,6 +11,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -355,6 +356,32 @@ class SessionStoreTest {
         leaving.join()
         assertEquals(EndReason.LOCAL_ONLY, store.form().reason)
         assertEquals(4, server.requestCount)
+    }
+
+    @Test fun aSignOutDeletesTheCachedPicturesBeforeTheServerAnswers() = runBlocking {
+        val cache = folder.newFolder("archive-http")
+        fun pictures() = cache.walk().filter { it.isFile && !it.name.startsWith("journal") }.toList()
+        val store = store(this, cache)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        val api = store.ready().repository as HttpArchiveApi
+        val url = (api.source(MediaRequest.Original("a", "7")) as MediaSource.Remote).url
+        server.enqueue(MockResponse(200, headersOf("ETag", "\"one\""), "photo"))
+        withContext(Dispatchers.IO) {
+            api.client.newCall(Request.Builder().url(url).build()).execute().use { assertEquals("photo", it.body.string()) }
+        }
+        assertFalse(pictures().isEmpty())
+        server.enqueue(MockResponse.Builder().headersDelay(3, TimeUnit.SECONDS).body("""{"success":true}""").build())
+        val leaving = launch { store.signOut() }
+        withTimeout(2_000) { while (pictures().isNotEmpty()) delay(20) }
+        assertTrue(leaving.isActive)
+        leaving.join()
+        // The deleted cache does not stop the logout itself.
+        assertNull(store.form().reason)
+        assertTrue(pictures().isEmpty())
     }
 
     @Test fun aReplacementWaitsForTheOldGenerationsCleanup() = runBlocking {

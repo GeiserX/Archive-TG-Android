@@ -505,6 +505,8 @@ class SessionStore internal constructor(
             current.value = Phase.Leaving
             current.value = if (clearRecord()) next else Phase.ClearFailed(next)
             val release = async { !logout || server == null || api == null || release(api) }
+            // The server can take the whole five seconds, and the app can be killed meanwhile.
+            val wipe = launch(Dispatchers.IO) { if (api != null) deleteCache(api) }
             try {
                 cleanup(session.generation, true)
             } finally {
@@ -512,8 +514,17 @@ class SessionStore internal constructor(
                     val local = next.because(EndReason.LOCAL_ONLY)
                     current.value = if (current.value is Phase.ClearFailed) Phase.ClearFailed(local) else local
                 }
+                wipe.join()
                 if (api != null) dispose(api)
             }
+        }
+    }
+
+    private fun deleteCache(api: HttpArchiveApi) {
+        try {
+            api.deleteCache()
+        } catch (_: IOException) {
+            cacheDir?.deleteRecursively()
         }
     }
 
