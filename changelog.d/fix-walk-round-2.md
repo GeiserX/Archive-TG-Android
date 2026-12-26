@@ -6,3 +6,5 @@
 - The choices under Settings stay in place while the archive figures load. The figures now stand at the end of the page.
 - Signing out deletes the pictures kept on the device at once, before the server answers.
 - A share link that opens the app is not written to the device with the list of recent apps. The app is therefore not in that list after a restart.
+- A live location says when it was last there, and a location that no app can show says that there is no map app.
+- Screen readers name the map in a message.

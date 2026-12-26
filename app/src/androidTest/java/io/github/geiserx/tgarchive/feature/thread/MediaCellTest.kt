@@ -1,6 +1,12 @@
 package io.github.geiserx.tgarchive.feature.thread
 
+import android.content.ActivityNotFoundException
+import android.content.ContextWrapper
+import android.content.Intent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -67,6 +73,33 @@ class MediaCellTest {
         compose.onNodeWithContentDescription("⭐", substring = true).assertIsDisplayed()
         compose.runOnIdle { content.value = MessageContent.Unsupported("future") }
         compose.onNodeWithText(label(R.string.preview_kind_unsupported)).assertIsDisplayed()
+    }
+
+    @Test fun aLiveLocationSaysWhenItWasThere() {
+        val live = MessageContent.Location(
+            "geo_live", RawData(geoLive = LiveLocation(4.0, 6.0)), null, Instant.parse("2019-05-15T12:00:00Z"),
+        )
+        compose.setContent { TGArchiveTheme { MediaCell(live, 1, context) } }
+        val words = label(R.string.chat_live_location_last).substringBefore("%")
+        compose.onNode(hasText(words, substring = true) and hasText("2019", substring = true) and hasText("15", substring = true))
+            .assertIsDisplayed()
+    }
+
+    @Test fun aLocationNamesItsMapAndSaysWhenNoAppShowsIt() {
+        val map = MessageMedia("map", type = "geo", downloaded = true, fileName = "map_0123456789abcdef.png")
+        val location = MessageContent.Location("geo", RawData(geo = GeoPoint(4.0, 6.0)), map)
+        compose.setContent {
+            val base = LocalContext.current
+            val noApps = remember(base) {
+                object : ContextWrapper(base) {
+                    override fun startActivity(intent: Intent?) = throw ActivityNotFoundException("no map app")
+                }
+            }
+            CompositionLocalProvider(LocalContext provides noApps) { TGArchiveTheme { MediaCell(location, 1, context) } }
+        }
+        compose.onNodeWithContentDescription(label(R.string.chat_location_map)).assertHasClickAction().performClick()
+        compose.onNodeWithText(label(R.string.chat_location_no_app), substring = true).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.chat_location_unavailable), substring = true).assertDoesNotExist()
     }
 
     @Test fun playbackAndTranscript() {
