@@ -88,7 +88,7 @@ class MediaFileActionsTest {
     }
 
     @Test fun anotherAppGetsTheCleanNameOfAFile() {
-        val intent = MediaIntents.view(context, StagedFile(File(root, "budget.pdf"), "application/pdf", "budget.pdf"))
+        val intent = MediaIntents.view(context, StagedFile(File(context.cacheDir, "${MediaIntents.DIRECTORY}/budget.pdf"), "application/pdf", "budget.pdf"))
         assertEquals("budget.pdf", intent.getStringExtra(Intent.EXTRA_TITLE))
     }
 

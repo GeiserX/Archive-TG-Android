@@ -403,7 +403,7 @@ class ArchiveShellTest {
         compose.mainClock.autoAdvance = false
         fun tapAndWatch(action: () -> Unit) {
             action()
-            repeat(40) {
+            repeat(60) {
                 compose.mainClock.advanceTimeByFrame()
                 compose.onNodeWithTag(ShellTags.CHATS_EMPTY_DETAIL).assertDoesNotExist()
                 compose.onNodeWithTag(ShellTags.SEARCH_EMPTY_DETAIL).assertDoesNotExist()

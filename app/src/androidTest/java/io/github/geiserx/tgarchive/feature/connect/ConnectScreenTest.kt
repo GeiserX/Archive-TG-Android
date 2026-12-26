@@ -66,8 +66,9 @@ class ConnectScreenTest {
     }
 
     @Test fun continueStaysInViewWithTheFocusedAddress() {
+        val model = ConnectViewModel()
         val height = mutableStateOf(700.dp)
-        compose.setContent { TGArchiveTheme { ConnectForm(ConnectViewModel(), FormActions(), Modifier.height(height.value)) } }
+        compose.setContent { TGArchiveTheme { ConnectForm(model, FormActions(), Modifier.height(height.value)) } }
         compose.onNodeWithTag("connect.address").performScrollTo().performClick()
         // The keyboard takes the lower part of the window.
         for (window in listOf(340.dp, 400.dp)) {
