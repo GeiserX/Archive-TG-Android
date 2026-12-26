@@ -193,6 +193,56 @@ class ThreadScreenTest {
         assertTrue(start.getBoundsInRoot().bottom <= compose.onNodeWithTag("message.1").getBoundsInRoot().top)
     }
 
+    private fun swipeToTheTop() {
+        val list = compose.onNodeWithTag("thread.list")
+        compose.waitUntil(30_000) {
+            list.performTouchInput { swipeDown() }
+            repo.requests.any { it is Cursor.Before && it.id == 1L }
+        }
+        repeat(3) { list.performTouchInput { swipeDown() } }
+        compose.waitForIdle()
+        assertVisible(1)
+        compose.onNodeWithText(label(R.string.chat_topic_start)).assertDoesNotExist()
+    }
+
+    @Test fun theStartShowsToAReaderWhoAlreadyWaitsAtTheTop() {
+        // The last page with rows was full, and the empty one after it is slow.
+        val gate = CompletableDeferred<Unit>()
+        repo.pastTheStart = gate
+        render()
+        assertVisible(200)
+        swipeToTheTop()
+        gate.complete(Unit)
+        val start = compose.onNodeWithText(label(R.string.chat_topic_start))
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(label(R.string.chat_topic_start)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        // No scroll here: the line comes to the reader.
+        start.assertIsDisplayed()
+        assertVisible(1)
+    }
+
+    @Test fun theStartDoesNotMoveAReaderWhoLeftTheTop() {
+        val gate = CompletableDeferred<Unit>()
+        repo.pastTheStart = gate
+        render()
+        assertVisible(200)
+        swipeToTheTop()
+        // Slow and without a fling, so that the list rests.
+        compose.onNodeWithTag("thread.list").performTouchInput {
+            down(center)
+            repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(0f, -12.dp.toPx())) }
+            repeat(3) { advanceEventTime(100); move() }
+            up()
+        }
+        compose.waitForIdle()
+        fun top() = compose.onNodeWithTag("message.5").getUnclippedBoundsInRoot().top.value
+        val before = top()
+        gate.complete(Unit)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(label(R.string.chat_topic_start)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        assertEquals(before, top(), 2f)
+    }
+
     @Test fun theStartNamesAChatOrATopic() {
         val topic = mutableStateOf<Long?>(null)
         val row = listOf(Message(1, Instant.EPOCH, text = "hello")).threadRows(ZoneOffset.UTC, false).rows.single()
@@ -275,6 +325,9 @@ private class FakeThread : ArchiveRepository {
     var topicName: String? = null
     val requests = java.util.concurrent.CopyOnWriteArrayList<Cursor>()
     var gate: CompletableDeferred<Unit>? = null
+
+    /** Holds only the page before message 1, which is empty. */
+    var pastTheStart: CompletableDeferred<Unit>? = null
     var empty = false
     var album = LongRange.EMPTY
     var caption: Long? = null
@@ -288,6 +341,7 @@ private class FakeThread : ArchiveRepository {
         assertEquals(8L, topicId)
         requests += cursor
         gate?.await()
+        if (cursor is Cursor.Before && cursor.id == 1L) pastTheStart?.await()
         failure?.let { throw ArchiveException(it) }
         if (empty) return MessagePage(emptyList(), 0)
         val end = when (cursor) {
