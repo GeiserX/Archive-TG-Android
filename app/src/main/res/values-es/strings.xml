@@ -240,7 +240,7 @@
     <string name="chat_reply_to">Respuesta a %1$s: %2$s</string>
     <string name="chat_service">Evento del chat</string>
     <string name="chat_reaction_custom">Emoji personalizado</string>
-    <string name="chat_reactions_taken_back">Retiradas: %1$d</string>
+    <string name="chat_reactions_taken_back">Reacciones retiradas: %1$d</string>
     <string name="chat_jump_to_latest">Ir al final</string>
     <string name="chat_unavailable">Este chat ya no está disponible para este acceso</string>
     <string name="chat_unavailable_ok">Aceptar</string>
