@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -104,6 +105,30 @@ class KnownChatsTest {
         compose.onNodeWithTag(ChatListTags.NO_MATCHES).assertDoesNotExist()
         compose.onNodeWithTag(ChatListTags.SEARCH_CLEAR).assertDoesNotExist()
         compose.waitUntil(5_000) { repo.calls.last().search == null }
+    }
+
+    @Test fun theListStartsAtItsTopOnceTheSearchIsCleared() {
+        val chats = (0..59).map { chat("w$it", "Weekend $it") }
+        val repo = FakeListRepository(chats = { ChatsPage(chats) }, chat = { chats.first() })
+        val files = MediaFiles(root, { error("no files here") }, { null })
+        val screens = AppScreens(NoActions, SharedPlayback(scope, { error("nothing plays here") }), files)
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) { ArchiveShell(session(repo), "known", screens) }
+        }
+        waitFor(ChatListTags.row("w0"))
+        compose.onNodeWithTag(ChatListTags.SEARCH).performTextInput("week")
+        compose.waitUntil(5_000) { repo.calls.last().search == "week" }
+        waitFor(ChatListTags.row("w0"))
+        compose.onNodeWithTag(ChatListTags.LIST).performScrollToNode(hasTestTag(ChatListTags.row("w50")))
+        compose.onNodeWithTag(ChatListTags.row("w0")).assertDoesNotExist()
+        compose.onNodeWithTag(ShellTags.TAB_SETTINGS).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(ShellTags.TAB_CHATS).performClick()
+        compose.waitUntil(5_000) { repo.calls.last().search == null }
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("Weekend", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag(ChatListTags.row("w0")).assertIsDisplayed()
     }
 
     @Test fun aChatKeepsTheNameOfItsRow() {

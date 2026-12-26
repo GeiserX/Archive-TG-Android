@@ -85,6 +85,12 @@ class ChatListModel(
      */
     var searchText: String by mutableStateOf("")
 
+    /** The next rows start at the top: the place the list remembers belongs to a search that is gone. */
+    private var startOver = false
+
+    /** Whether the list has to go to its top now. Says so once, so a rotation keeps the reader's place. */
+    fun takeStartOver(): Boolean = startOver.also { startOver = false }
+
     /** How often the reader had left the Chats tab when the list last showed. */
     private var left = 0
 
@@ -98,6 +104,7 @@ class ChatListModel(
         this.left = left
         searchText = ""
         if (_state.value.appliedQuery?.search.isNullOrEmpty()) return
+        startOver = true
         job?.cancel()
         requested = null
         _state.update {

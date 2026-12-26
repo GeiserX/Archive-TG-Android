@@ -85,7 +85,10 @@ class ChatListModelTest {
         model.shown(0)
         assertEquals("zebra", model.searchText)
         assertEquals("zebra", model.state.value.appliedQuery?.search)
+        assertFalse(model.takeStartOver())
         model.shown(1)
+        assertTrue("the rows without the search start at the top", model.takeStartOver())
+        assertFalse("only once", model.takeStartOver())
         assertEquals("", model.searchText)
         assertNull("no old No Results until the chats are back", model.state.value.appliedQuery)
         model.open(ChatQuery())
@@ -94,6 +97,7 @@ class ChatListModelTest {
         // Without a search the rows stay, and nothing loads again.
         val calls = repo.calls.size
         model.shown(2)
+        assertFalse(model.takeStartOver())
         model.open(ChatQuery())
         advanceUntilIdle()
         assertEquals(listOf("a", "b"), refs(model))

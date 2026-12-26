@@ -205,9 +205,9 @@ internal fun ChatListContent(
                 // runs before the list measures the new rows, so it still sees where the reader was. A list that was
                 // just restored knows its position already, but not yet whether it can scroll.
                 DisposableEffect(showsArchivedRow, state.chats) {
-                    if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
-                        listState.requestScrollToItem(0)
-                    }
+                    val top = model.takeStartOver() ||
+                        listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                    if (top) listState.requestScrollToItem(0)
                     onDispose {}
                 }
                 LazyColumn(
