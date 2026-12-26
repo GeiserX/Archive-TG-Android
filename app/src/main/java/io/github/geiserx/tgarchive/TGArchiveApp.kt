@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive
 
 import android.app.Application
+import io.github.geiserx.tgarchive.feature.settings.AppLanguage
 import io.github.geiserx.tgarchive.ui.theme.AppTheme
 
 /**
@@ -15,6 +16,7 @@ class TGArchiveApp : Application() {
         super.onCreate()
         // Before any activity: the first frame already has the reader's light or dark choice.
         AppTheme.applyStored(this)
+        AppLanguage.keepSystemChoice(this)
         container = AppContainer(this).also(AppContainer::start)
     }
 }

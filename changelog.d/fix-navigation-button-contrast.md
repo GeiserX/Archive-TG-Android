@@ -1,0 +1,1 @@
+- On Android 13 and later, a language you choose for the app in Android's own settings before you first open it now stays.
