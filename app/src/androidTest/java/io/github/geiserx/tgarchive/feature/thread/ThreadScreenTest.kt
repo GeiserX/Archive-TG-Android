@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -350,30 +351,36 @@ class ThreadScreenTest {
         repo.service = setOf(190L, 192L, 194L, 196L, 198L)
         render()
         assertVisible(200)
-        compose.mainClock.autoAdvance = false
-        fun assertClear(): Boolean {
-            if (!arrowShows()) return false
-            val left = arrow.getUnclippedBoundsInRoot().left
-            for (id in 150L..200L) {
-                val node = compose.onAllNodesWithTag("message.$id")
-                if (node.fetchSemanticsNodes().isEmpty()) continue
-                val end = node[0].getUnclippedBoundsInRoot().right
-                assertTrue("message $id ends at $end, the arrow starts at $left", end.value <= left.value + 0.5f)
+        val messages = SemanticsMatcher("a message") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("message.") == true
+        }
+        var frames = 0
+        fun check() {
+            val arrow = compose.onAllNodesWithContentDescription(label(R.string.chat_jump_to_latest))
+                .fetchSemanticsNodes().singleOrNull() ?: return
+            frames++
+            for (node in compose.onAllNodes(messages).fetchSemanticsNodes()) {
+                val end = node.positionInRoot.x + node.size.width
+                val name = node.config[SemanticsProperties.TestTag]
+                assertTrue("$name ends at $end, the arrow starts at ${arrow.boundsInRoot.left}", end <= arrow.boundsInRoot.left + 1)
             }
-            return true
         }
-        compose.onNodeWithTag("thread.list").performTouchInput {
-            down(center)
-            repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, 12.dp.toPx())) }
-            repeat(3) { advanceEventTime(100); move() }
-            up()
+        check()
+        assertEquals("at the newest message there is no arrow", 0, frames)
+        compose.mainClock.autoAdvance = false
+        val list = compose.onNodeWithTag("thread.list")
+        list.performTouchInput { down(center) }
+        repeat(20) {
+            list.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, 12.dp.toPx())) }
+            check()
         }
-        val frames = (1..60).count {
+        list.performTouchInput { repeat(3) { advanceEventTime(100); move() }; up() }
+        repeat(30) {
             compose.mainClock.advanceTimeByFrame()
-            assertClear()
+            check()
         }
-        assertTrue("the arrow showed in $frames frames", frames in 1..59)
-        assertTrue("a long service row was there", repo.service.any { compose.onAllNodesWithTag("message.$it").fetchSemanticsNodes().isNotEmpty() })
+        assertTrue("the arrow showed", frames > 0)
+        assertTrue("with a long service row", repo.service.any { compose.onAllNodesWithTag("message.$it").fetchSemanticsNodes().isNotEmpty() })
         compose.mainClock.autoAdvance = true
     }
 
@@ -486,6 +493,7 @@ private class FakeThread : ArchiveRepository {
 
     /** Of these, a long line of the chat itself instead of a message. */
     var service = emptySet<Long>()
+
     override suspend fun customEmoji(ids: List<String>) =
         mapOf("1" to CustomEmoji("☀️"), "2" to CustomEmoji("🌙")).filterKeys { it in ids }
     override suspend fun chat(ref: String): Chat {

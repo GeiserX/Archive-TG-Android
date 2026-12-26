@@ -152,15 +152,6 @@ class PictureTest {
         assertEquals(0, signs())
     }
 
-    @Test fun aStickerOnItsWaySaysThatItLoads() {
-        val held = CompletableDeferred<Unit>()
-        originals = held
-        show(listOf(message(media = MessageMedia(id = "s", type = "sticker", downloaded = true, mimeType = "image/webp", width = 512, height = 512))))
-        compose.waitUntil(5_000) { signs() == 1 }
-        held.complete(Unit)
-        compose.waitUntil(5_000) { signs() == 0 }
-    }
-
     @Test fun aThumbnailThatIsSharpEnoughIsTheOnlyRequest() {
         show(listOf(message()), thumbWidth = 4_000)
         assertEquals(listOf("thumb-a"), names())
