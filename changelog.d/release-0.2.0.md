@@ -1,2 +1,0 @@
-- A server that asks for a pause in a way that cannot be read no longer closes the app when a picture or a video fails.
-- After a sign-out, the app says at once that your server did not confirm it, also while it still deletes the pictures kept on the device.

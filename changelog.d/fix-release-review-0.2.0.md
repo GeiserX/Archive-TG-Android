@@ -1,3 +1,0 @@
-- When your server gets too many requests, the app says so and offers Retry. If the server asks for a pause, Retry counts it down.
-- Messages about this device's storage, local network access and signing out now say what happened, and what you can do.
-- Downloads no longer stay off after the app could not check your saved login for a moment.

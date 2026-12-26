@@ -1,1 +1,0 @@
-- The app now calls your server Archive-TG, its new name. It still connects to the server you already use.
