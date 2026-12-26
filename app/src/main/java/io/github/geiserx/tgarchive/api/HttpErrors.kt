@@ -9,7 +9,6 @@ import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Headers
-import okhttp3.Headers.Companion.headersOf
 
 internal enum class Operation { GET, CHECK, PASSWORD, TOKEN, LOGOUT }
 internal class PublicAddress : UnknownHostException()
@@ -25,15 +24,18 @@ internal fun IOException.failure() = when (this) {
 }
 
 /** How many milliseconds a `Retry-After` header, seconds or a date, asks to wait. Null when there is nothing to wait for. */
-internal fun retryAfter(headers: Headers, now: Long = System.currentTimeMillis()): Long? {
-    val value = headers["Retry-After"]?.trim() ?: return null
-    val seconds = value.toLongOrNull()
-    val wait = if (seconds != null) seconds.coerceIn(0, 366L * 24 * 3600) * 1000 else headers.getDate("Retry-After")?.let { it.time - now }
+internal fun retryAfter(headers: Headers, now: Long = System.currentTimeMillis()): Long? = retryAfter(headers["Retry-After"], now)
+
+/** [retryAfter] for the value of the header alone. One that cannot be read asks for no wait. */
+internal fun retryAfter(value: String?, now: Long = System.currentTimeMillis()): Long? {
+    val text = value?.trim() ?: return null
+    val seconds = text.toLongOrNull()
+    val wait = if (seconds != null) seconds.coerceIn(0, 366L * 24 * 3600) * 1000 else {
+        // A server can send any character, and a stricter builder throws at one outside ASCII.
+        Headers.Builder().addUnsafeNonAscii("Retry-After", text).build().getDate("Retry-After")?.let { it.time - now }
+    }
     return wait?.takeIf { it > 0 }
 }
-
-/** [retryAfter] for the value of the header alone. */
-internal fun retryAfter(value: String?): Long? = value?.let { retryAfter(headersOf("Retry-After", it)) }
 
 internal fun statusError(status: Int, operation: Operation, body: String, retryAt: Long? = null): ApiError = when (status) {
     400, 422 -> ApiError.InvalidRequest

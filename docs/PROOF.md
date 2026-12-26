@@ -1,6 +1,7 @@
 # Proof of the app running
 
-What we checked by hand on emulators before the 0.1.x store listing, and where the store screenshots come from.
+What we checked by hand on emulators before the 0.1.x store listing, and where the store pictures come from.
+The devices, the table of areas and the recordings below are from 0.1.x. The store pictures are from the 0.2.0 design.
 Every frame and recording shows invented data: the built-in demo, or the demo server that serves the same kind of invented archive.
 Recordings are not in the repository; they are kept with the maintainer.
 
@@ -44,29 +45,36 @@ Phone captures used the signed release APK from the CI run of `main` at e858ffd.
 
 Not shown: music and other audio files, because neither the built-in demo nor the demo server has one.
 
-## Store screenshots
+## Store pictures
 
-All store screenshots come from the built-in demo, in dark mode.
+All store screenshots come from the built-in demo, in dark mode, with the status bar in demo mode (9:41, full battery, no notifications).
+We took them with a debug build of the 0.2.0 code: `main` at e3b6c8d plus the two fixes that came after it in this release. Neither fix changes these screens.
+The emulator ran Android 16 (API 36), x86_64, with the plain AOSP image and the Madrid time zone.
+Display overrides gave the sizes: 1080 x 1920 at 420 dpi for the phone, 2560 x 1600 and 1600 x 2560 at 320 dpi for the tablet.
+The demo's messages are in English in both languages. Only the app's own text changes.
 
 | File | Shows |
 |---|---|
-| `phoneScreenshots/1.png` | A photo with reactions and a sticker in Weekend Hikers |
-| `phoneScreenshots/2.png` | Closed poll and a sticker |
-| `phoneScreenshots/3.png` | Forwarded post and a voice note with its transcript |
+| `phoneScreenshots/1.png` | A sticker and a photo with reactions in Weekend Hikers |
+| `phoneScreenshots/2.png` | Closed poll and two stickers |
+| `phoneScreenshots/3.png` | Forwarded post, a voice note with its transcript, and a poll |
 | `phoneScreenshots/4.png` | Global search for "trail" across chats and a voice transcript |
-| `phoneScreenshots/5.png` | Animated-sticker fallback and a round video message |
+| `phoneScreenshots/5.png` | Animated-sticker fallback, a round video message with its transcript, and a voice note |
 | `phoneScreenshots/6.png` | Forum topics of Maker Space |
-| `phoneScreenshots/7.png` | Documents, a file not downloaded yet and a video |
-| `phoneScreenshots/8.png` | Settings with archive stats |
+| `phoneScreenshots/7.png` | A PDF document and a forwarded photo in Orson Quill |
+| `phoneScreenshots/8.png` | Settings with the Appearance and language choices |
 | `tenInchScreenshots/1.png` | Tablet landscape: chat list beside Weekend Hikers |
-| `tenInchScreenshots/2.png` | Tablet landscape: voice notes and a round video |
-| `tenInchScreenshots/3.png` | Tablet landscape: a search hit opened beside the results |
+| `tenInchScreenshots/2.png` | Tablet landscape: a round video with its transcript, and voice notes |
+| `tenInchScreenshots/3.png` | Tablet landscape: a search hit opened beside the results, with the message marked |
 | `tenInchScreenshots/4.png` | Tablet landscape: a forum topic beside the topic list |
 | `tenInchScreenshots/5.png` | Tablet portrait: chat list |
 | `tenInchScreenshots/6.png` | Tablet portrait: Book Club with a poll |
 
 `en-US` and `es-ES` each have the eight phone screenshots, with the app in that language. The tablet set is English only.
 Phone screenshots are 1080 x 1920 (9:16), because Play refuses a screenshot whose long side is more than twice its short side.
+
+`icon.png` (512 x 512) is the launcher icon: the background colour and the foreground drawable, cropped to the part an adaptive icon shows.
+`featureGraphic.png` (1024 x 500) has the look of `docs/images/banner.svg`: the same colours and mark, with the name Archive TG in Roboto.
 
 ## Recordings
 

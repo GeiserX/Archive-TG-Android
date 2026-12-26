@@ -40,6 +40,13 @@ class ApiErrorTest {
         assertTrue("no overflow", checkNotNull(after("${Long.MAX_VALUE}")) > 0)
     }
 
+    @Test fun aPauseThatCannotBeReadIsNone() {
+        for (value in listOf("caf\u00e9", "\u0661\u0662 soon", "", " ", "\u0000", "60\n60")) assertNull(value, retryAfter(value))
+        assertNull(retryAfter(null as String?))
+        assertEquals(120_000L, retryAfter(" 120 "))
+        assertEquals(7_000L, retryAfter("Sun, 06 Nov 1994 08:49:37 GMT", 784_111_770_000))
+    }
+
     @Test fun onlyAPauseThatIsNotOverHoldsBackARequest() {
         assertTrue(ApiError.TooManyRequests(until = 1_000).pauses { 999 })
         assertFalse(ApiError.TooManyRequests(until = 1_000).pauses { 1_000 })

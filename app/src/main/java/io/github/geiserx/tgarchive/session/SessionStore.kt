@@ -553,22 +553,24 @@ class SessionStore internal constructor(
             // Sign In form that a relaunch would skip by restoring the login.
             current.value = Phase.Leaving
             current.value = if (clearRecord()) next else Phase.ClearFailed(next)
-            val release = async {
+            val deletion = api?.let { launch { dropCache(it) } }
+            val release = launch {
                 // The pictures go first: the server can take the whole five seconds, and the app can be
                 // killed meanwhile. The logout goes out also when they could not be deleted, or take too long.
-                if (api != null) {
-                    val deletion = launch { dropCache(api) }
-                    withTimeoutOrNull(DELETION_FIRST_MS) { deletion.join() }
+                if (deletion != null) withTimeoutOrNull(DELETION_FIRST_MS) { deletion.join() }
+                if (!logout || server == null || api == null || release(api)) return@launch
+                // Said at once: a deletion that still runs has its own notice.
+                if (next is Phase.SignIn) {
+                    val local = next.because(EndReason.LOCAL_ONLY)
+                    current.value = if (current.value is Phase.ClearFailed) Phase.ClearFailed(local) else local
                 }
-                !logout || server == null || api == null || release(api)
             }
             try {
                 cleanup(session.generation, true)
             } finally {
-                if (!release.await() && next is Phase.SignIn) {
-                    val local = next.because(EndReason.LOCAL_ONLY)
-                    current.value = if (current.value is Phase.ClearFailed) Phase.ClearFailed(local) else local
-                }
+                release.join()
+                // No new session starts before the deletion ends: it uses the same folder.
+                deletion?.join()
                 if (api != null) dispose(api)
             }
         }
