@@ -65,6 +65,7 @@ cd Archive-TG-Android
 - [Design](docs/DESIGN.md): the screens, the server routes each one uses, and the session rules.
 - [Parity with iOS](docs/PARITY.md): which features of the iPhone app are in the Android app.
 - [API](docs/API.md): the Archive-TG routes the app calls.
+- [User journeys](docs/user-journeys.md): what happened when AI agents used the app as a person would, and what is still open.
 - [Agent and contributor notes](AGENTS.md): how to build, test and land a change.
 - [Security policy](SECURITY.md).
 

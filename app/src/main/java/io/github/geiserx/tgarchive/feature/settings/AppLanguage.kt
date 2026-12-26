@@ -1,5 +1,10 @@
 package io.github.geiserx.tgarchive.feature.settings
 
+import android.app.LocaleManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import java.util.Locale
@@ -24,6 +29,24 @@ object AppLanguage {
     fun select(tag: String?) {
         val locales = if (tag == null) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(tag)
         AppCompatDelegate.setApplicationLocales(locales)
+    }
+
+    /**
+     * Keeps a language the reader chose in Android's own settings before the first start. Call it before the
+     * first activity starts.
+     *
+     * On its first start on Android 13 or later, AppCompat copies the choice an older Android left with it to the
+     * system. It asks too early whether the system has one already, hears no, and writes its own empty choice over
+     * it. The enabled service is AppCompat's own mark that this copy is done.
+     */
+    fun keepSystemChoice(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val mark = ComponentName(context, "androidx.appcompat.app.AppLocalesMetadataHolderService")
+        val packages = context.packageManager
+        // From the second start on, this one read is all.
+        if (packages.getComponentEnabledSetting(mark) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return
+        if (context.getSystemService(LocaleManager::class.java).applicationLocales.isEmpty) return
+        packages.setComponentEnabledSetting(mark, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
     }
 
     /** A language's own name in that language ("English", "Español"), so a reader always finds theirs. */
