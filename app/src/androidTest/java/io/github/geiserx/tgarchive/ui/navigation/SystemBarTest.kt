@@ -104,7 +104,13 @@ class SystemBarTest {
     }
 
     /** Every window below gets a bar of [BAR], a [keyboard] if any and no other inset, whatever the device has. */
-    private fun show(keyboard: Int = 0, content: @Composable () -> Unit) {
+    private fun show(content: @Composable () -> Unit) {
+        inset()
+        compose.setContent { TGArchiveTheme(dynamicColor = false) { content() } }
+        inset()
+    }
+
+    private fun inset(keyboard: Int = 0) {
         compose.runOnUiThread {
             val view = compose.activity.findViewById<View>(android.R.id.content)
             val type = WindowInsetsCompat.Type.navigationBars()
@@ -112,17 +118,16 @@ class SystemBarTest {
             val insets = WindowInsetsCompat.Builder().setInsets(type, bar).setInsetsIgnoringVisibility(type, bar)
                 .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard)).build()
             ViewCompat.setOnApplyWindowInsetsListener(view) { _, _ -> insets }
+            view.requestApplyInsets()
         }
-        compose.setContent { TGArchiveTheme(dynamicColor = false) { content() } }
-        compose.runOnUiThread { compose.activity.findViewById<View>(android.R.id.content).requestApplyInsets() }
         compose.waitForIdle()
     }
 
-    private fun shell(size: DpSize, keyboard: Int = 0) {
+    private fun shell(size: DpSize) {
         val screens = AppScreens(
             NoActions, SharedPlayback(scope, { error("nothing plays here") }), MediaFiles(root, { error("no files here") }, { null }),
         )
-        show(keyboard) {
+        show {
             DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(size)) {
                 ArchiveShell(session(repo), "bars", screens)
             }
@@ -223,14 +228,18 @@ class SystemBarTest {
         assertTrue("the arrow ends at $under, the bar starts at ${end - BAR}", under <= end - BAR + 1)
     }
 
-    /** The keyboard of a tablet on its side takes half of the window. */
+    /** The keyboard of a tablet on its side takes half of the window or more. */
     @Test fun thePromptOfTheEmptyPaneStandsOverTheKeyboard() {
-        val keyboard = 3 * BAR
-        shell(tablet, keyboard)
+        shell(tablet)
         tap(ShellTags.TAB_SEARCH)
         waitFor(hasTestTag(ShellTags.SEARCH_EMPTY_DETAIL))
         val pane = bounds(ShellTags.DETAIL_PANE)
-        assertEquals(pane.bottom - keyboard, bounds(ShellTags.SEARCH_EMPTY_DETAIL).bottom, 1f)
+        // The window is drawn smaller to fit the device, so the keyboard is a share of it. It covers the bar.
+        val keyboard = maxOf(pane.height * 0.6f, BAR + 10f).toInt()
+        inset(keyboard)
+        val prompt = bounds(ShellTags.SEARCH_EMPTY_DETAIL)
+        assertEquals(pane.bottom - keyboard, prompt.bottom, 1f)
+        assertTrue("$prompt has no height", prompt.height > 0)
     }
 
     @Test fun theSettings() {

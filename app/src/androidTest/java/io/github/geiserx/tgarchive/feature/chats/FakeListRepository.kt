@@ -68,7 +68,7 @@ class FakeListRepository(
     override suspend fun messages(ref: String, limit: Int, cursor: Cursor, topicId: Long?): MessagePage =
         MessagePage(emptyList(), 0)
     override suspend fun search(query: String, limit: Int, offset: Int): SearchPage = error("unused")
-    override suspend fun stats(): ArchiveStats = error("unused")
+    override suspend fun stats(): ArchiveStats = ArchiveStats()
     override fun source(request: MediaRequest): MediaSource = MediaSource.Missing
 }
 
