@@ -30,6 +30,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ArchiveRepository
 import io.github.geiserx.tgarchive.api.Cursor
+import io.github.geiserx.tgarchive.api.MessagePage
 import io.github.geiserx.tgarchive.api.model.ArchiveStats
 import io.github.geiserx.tgarchive.api.model.ChatsPage
 import io.github.geiserx.tgarchive.api.model.Message
