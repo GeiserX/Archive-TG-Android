@@ -270,7 +270,10 @@ internal fun VideoPage(
     ShowBarsWhenUnplayable(active, player == null || failure != null, onChrome)
     when {
         player == null -> MediaStatus(unavailableText(session, target), Modifier.clickable(onClick = onTap))
-        failure != null -> MediaStatus(statusText(failure), Modifier.clickable(onClick = onTap))
+        failure != null -> MediaStatus(
+            statusText(failure), Modifier.clickable(onClick = onTap),
+            onRetry = { failure = null; player.prepare() }.takeIf { failure == PlaybackStatus.FAILED },
+        )
         else -> AndroidView(
             factory = { context ->
                 PlayerView(context).apply {
@@ -290,7 +293,11 @@ internal fun VideoPage(
                     bars.getLeft(density, direction), 0, bars.getRight(density, direction), bars.getBottom(density),
                 )
             },
-            onRelease = { view -> view.player = null },
+            onRelease = { view ->
+                // Its controls still hide after a while, and would take Done with them.
+                view.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?)
+                view.player = null
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .semantics { contentDescription = label }
@@ -316,7 +323,12 @@ internal fun RoundVideoPage(
     val player = rememberPagePlayer(session, target, active, loop = false) { failure = it }
     ShowBarsWhenUnplayable(active, player == null || failure != null, onChrome)
     if (player == null) return MediaStatus(unavailableText(session, target), Modifier.clickable(onClick = onTap))
-    failure?.let { return MediaStatus(statusText(it), Modifier.clickable(onClick = onTap)) }
+    failure?.let {
+        return MediaStatus(
+            statusText(it), Modifier.clickable(onClick = onTap),
+            onRetry = { failure = null; player.prepare() }.takeIf { _ -> it == PlaybackStatus.FAILED },
+        )
+    }
     var elapsed by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(player.isPlaying) }

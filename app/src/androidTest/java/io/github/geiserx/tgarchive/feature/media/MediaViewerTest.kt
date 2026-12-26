@@ -273,6 +273,44 @@ class MediaViewerTest {
         assertTrue("and still there", circle.size.height > 0)
     }
 
+    private fun aVideoThatDoesNotLoadCanBeTriedAgain(type: String) {
+        // The clip is nowhere until [found]: first the app's own assets, then the test's.
+        var found = false
+        val both = assetsContext()
+        val context = object : ContextWrapper(compose.activity) {
+            override fun getAssets(): AssetManager = if (found) both.assets else compose.activity.assets
+            override fun getApplicationContext(): Context = this
+        }
+        val clip = video(1, type).let { it.copy(media = it.media.copy(id = "long-clip.mp4")) }
+        val session = assetSession()
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides context) { Viewer(session, listOf(clip)) }
+        }
+        fun shows(tag: String) = compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(10_000) { shows(MediaViewerTags.STATUS) }
+        compose.onNodeWithTag(MediaViewerTags.STATUS, useUnmergedTree = true).assertTextEquals(string(R.string.media_failed))
+        // The controls of the player hide by themselves after 5 s. Done must not go with them.
+        val end = SystemClock.elapsedRealtime() + 7_000
+        while (SystemClock.elapsedRealtime() < end) {
+            compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+            SystemClock.sleep(100)
+        }
+        // Still nothing there: it says so again.
+        compose.onNodeWithTag(MediaViewerTags.RETRY).assertIsDisplayed().performClick()
+        compose.waitUntil(10_000) { shows(MediaViewerTags.RETRY) }
+        compose.onNodeWithTag(MediaViewerTags.DONE).assertIsDisplayed()
+        found = true
+        compose.onNodeWithTag(MediaViewerTags.RETRY).performClick()
+        compose.waitUntil(10_000) { shows(MediaViewerTags.VIDEO) }
+        SystemClock.sleep(1_000)
+        compose.waitForIdle()
+        assertTrue("it plays", shows(MediaViewerTags.VIDEO) && !shows(MediaViewerTags.STATUS))
+    }
+
+    @Test fun aVideoThatDoesNotLoadKeepsDoneAndCanBeTriedAgain() = aVideoThatDoesNotLoadCanBeTriedAgain("video")
+
+    @Test fun aRoundVideoThatDoesNotLoadKeepsDoneAndCanBeTriedAgain() = aVideoThatDoesNotLoadCanBeTriedAgain("video_note")
+
     @Test fun goingToTheBackgroundPausesAPlayingClip() {
         val context = assetsContext()
         // 30 s long, so it cannot pause by reaching its end during the test.

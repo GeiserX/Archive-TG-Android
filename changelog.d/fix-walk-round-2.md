@@ -28,3 +28,4 @@
 - On a tablet, the title of Settings stands in line with its cards.
 - Clear Cache in Settings no longer hides why the archive figures did not load.
 - A picture that could not load tries again when you come back from the full-screen view.
+- A video that does not load keeps Done on the screen and has a Retry.
