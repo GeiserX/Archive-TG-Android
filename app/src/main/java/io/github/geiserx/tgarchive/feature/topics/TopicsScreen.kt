@@ -52,6 +52,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.Topic
+import io.github.geiserx.tgarchive.feature.chats.DateText
 import io.github.geiserx.tgarchive.feature.chats.selectedRowBackground
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
@@ -199,7 +200,8 @@ internal fun Topic.titleText(): String = title?.trim()?.ifEmpty { null } ?: stri
 /**
  * A topic, as on iOS: its emoji or a glyph in its colour, the title, a lock
  * when closed, a pin when pinned, the date of its last message, and the
- * message count.
+ * message count. At large font scales the date moves under the title, as in
+ * the chat list.
  */
 @Composable
 fun TopicRow(topic: Topic, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -220,30 +222,17 @@ fun TopicRow(topic: Topic, selected: Boolean, onClick: () -> Unit, modifier: Mod
     ) {
         TopicIcon(topic, iconSize)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = topic.titleText(),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = if (large) 3 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (topic.isClosed) Mark(R.drawable.ic_topic_lock, R.string.topics_closed)
-                    if (topic.isPinned) Mark(R.drawable.ic_topic_pin, R.string.topics_pinned)
-                }
-                topic.lastMessageDate?.let {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        relativeDate(it),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
+            val date = topic.lastMessageDate?.let { relativeDate(it) }
+            if (large) {
+                Title(topic, maxLines = 3)
+                date?.let { DateText(it) }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Title(topic, maxLines = 1, modifier = Modifier.weight(1f))
+                    if (date != null) {
+                        Spacer(Modifier.width(8.dp))
+                        DateText(date)
+                    }
                 }
             }
             topic.messageCount?.let { count ->
@@ -254,6 +243,25 @@ fun TopicRow(topic: Topic, selected: Boolean, onClick: () -> Unit, modifier: Mod
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun Title(topic: Topic, maxLines: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = topic.titleText(),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (topic.isClosed) Mark(R.drawable.ic_topic_lock, R.string.topics_closed)
+        if (topic.isPinned) Mark(R.drawable.ic_topic_pin, R.string.topics_pinned)
     }
 }
 

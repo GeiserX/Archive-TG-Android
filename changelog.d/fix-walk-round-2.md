@@ -33,3 +33,4 @@
 - On the sign-in screen, the help under the password shows in full above the keyboard where the window has room.
 - With large text, the arrow to the newest message no longer covers the end of a long date in a chat. The date goes on more lines.
 - Another folder or search in Chats starts at the top of its list.
+- With large text, the date of a topic stands under its title, so that the title has the whole line.
