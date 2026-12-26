@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.media
 
+import android.content.Intent
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -84,6 +85,11 @@ class MediaFileActionsTest {
             Thread.sleep(20)
         }
         throw AssertionError("timed out")
+    }
+
+    @Test fun anotherAppGetsTheCleanNameOfAFile() {
+        val intent = MediaIntents.view(context, StagedFile(File(root, "budget.pdf"), "application/pdf", "budget.pdf"))
+        assertEquals("budget.pdf", intent.getStringExtra(Intent.EXTRA_TITLE))
     }
 
     // The system picker is replaced by the launch callback; this covers our side of it.

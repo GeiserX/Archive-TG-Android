@@ -20,3 +20,4 @@
 - With the keyboard open, a form keeps the field you type in and its buttons in view together.
 - A picture that is still on its way shows that it loads.
 - The time of a sticker stands at the sticker, not far below it.
+- A document that opens in another app goes there with its clean name, and the PDF of the demo no longer has a number in its title.
