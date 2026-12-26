@@ -18,9 +18,9 @@ sealed interface MessageContent {
     data class Audio(val media: MessageMedia) : MessageContent
     data class Document(val media: MessageMedia) : MessageContent
     data class Sticker(val media: MessageMedia, val emoji: String?) : MessageContent
-    /** [at] is when a live location was there. */
+    /** For a live location, [at] is when it was there, if the archive knows, and [sent] when its message was sent. */
     data class Location(
-        val kind: String, val raw: RawData?, val media: MessageMedia?, val at: Instant? = null,
+        val kind: String, val raw: RawData?, val media: MessageMedia?, val at: Instant? = null, val sent: Instant? = null,
     ) : MessageContent
     data class ContactCard(val contact: Contact?) : MessageContent
     data class PollCard(val poll: Poll?) : MessageContent
@@ -33,12 +33,10 @@ fun Message.content(): MessageContent {
     val raw = rawData
     val file = media
     val update = snapshots?.poll?.payload
-    // Without the time of the position, the time it was sent never makes it look newer than it is.
-    val liveAt = raw?.geoLive?.at ?: date
     if (file == null) return when {
         update != null || raw?.poll != null -> MessageContent.PollCard(newestPoll(raw?.poll, update))
         raw?.venue != null -> MessageContent.Location("venue", raw, null)
-        raw?.geoLive != null -> MessageContent.Location("geo_live", raw, null, liveAt)
+        raw?.geoLive != null -> MessageContent.Location("geo_live", raw, null, raw.geoLive.at, date)
         raw?.geo != null -> MessageContent.Location("geo", raw, null)
         raw?.contact != null -> MessageContent.ContactCard(raw.contact)
         else -> MessageContent.None
@@ -52,7 +50,8 @@ fun Message.content(): MessageContent {
         "audio" -> MessageContent.Audio(file)
         "document" -> MessageContent.Document(file)
         "sticker" -> MessageContent.Sticker(file, raw?.sticker?.emoji.nonBlank())
-        "geo", "geo_live", "venue" -> MessageContent.Location(kind, raw, file, liveAt.takeIf { kind == "geo_live" })
+        "geo_live" -> MessageContent.Location(kind, raw, file, raw?.geoLive?.at, date)
+        "geo", "venue" -> MessageContent.Location(kind, raw, file)
         "contact" -> MessageContent.ContactCard(raw?.contact)
         "poll" -> MessageContent.PollCard(newestPoll(raw?.poll, update))
         "webpage" -> MessageContent.None

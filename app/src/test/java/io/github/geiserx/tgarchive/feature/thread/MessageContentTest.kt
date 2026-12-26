@@ -28,8 +28,8 @@ class MessageContentTest {
         }
         for (kind in listOf("geo", "venue", "geo_live")) {
             val media = MessageMedia(type = kind)
-            val at = message.date.takeIf { kind == "geo_live" }
-            assertEquals(MessageContent.Location(kind, message.rawData, media, at), message.copy(media = media).content())
+            val sent = message.date.takeIf { kind == "geo_live" }
+            assertEquals(MessageContent.Location(kind, message.rawData, media, null, sent), message.copy(media = media).content())
         }
         for (kind in listOf("dice", "game", "invoice", "story", "giveaway", "giveaway_results", "future")) {
             assertEquals(MessageContent.Unsupported(kind), message.copy(media = MessageMedia(type = kind)).content())
@@ -42,6 +42,9 @@ class MessageContentTest {
         val live = message.copy(rawData = RawData(geoLive = LiveLocation(1.0, 2.0, at = at)))
         assertEquals(at, (live.content() as MessageContent.Location).at)
         assertEquals(at, (live.copy(media = MessageMedia(type = "geo_live")).content() as MessageContent.Location).at)
+        val untimed = message.copy(rawData = RawData(geoLive = LiveLocation(1.0, 2.0))).content() as MessageContent.Location
+        assertNull("the time it was sent is not when it was there", untimed.at)
+        assertEquals(message.date, untimed.sent)
     }
 
     @Test fun bothWireVersionsKeepStructuredMessagesWithoutFiles() {

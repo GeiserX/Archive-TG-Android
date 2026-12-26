@@ -107,6 +107,16 @@ class MediaCellTest {
             .assertIsDisplayed()
     }
 
+    @Test fun aLiveLocationWithoutItsTimeSaysOnlyWhenItWasSent() {
+        val live = MessageContent.Location(
+            "geo_live", RawData(geoLive = LiveLocation(4.0, 6.0)), null, sent = Instant.parse("2019-05-15T12:00:00Z"),
+        )
+        compose.setContent { TGArchiveTheme { MediaCell(live, 1, context) } }
+        val sent = label(R.string.chat_live_location_sent).substringBefore("%")
+        compose.onNode(hasText(sent, substring = true) and hasText("2019", substring = true)).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.chat_live_location_last).substringBefore("%"), substring = true).assertDoesNotExist()
+    }
+
     @Test fun aLocationNamesItsMapAndSaysWhenNoAppShowsIt() {
         val map = MessageMedia("map", type = "geo", downloaded = true, fileName = "map_0123456789abcdef.png")
         val location = MessageContent.Location("geo", RawData(geo = GeoPoint(4.0, 6.0)), map)

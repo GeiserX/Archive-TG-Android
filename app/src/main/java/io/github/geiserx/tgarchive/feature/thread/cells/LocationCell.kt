@@ -106,9 +106,9 @@ internal fun LocationCell(
         ) {
             if (location.kind == "geo_live") {
                 Text(stringResource(R.string.preview_kind_live_location), style = MaterialTheme.typography.titleSmall)
-                location.at?.let {
-                    Text(stringResource(R.string.chat_live_location_last, dateAndTime(it)), style = MaterialTheme.typography.bodyMedium)
-                }
+                val time = location.at?.let { stringResource(R.string.chat_live_location_last, dateAndTime(it)) }
+                    ?: location.sent?.let { stringResource(R.string.chat_live_location_sent, dateAndTime(it)) }
+                if (time != null) Text(time, style = MaterialTheme.typography.bodyMedium)
             }
             details.venue?.title.nonBlank()?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
             details.venue?.address.nonBlank()?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

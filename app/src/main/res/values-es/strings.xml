@@ -266,6 +266,7 @@
     <string name="chat_location_no_app">No hay ninguna app de mapas en este dispositivo</string>
     <string name="chat_location_map">Mapa</string>
     <string name="chat_live_location_last">Última posición: %1$s</string>
+    <string name="chat_live_location_sent">Enviada: %1$s</string>
     <string name="chat_location_open_in_maps">Abrir en Mapas</string>
     <!-- The media viewer and in-place playback. -->
     <string name="media_viewer_done">Listo</string>
