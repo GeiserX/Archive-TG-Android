@@ -238,6 +238,14 @@ class SettingsScreenTest {
         }
     }
 
+    @Test fun onATabletTheTitleStandsInLineWithTheCards() {
+        content(session(), SettingsState(loading = false), window = DpSize(1000.dp, 800.dp))
+        val list = compose.onNodeWithTag(SettingsTags.LIST).fetchSemanticsNode().boundsInRoot
+        val title = compose.onNodeWithText(text(R.string.settings_title)).fetchSemanticsNode().boundsInRoot
+        // The list is 640 dp wide, and its cards start 16 dp in.
+        assertEquals(list.width * 16 / 640, title.left - list.left, 3f)
+    }
+
     @Test fun aFailedPullSaysSoOverThePageAndMovesNothing() {
         val loaded = SettingsState(stats = ArchiveStats(chats = 1, showStats = true), loading = false, cacheBytes = 1_000_000)
         var state by mutableStateOf(loaded)
