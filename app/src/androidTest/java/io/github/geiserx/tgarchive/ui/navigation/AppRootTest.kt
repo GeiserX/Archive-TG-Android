@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.api.ArchiveRepository
@@ -27,6 +28,7 @@ import io.github.geiserx.tgarchive.session.SessionVault
 import io.github.geiserx.tgarchive.session.StoredSession
 import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
+import java.io.File
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -101,6 +103,44 @@ class AppRootTest {
         compose.onNodeWithTag(RootTags.CONNECTION_BANNER).assertIsDisplayed()
         compose.onNodeWithTag(ErrorBannerTags.DISMISS).performClick()
         compose.onNodeWithTag(RootTags.CONNECTION_BANNER).assertDoesNotExist()
+    }
+
+    /** Pictures of an ended session stay on the device: the form that shows then offers to delete them again. */
+    private fun picturesThatStayedGoFrom(form: String) {
+        val root = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "root-test")
+        try {
+            val cache = File(root, "archive-http").apply { mkdirs() }
+            val picture = File(cache, "entry").apply { writeText("photo") }
+            var works = false
+            var tries = 0
+            val store = SessionStore(
+                vault, scope, { error("no demo") }, { _, _ -> }, cache,
+                deleteFolder = { tries++; works && it.deleteRecursively() },
+            )
+            compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
+            waitFor(form)
+            waitFor(ErrorBannerTags.RETRY)
+            val before = tries
+            compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
+            compose.waitUntil(5_000) { tries == before + 1 }
+            waitFor(ErrorBannerTags.RETRY)
+            works = true
+            compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag(RootTags.CONNECTION_BANNER).fetchSemanticsNodes().isEmpty() }
+            assertEquals(false, picture.exists())
+            compose.onNodeWithTag(form).assertIsDisplayed()
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun picturesThatStayedCanBeDeletedFromConnect() = picturesThatStayedGoFrom(RootTags.CONNECT)
+
+    @Test
+    fun picturesThatStayedCanBeDeletedFromSignIn() {
+        vault.stored = StoredSession("https://archive.example", "reader", "VIEWER", true, "fixture", 1, false, "/")
+        picturesThatStayedGoFrom(RootTags.SIGN_IN)
     }
 
     @Test

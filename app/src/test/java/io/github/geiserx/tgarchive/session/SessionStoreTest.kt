@@ -505,6 +505,29 @@ class SessionStoreTest {
         assertTrue(File(cache.path + ".delete").exists())
     }
 
+    @Test fun theRetryOfTheNoticeAboutPicturesThatStayedOnlyDeletesThem() = runBlocking {
+        var works = false
+        val (cache, entry) = cacheWithEntry()
+        File(cache.path + ".delete").writeText("")
+        vault.saved = record()
+        reply("busy", 503)
+        val store = store(this, cache) { works && it.deleteRecursively() }
+        store.restore()
+        withTimeout(3_000) { store.connectionProblem.first { it == ApiError.DatabaseUnavailable } }
+        reply("busy", 503)
+        store.retryConnectionProblem()
+        assertEquals("under another warning it checks the login", 2, server.requestCount)
+        store.dismissConnectionProblem()
+        assertEquals(ApiError.CacheKept, store.connectionProblem.value)
+
+        works = true
+        reply("busy", 503)
+        store.retryConnectionProblem()
+        assertNull("the pictures are gone, and nothing else is wrong", store.connectionProblem.value)
+        assertFalse(entry.exists())
+        assertEquals("it asked the server nothing", 2, server.requestCount)
+    }
+
     @Test fun theNoticeAboutPicturesThatStayedOutlivesAFailedLoginCheck() = runBlocking {
         var works = false
         val (cache, entry) = cacheWithEntry()

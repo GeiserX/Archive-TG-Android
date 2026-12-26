@@ -123,6 +123,9 @@ fun AppRoot(
             }
         }
     }
+    val retryProblem = { retry { store.retryConnectionProblem() } }
+    // No login is open on a form, so only the deletion of pictures that stayed can run again there.
+    val retryOnForm = retryProblem.takeIf { problem == ApiError.CacheKept }
     ShareLinkNotice(pending, (phase as? Phase.Ready)?.session)
     HideFromRecents(phase is Phase.Connect || phase is Phase.SignIn)
 
@@ -131,12 +134,12 @@ fun AppRoot(
             Phase.Restoring, Phase.Leaving -> Box(Modifier.fillMaxSize().testTag(RootTags.RESTORING)) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             }
-            Phase.Connect -> WithWarning(problem?.message(), store::dismissConnectionProblem) {
+            Phase.Connect -> WithWarning(problem, store::dismissConnectionProblem, retryOnForm, retrying) {
                 Box(Modifier.fillMaxSize().testTag(RootTags.CONNECT)) {
                     ConnectScreen(store, incomingLink = pending.link, onLinkConsumed = pending::consume)
                 }
             }
-            is Phase.SignIn -> WithWarning(problem?.message(), store::dismissConnectionProblem) {
+            is Phase.SignIn -> WithWarning(problem, store::dismissConnectionProblem, retryOnForm, retrying) {
                 Box(Modifier.fillMaxSize().testTag(RootTags.SIGN_IN)) {
                     SignInScreen(store, current, incomingLink = pending.link, onLinkConsumed = pending::consume)
                 }
@@ -159,7 +162,7 @@ fun AppRoot(
                             imageLoader = imageLoaderFor(session),
                             connectionProblem = problem,
                             onDismissConnectionProblem = store::dismissConnectionProblem,
-                            onRetryConnectionProblem = { retry { store.retryVerification() } },
+                            onRetryConnectionProblem = retryProblem,
                             retryingConnectionProblem = retrying,
                             onExitDemo = { scope.launch { store.signOut() } },
                         )
@@ -240,13 +243,17 @@ private fun ClearFailed(retrying: Boolean, onRetry: () -> Unit) {
 
 /** [content] below a dismissible [warning], when there is one. */
 @Composable
-private fun WithWarning(warning: String?, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun WithWarning(
+    warning: ApiError?, onDismiss: () -> Unit, onRetry: (() -> Unit)?, retrying: Boolean, content: @Composable () -> Unit,
+) {
     val top = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     // One layout with or without the banner, so dismissing it keeps the form's state.
     Column(Modifier.fillMaxSize()) {
         if (warning != null) {
             ErrorBanner(
-                message = warning,
+                error = warning,
+                onRetry = onRetry,
+                retrying = retrying,
                 onDismiss = onDismiss,
                 modifier = Modifier.windowInsetsPadding(top).testTag(RootTags.CONNECTION_BANNER),
             )

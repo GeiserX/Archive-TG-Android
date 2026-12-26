@@ -249,7 +249,13 @@ class SessionStore internal constructor(
         if (unchecked.value && !checkFailure.pauses(elapsed)) retryVerification()
     }
 
-    /** Retry from the connection banner, of a deletion that is due too, without creating a new server session. */
+    /** Retry from the banner. Under the notice about pictures that stayed it only deletes them: it asks the server nothing. */
+    suspend fun retryConnectionProblem() {
+        if (warning.value != ApiError.CacheKept) return retryVerification()
+        changes.withLock { if (cacheKept) dropCache() }
+    }
+
+    /** Checks the login again, with a deletion that is due too, without creating a new server session. */
     suspend fun retryVerification() {
         val (session, record, ticket) = changes.withLock {
             if (cacheKept) dropCache()
