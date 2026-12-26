@@ -614,6 +614,16 @@ class SessionStoreTest {
         assertEquals(ApiError.Storage, store.connectionProblem.value)
     }
 
+    @Test fun twoStorageWarningsCloseWithOneTap() = runBlocking {
+        val store = unsavedBehindTheCheck(this)
+        // The check cannot read the login either, so its warning says what the hidden one says.
+        vault.failLoad = true
+        store.retryVerification()
+        assertEquals(ApiError.Storage, store.connectionProblem.value)
+        store.dismissConnectionProblem()
+        assertNull(store.connectionProblem.value)
+    }
+
     @Test fun aLaterSaveEndsTheUnsavedLogin() = runBlocking {
         val store = unsavedBehindTheCheck(this)
         vault.failSave = false

@@ -122,9 +122,9 @@ class SessionStore internal constructor(
         }
     }
 
-    /** Closes the warning. The one about an unsaved login that it covered shows next, once. */
+    /** Closes the warning. The one about an unsaved login that it covered shows next, once, unless it says the same. */
     fun dismissConnectionProblem() = synchronized(warningLock) {
-        val covered = unsaved.takeIf { warningSource == WarningSource.VERIFICATION }
+        val covered = unsaved.takeIf { warningSource == WarningSource.VERIFICATION && it != warning.value }
         clearWarning()
         if (covered != null) setWarning(covered, WarningSource.ROTATION)
     }

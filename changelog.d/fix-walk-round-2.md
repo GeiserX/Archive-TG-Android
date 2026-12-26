@@ -1,0 +1,1 @@
+- A warning about this device's storage closes with one tap.
