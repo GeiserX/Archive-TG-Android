@@ -85,8 +85,8 @@ internal val LocalPictureAlpha = compositionLocalOf { 1f }
  * thumbnail stays. A refusal (403) is final: after one for the thumbnail
  * nothing else is requested, and one for the original is always shown.
  *
- * [loading] shows while the first picture is on its way, once that takes long
- * enough to notice: a picture from the cache must not flicker.
+ * [loading] shows until there is a picture or none is to come, once that takes
+ * long enough to notice: a picture from the cache must not flicker.
  *
  * An edit can replace a file under the same key. Only the URL the server
  * supplies tells, so a new one starts the picture over.
@@ -111,6 +111,7 @@ internal fun ArchivePicture(
     // Refused by the server, or ended by Clear Cache: the original does not load either.
     var final by remember(model) { mutableStateOf(false) }
     var originalFailure by remember(original) { mutableIntStateOf(0) }
+    var originalShown by remember(original) { mutableStateOf(false) }
     val problem = if (model == null || loader == null) R.string.media_missing else failure
     val refused = R.string.media_downloads_off
     val shown = loaded
@@ -129,7 +130,7 @@ internal fun ArchivePicture(
                 final = failure == refused || it.result.throwable is LoadStopped
             },
         )
-        if (sharpens) Original(checkNotNull(original), checkNotNull(loader), file, shown, scale) { originalFailure = it }
+        if (sharpens) Original(checkNotNull(original), checkNotNull(loader), file, shown, scale, { originalShown = true }) { originalFailure = it }
     }
     if (problem != 0) {
         if (!sharpens) fallback(when {
@@ -140,14 +141,16 @@ internal fun ArchivePicture(
         })
     } else {
         if (originalFailure == refused) Box(Modifier.fillMaxSize().padding(6.dp)) { Badge(stringResource(refused), Modifier) }
-        if (shown != null) overlay() else {
-            var slow by remember(model) { mutableStateOf(false) }
-            LaunchedEffect(model) {
-                delay(LOADING_AFTER_MS)
-                slow = true
-            }
-            if (slow) loading()
+        if (shown != null) overlay()
+    }
+    // Without a thumbnail the original is the first picture.
+    if (shown == null && !originalShown && (problem == 0 || sharpens)) {
+        var slow by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            delay(LOADING_AFTER_MS)
+            slow = true
         }
+        if (slow) loading()
     }
 }
 
@@ -167,7 +170,8 @@ private val LOADING_AROUND_PLAY = 60.dp
 /** The original over a thumbnail of [shown] pixels, unless that one already fills the cell. */
 @Composable
 private fun Original(
-    model: String, loader: ImageLoader, file: MessageMedia, shown: IntSize?, scale: ContentScale, onError: (Int) -> Unit,
+    model: String, loader: ImageLoader, file: MessageMedia, shown: IntSize?, scale: ContentScale,
+    onSuccess: () -> Unit, onError: (Int) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val stretched = shown == null || shown.width < constraints.maxWidth || shown.height < constraints.maxHeight
@@ -189,7 +193,7 @@ private fun Original(
         key(width, height) {
             AsyncImage(
                 model = request, imageLoader = loader, contentDescription = null, modifier = Modifier.fillMaxSize(),
-                contentScale = scale, onError = { onError(failureText(it.result.throwable)) },
+                contentScale = scale, onSuccess = { onSuccess() }, onError = { onError(failureText(it.result.throwable)) },
             )
         }
     }
@@ -450,7 +454,8 @@ internal fun StickerCell(
             contentAlignment = Alignment.Center,
         ) {
             // The session loader supplies AnimatedImageDecoder on API 28+.
-            ArchivePicture(file, context, thumbnail = false, ContentScale.Fit) { emoji(Modifier) }
+            val color = LocalContentColor.current
+            ArchivePicture(file, context, thumbnail = false, ContentScale.Fit, loading = { PictureLoading(color) }) { emoji(Modifier) }
         }
         if (footer != null) Box(Modifier.align(Alignment.BottomEnd)) { footer() }
     }

@@ -54,6 +54,9 @@ class PictureTest {
 
     /** Holds every load while it is set. */
     private var gate: CompletableDeferred<Unit>? = null
+
+    /** Holds the originals only. */
+    private var originals: CompletableDeferred<Unit>? = null
     private var shown by mutableStateOf(emptyList<Message>())
     private val photo = MessageMedia(id = "a", type = "photo", downloaded = true, width = 1280, height = 853)
 
@@ -64,6 +67,7 @@ class PictureTest {
                 override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
                     val name = chain.request.data.toString().substringAfterLast('/')
                     gate?.await()
+                    if (name.startsWith("original")) originals?.await()
                     limits += chain.request.maxBitmapSize
                     loads += name to chain.size
                     if (name.startsWith("thumb") && thumbError != null) return ErrorResult(null, chain.request, thumbError)
@@ -118,13 +122,41 @@ class PictureTest {
         assertEquals(Size(step(cell.width).px * 2, step(cell.height).px * 2), limits.last())
     }
 
+    private fun signs() = compose.onAllNodesWithTag(PICTURE_LOADING_TAG, useUnmergedTree = true).fetchSemanticsNodes().size
+
     @Test fun aPictureOnItsWaySaysThatItLoads() {
         val held = CompletableDeferred<Unit>()
         gate = held
         show(listOf(message()))
-        fun signs() = compose.onAllNodesWithTag(PICTURE_LOADING_TAG, useUnmergedTree = true).fetchSemanticsNodes().size
         compose.waitUntil(5_000) { signs() == 1 }
         compose.onNodeWithTag(PICTURE_LOADING_TAG, useUnmergedTree = true).assertIsDisplayed()
+        held.complete(Unit)
+        compose.waitUntil(5_000) { signs() == 0 }
+    }
+
+    @Test fun withoutAThumbnailTheOriginalOnItsWaySaysThatItLoads() {
+        val held = CompletableDeferred<Unit>()
+        originals = held
+        show(listOf(message()), thumbError = HttpException(NetworkResponse(code = 404)))
+        compose.waitUntil(5_000) { signs() == 1 }
+        held.complete(Unit)
+        compose.waitUntil(5_000) { signs() == 0 }
+        compose.onNodeWithText(context.getString(R.string.media_missing), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun aThumbnailWithoutItsOriginalYetIsNoWait() {
+        originals = CompletableDeferred()
+        show(listOf(message()))
+        compose.waitUntil(5_000) { names() == listOf("thumb-a") }
+        compose.mainClock.advanceTimeBy(1_000)
+        assertEquals(0, signs())
+    }
+
+    @Test fun aStickerOnItsWaySaysThatItLoads() {
+        val held = CompletableDeferred<Unit>()
+        originals = held
+        show(listOf(message(media = MessageMedia(id = "s", type = "sticker", downloaded = true, mimeType = "image/webp", width = 512, height = 512))))
+        compose.waitUntil(5_000) { signs() == 1 }
         held.complete(Unit)
         compose.waitUntil(5_000) { signs() == 0 }
     }
