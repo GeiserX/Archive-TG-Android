@@ -1,5 +1,8 @@
 package io.github.geiserx.tgarchive.ui.navigation
 
+import android.os.Build
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -119,6 +123,7 @@ fun AppRoot(
         }
     }
     ShareLinkNotice(pending, (phase as? Phase.Ready)?.session)
+    if (phase is Phase.Connect || phase is Phase.SignIn) HideFromRecents()
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (val current = phase) {
@@ -160,6 +165,21 @@ fun AppRoot(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Keeps the picture of a form out of the list of recent apps: a share link in it opens the archive. */
+@Composable
+private fun HideFromRecents() {
+    val activity = LocalActivity.current ?: return
+    DisposableEffect(activity) {
+        // Older versions can only keep a window out of every picture, a screenshot too.
+        if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(false)
+        else activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {
+            if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(true)
+            else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 }

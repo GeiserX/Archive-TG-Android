@@ -1,8 +1,12 @@
 package io.github.geiserx.tgarchive.ui.navigation
 
+import android.app.Activity
+import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -24,6 +28,7 @@ import io.github.geiserx.tgarchive.session.StoredSession
 import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +36,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -124,6 +130,33 @@ class AppRootTest {
         // Leaving the demo runs the session's cleanup once, after the phase changes.
         compose.waitUntil(timeoutMillis = 10_000) { cleanups > 0 }
         assertEquals(1, cleanups)
+    }
+
+    @Test
+    fun theFormsStayOutOfTheListOfRecentApps() {
+        assumeTrue(Build.VERSION.SDK_INT >= 33)
+        val pictures = CopyOnWriteArrayList<Boolean>()
+        val activity = compose.runOnUiThread {
+            object : Activity() {
+                override fun setRecentsScreenshotEnabled(enabled: Boolean) { pictures += enabled }
+            }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivity provides activity) {
+                TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) }
+            }
+        }
+        waitFor(RootTags.CONNECT)
+        compose.waitForIdle()
+        assertEquals(listOf(false), pictures)
+        runBlocking { store.startDemo() }
+        waitFor(RootTags.READY)
+        compose.waitForIdle()
+        assertEquals(listOf(false, true), pictures)
+        compose.onNodeWithTag(ShellTags.DEMO_EXIT).performClick()
+        waitFor(RootTags.CONNECT)
+        compose.waitForIdle()
+        assertEquals(listOf(false, true, false), pictures)
     }
 
     @Test
