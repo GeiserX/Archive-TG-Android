@@ -4,3 +4,4 @@
 - A chat shows that it loads until its messages appear.
 - A warning about this device's storage closes with one tap.
 - The choices under Settings stay in place while the archive figures load. The figures now stand at the end of the page.
+- A share link that opens the app is not written to the device with the list of recent apps. The app is therefore not in that list after a restart.
