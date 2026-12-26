@@ -72,6 +72,22 @@ class SearchScreenTest {
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun aDirectChatShowsTheNameOnce() {
+        fun from(sender: String, id: Long, type: String) = hit("a", id).copy(
+            senderName = sender, chat = SearchChat(ref = "a", title = "Esme", type = type),
+        )
+        repository.respond = { page(listOf(from("Esme", 1, "private"), from("Me", 2, "private"), from("Esme", 3, "group")), hasMore = false) }
+        show()
+        search("hit")
+        waitFor(SearchTags.row("a", 1))
+        fun names(id: Long, name: String) = compose.onAllNodes(
+            hasText(name) and hasAncestorTag(SearchTags.row("a", id)), useUnmergedTree = true,
+        ).fetchSemanticsNodes().size
+        assertEquals("the other person is the title", 1, names(1, "Esme"))
+        assertEquals("the reader's own message says so", 1, names(2, "Me"))
+        assertEquals("a group can have the name of a member", 2, names(3, "Esme"))
+    }
+
     @Test fun startsWithHelpAndShowsTheHitsOfAQuery() {
         repository.respond = { page(listOf(hit("a", 1, "Parking at the north lot"), hit("b", 2)), hasMore = false) }
         show()
