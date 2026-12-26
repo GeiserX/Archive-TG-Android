@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +58,7 @@ import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.shared.EmptyState
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.shared.displayTitle
+import io.github.geiserx.tgarchive.ui.shared.exceptBottom
 import io.github.geiserx.tgarchive.ui.shared.relativeDate
 import io.github.geiserx.tgarchive.ui.shared.text
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
@@ -150,14 +152,15 @@ internal fun TopicsContent(
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        val bottom = padding.calculateBottomPadding()
+        Column(Modifier.padding(padding.exceptBottom()).fillMaxSize()) {
             state.error?.let { ErrorBanner(it, onRetry = model::retry) }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
                 onRefresh = model::refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LazyColumn(Modifier.fillMaxSize().testTag(TopicListTags.LIST)) {
+                LazyColumn(Modifier.fillMaxSize().testTag(TopicListTags.LIST), contentPadding = PaddingValues(bottom = bottom)) {
                     items(state.topics, key = { it.id }) { topic ->
                         val route = Route.Thread(model.ref, topicId = topic.id)
                         TopicRow(
@@ -176,10 +179,10 @@ internal fun TopicsContent(
                         EmptyState(
                             icon = R.drawable.ic_chats_forum,
                             title = stringResource(R.string.topics_empty),
-                            modifier = Modifier.testTag(TopicListTags.EMPTY),
+                            modifier = Modifier.padding(bottom = bottom).testTag(TopicListTags.EMPTY),
                         )
                     } else if (!state.refreshing) {
-                        Box(Modifier.fillMaxSize().testTag(TopicListTags.LOADING), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxSize().padding(bottom = bottom).testTag(TopicListTags.LOADING), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
                         }
                     }

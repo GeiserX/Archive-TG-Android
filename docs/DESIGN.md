@@ -253,6 +253,7 @@ A thread that covers the list on a compact width takes the place of the bar. Bac
 Compact (<600 dp) and medium (600–839 dp) default to one pane.
 Expanded (≥840 dp) shows list and detail if both fit on safe sides of any hinge.
 Keep a single navigation model above changing pane layouts so resizing preserves identity.
+Lists run under the system bar, and their last row rests above it. Beside a rail nothing else covers that edge.
 
 | Failure seen on iOS | Android rule and regression test |
 |---|---|

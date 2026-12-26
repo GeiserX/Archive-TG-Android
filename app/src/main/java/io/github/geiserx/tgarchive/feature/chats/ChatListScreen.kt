@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,6 +62,7 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.shared.SearchField
 import io.github.geiserx.tgarchive.ui.shared.avatarSide
 import io.github.geiserx.tgarchive.ui.shared.displayTitle
+import io.github.geiserx.tgarchive.ui.shared.exceptBottom
 import io.github.geiserx.tgarchive.ui.shared.text
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -174,7 +176,8 @@ internal fun ChatListContent(
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        val bottom = padding.calculateBottomPadding()
+        Column(Modifier.padding(padding.exceptBottom()).fillMaxSize()) {
             SearchField(
                 value = search,
                 onChange = { model.searchText = it },
@@ -206,6 +209,7 @@ internal fun ChatListContent(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().testTag(ChatListTags.LIST),
+                    contentPadding = PaddingValues(bottom = bottom),
                 ) {
                     if (showsArchivedRow) {
                         item(key = "archived") {
@@ -233,7 +237,7 @@ internal fun ChatListContent(
                     }
                 }
                 LoadMoreWhenAtEnd(listState, state, model)
-                Placeholder(state, model.archived, showsArchivedRow)
+                Box(Modifier.fillMaxSize().padding(bottom = bottom)) { Placeholder(state, model.archived, showsArchivedRow) }
             }
         }
     }

@@ -1,2 +1,3 @@
 - The name of a file stays on one line when it fits, and the download button stands at the end of the message.
+- On a tablet, lists run to the bottom of the screen, and their last row stays clear of the system bar.
 - A warning about this device's storage closes with one tap.

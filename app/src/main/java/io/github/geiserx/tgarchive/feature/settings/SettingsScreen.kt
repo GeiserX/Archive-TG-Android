@@ -62,6 +62,7 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.shared.Group
 import io.github.geiserx.tgarchive.ui.shared.GroupNote
 import io.github.geiserx.tgarchive.ui.shared.GroupTitle
+import io.github.geiserx.tgarchive.ui.shared.exceptBottom
 import io.github.geiserx.tgarchive.ui.shared.groupRowColors
 import io.github.geiserx.tgarchive.ui.theme.AppTheme
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
@@ -186,7 +187,7 @@ internal fun SettingsContent(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        Column(Modifier.padding(padding.exceptBottom()).fillMaxSize()) {
             state.error?.let { ErrorBanner(it, onRetry = onRetry) }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
@@ -196,7 +197,7 @@ internal fun SettingsContent(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     LazyColumn(
                         Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxWidth().testTag(SettingsTags.LIST),
-                        contentPadding = PaddingValues(bottom = 24.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp + padding.calculateBottomPadding()),
                     ) {
                         connection(session)
                         if (state.loading) {
