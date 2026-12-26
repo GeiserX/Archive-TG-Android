@@ -475,6 +475,42 @@ class SessionStoreTest {
         assertNull(store.connectionProblem.value)
     }
 
+    @Test fun aLogoutThatFailedIsSaidWhileTheDeletionStillRuns() = runBlocking {
+        val allowed = CountDownLatch(1)
+        val store = store(this, folder.newFolder("archive-http")) {
+            // The pictures stay, once it is let go.
+            !allowed.await(20, TimeUnit.SECONDS)
+        }
+        reply(signedOut)
+        store.connect(base)
+        store.signInAsReader()
+        repeat(3) { next() }
+        reply("busy", 503)
+        val leaving = launch { store.signOut() }
+        lateinit var signingIn: Job
+        try {
+            withTimeout(10_000) { store.phase.first { (it as? Phase.SignIn)?.reason == EndReason.LOCAL_ONLY } }
+            assertEquals("/archive/api/logout", next().target)
+            assertTrue("the deletion still runs", leaving.isActive)
+            assertNull(store.connectionProblem.value)
+            reply("{}", cookie = true)
+            reply(signedIn)
+            signingIn = launch { store.signIn("reader", "p") }
+            delay(300)
+            assertEquals("a new session waits for the deletion", 4, server.requestCount)
+            assertEquals(EndReason.LOCAL_ONLY, store.form().reason)
+        } finally {
+            allowed.countDown()
+        }
+        // Both are said: the one on the form, and the one about the pictures.
+        withTimeout(5_000) { store.connectionProblem.first { it == ApiError.CacheKept } }
+        assertEquals(EndReason.LOCAL_ONLY, store.form().reason)
+        leaving.join()
+        signingIn.join()
+        assertNull("the folder is not used", (store.ready().repository as HttpArchiveApi).client.cache)
+        assertEquals(ApiError.CacheKept, store.connectionProblem.value)
+    }
+
     @Test fun noLoginIsKeptWhileTheDeviceCannotNoteThatPicturesStayed() = runBlocking {
         val parent = folder.newFolder("cache")
         val cache = File(parent, "archive-http").apply { mkdirs() }
