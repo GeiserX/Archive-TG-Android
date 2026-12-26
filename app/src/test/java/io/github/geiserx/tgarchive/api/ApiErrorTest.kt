@@ -21,13 +21,12 @@ import org.junit.Test
 class ApiErrorTest {
     @Test fun onlyAnErrorThatCanPassOffersARetry() {
         for (error in listOf(ApiError.Offline, ApiError.Timeout, ApiError.NoHttps, ApiError.DatabaseUnavailable, ApiError.Http(502),
-            ApiError.Http(408), ApiError.TooManyRequests())) {
+            ApiError.Http(408), ApiError.TooManyRequests(), ApiError.CacheKept)) {
             assertTrue("$error", error.canRetry)
         }
         for (error in listOf(
             ApiError.WrongCredentials, ApiError.InvalidLink, ApiError.DifferentServer, ApiError.Tls,
             ApiError.RateLimited, ApiError.HttpsRequired, ApiError.SessionEnded, ApiError.Http(418),
-            ApiError.CacheKept,
         )) assertFalse("$error", error.canRetry)
     }
 

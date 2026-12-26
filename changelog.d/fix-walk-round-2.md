@@ -4,7 +4,7 @@
 - A chat shows that it loads until its messages appear.
 - A warning about this device's storage closes with one tap.
 - The choices under Settings stay in place while the archive figures load. The figures now stand at the end of the page.
-- Signing out deletes the pictures kept on the device before it asks the server to end the session. If the device refuses, the app says so, does not use them again and tries once more the next time it starts.
+- Signing out deletes the pictures kept on the device before it asks the server to end the session. If the device refuses, the app says so, does not use them again and tries once more the next time it starts. The message also has a Retry.
 - A share link that opens the app is not written to the device with the list of recent apps. The app is therefore not in that list after a restart.
 - The list of recent apps shows no picture of the app while the connect or sign-in screen is open. On Android 12 and earlier you also cannot take a screenshot of these two screens.
 - A live location says when it was last there, or only when it was sent if the archive does not know. Also, a location that no app can show says that there is no map app.

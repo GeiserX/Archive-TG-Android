@@ -46,7 +46,7 @@ sealed interface ApiError {
 val ApiError.canRetry: Boolean
     get() = when (this) {
         ApiError.Offline, ApiError.Timeout, ApiError.NoHttps, ApiError.DatabaseUnavailable,
-        ApiError.Decoding, ApiError.Storage, ApiError.LocalNetworkDenied -> true
+        ApiError.Decoding, ApiError.Storage, ApiError.CacheKept, ApiError.LocalNetworkDenied -> true
         // 408: the server gave up on a slow request.
         is ApiError.Http -> status >= 500 || status == 408
         is ApiError.TooManyRequests -> true
