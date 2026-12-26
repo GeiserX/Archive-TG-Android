@@ -4,23 +4,26 @@
 - A chat shows that it loads until its messages appear.
 - A warning about this device's storage closes with one tap.
 - The choices under Settings stay in place while the archive figures load. The figures now stand at the end of the page.
-- Signing out deletes the pictures kept on the device at once, before the server answers.
+- Signing out deletes the pictures kept on the device before it asks the server to end the session. If the device refuses, the app says so, does not use them again and tries once more the next time it starts.
 - A share link that opens the app is not written to the device with the list of recent apps. The app is therefore not in that list after a restart.
-- A live location says when it was last there, and a location that no app can show says that there is no map app.
+- The list of recent apps shows no picture of the app while the connect or sign-in screen is open. On Android 12 and earlier you also cannot take a screenshot of these two screens.
+- A live location says when it was last there, or only when it was sent if the archive does not know. Also, a location that no app can show says that there is no map app.
 - Screen readers name the map in a message.
 - The number of reactions taken back says what it counts.
 - The messages for a share link that does not work and for a certificate that is not trusted say what to do next. A server at home needs a domain name for its certificate.
 - The note about saved copies in Settings no longer speaks of signing out on a server that has no sign-in.
-- A reaction with a custom emoji shows the ordinary emoji that it stands for.
-- The arrow to the newest message shows whenever that message is off the screen, and your own messages move aside so that it covers none of them.
-- A search in Chats clears when you go to another tab. It stays while you open a chat and come back.
+- A reaction with a custom emoji shows the ordinary emoji that it stands for, when the server names one.
+- The arrow to the newest message shows whenever that message is off the screen or under the system bar, and your own messages move aside so that it covers none of them.
+- A search in Chats clears when you go to another tab, and the list then starts at its top. It stays while you open a chat and come back.
 - On a phone, the prompt of the empty second pane no longer flashes when you change screens.
 - On a tablet, the keyboard no longer cuts the prompt beside the search.
 - The answer to a refused sign-in stands right under the field, not at the end of the page.
-- With the keyboard open, a form keeps the field you type in and its buttons in view together.
-- A picture that is still on its way shows that it loads.
+- With the keyboard open, a form keeps the field you type in and its buttons in view together where the window has room. In a very low window the field shows, and you still swipe to the button.
+- A new error on the connect screen comes into view by itself.
+- A picture or sticker that is still on its way shows that it loads.
 - The time of a sticker stands at the sticker, not far below it.
 - A document that opens in another app goes there with its clean name, and the PDF of the demo no longer has a number in its title.
 - The title of a chat keeps its place while the chat loads.
 - A search result from a direct chat shows the name once.
 - On a tablet, the title of Settings stands in line with its cards.
+- Clear Cache in Settings no longer hides why the archive figures did not load.

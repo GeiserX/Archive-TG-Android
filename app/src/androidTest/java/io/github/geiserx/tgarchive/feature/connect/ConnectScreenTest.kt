@@ -90,16 +90,17 @@ class ConnectScreenTest {
             override suspend fun connect(input: String) = throw ArchiveException(ApiError.SetupRequired)
         }
         // Too low for the field with everything under it.
-        compose.setContent { TGArchiveTheme { ConnectForm(model, actions, Modifier.height(260.dp)) } }
+        compose.setContent { TGArchiveTheme { ConnectForm(model, actions, Modifier.height(220.dp)) } }
         val address = compose.onNodeWithTag("connect.address")
         address.performScrollTo().performTextInput("archive.example")
         address.performImeAction()
         compose.waitUntil(5_000) { model.error == ApiError.SetupRequired }
         compose.waitForIdle()
         val link = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.connect_setup_docs)
-        for (node in listOf(compose.onNodeWithTag(ErrorBannerTags.MESSAGE), compose.onNodeWithText(link))) {
-            val shown = node.assertIsDisplayed().fetchSemanticsNode()
-            assertEquals("it is cut", shown.size.height.toFloat(), shown.boundsInRoot.height, 1f)
+        fun whole(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().let { it.boundsInRoot.height >= it.size.height - 1 }
+        // Once a real keyboard, if the device shows one, has gone.
+        compose.waitUntil(5_000) {
+            whole(compose.onNodeWithTag(ErrorBannerTags.MESSAGE)) && whole(compose.onNodeWithText(link))
         }
     }
 
