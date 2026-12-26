@@ -165,6 +165,7 @@ private fun ShellTabs(
         ShellTab.SEARCH -> state.searchDetail != null
         ShellTab.SETTINGS -> false
     }
+    LaunchedEffect(session, state.tab) { screens.onTab(session, state.tab) }
     val labels = ShellTab.entries.associateWith { stringResource(it.label) }
     NavigationSuiteScaffold(
         modifier = modifier,

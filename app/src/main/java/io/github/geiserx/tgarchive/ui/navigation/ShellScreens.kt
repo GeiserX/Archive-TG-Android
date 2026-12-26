@@ -92,6 +92,9 @@ interface ShellScreens {
     @Composable
     fun About(session: Session, onBack: () -> Unit)
 
+    /** The reader is on [tab]: at the start, after a rotation and after each change of tab. */
+    fun onTab(session: Session, tab: ShellTab) = Unit
+
     /**
      * Messages about the whole session, such as a failed Save As, drawn over
      * whichever screen is open: the tabs, or the viewer while it shows. It

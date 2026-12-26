@@ -94,7 +94,8 @@ object ChatListTags {
  *
  * A new [refreshKey] loads the list again, for a chat another screen found
  * gone. The value seen last is saved, so a rotation does not reload. [onChat]
- * gets the row that opens, so its screen has a name at once.
+ * gets the row that opens, so its screen has a name at once. [left] is how often
+ * the reader has left the Chats tab, which clears the search.
  */
 @Composable
 fun ChatList(
@@ -106,6 +107,7 @@ fun ChatList(
     modifier: Modifier = Modifier,
     refreshKey: Long = 0L,
     onChat: (Chat) -> Unit = {},
+    left: Int = 0,
 ) {
     val viewModel = viewModel(key = "chats-${session.generation}-$archived") {
         ChatListViewModel(session.repository, archived)
@@ -117,6 +119,8 @@ fun ChatList(
             viewModel.model.refresh()
         }
     }
+    // Before the first frame, so the old search never shows.
+    viewModel.model.shown(left)
     ChatListContent(viewModel.model, selected, onOpen, onBack, modifier, onChat)
 }
 

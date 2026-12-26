@@ -71,6 +71,35 @@ class ChatListModelTest {
         assertFalse(state.loading)
     }
 
+    @Test fun leavingTheTabClearsTheSearchButOpeningAChatDoesNot() = runTest {
+        val repo = FakeListRepository(chats = { if (it.search == null) page("a", "b") else page() })
+        val model = model(repo)
+        model.shown(0)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        model.searchText = "zebra"
+        model.open(ChatQuery("zebra"))
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), refs(model))
+        // A chat opened and closed: the list shows again, on the same visit.
+        model.shown(0)
+        assertEquals("zebra", model.searchText)
+        assertEquals("zebra", model.state.value.appliedQuery?.search)
+        model.shown(1)
+        assertEquals("", model.searchText)
+        assertNull("no old No Results until the chats are back", model.state.value.appliedQuery)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertEquals(listOf("a", "b"), refs(model))
+        // Without a search the rows stay, and nothing loads again.
+        val calls = repo.calls.size
+        model.shown(2)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertEquals(listOf("a", "b"), refs(model))
+        assertEquals(calls, repo.calls.size)
+    }
+
     @Test fun foldersOfTwoAccountsWithOneIdAreOneCombinedFilter() = runTest {
         val repo = FakeListRepository(
             chats = { page("a") },

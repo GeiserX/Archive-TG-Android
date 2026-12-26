@@ -85,6 +85,26 @@ class ChatListModel(
      */
     var searchText: String by mutableStateOf("")
 
+    /** How often the reader had left the Chats tab when the list last showed. */
+    private var left = 0
+
+    /**
+     * The list shows, after the reader left the tab [left] times. A new number
+     * clears an old search with its rows. Opening a chat or a rotation is no new
+     * one, so there the search stays.
+     */
+    fun shown(left: Int) {
+        if (left == this.left) return
+        this.left = left
+        searchText = ""
+        if (_state.value.appliedQuery?.search.isNullOrEmpty()) return
+        job?.cancel()
+        requested = null
+        _state.update {
+            it.copy(chats = emptyList(), hasMore = false, nextOffset = 0, error = null, appliedQuery = null)
+        }
+    }
+
     private var job: Job? = null
     /** The archived count and folders requests, apart from [job] so paging never cancels them. */
     private var sideJob: Job? = null
