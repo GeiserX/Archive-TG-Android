@@ -12,3 +12,4 @@
 - The messages for a share link that does not work and for a certificate that is not trusted say what to do next. A server at home needs a domain name for its certificate.
 - The note about saved copies in Settings no longer speaks of signing out on a server that has no sign-in.
 - A reaction with a custom emoji shows the ordinary emoji that it stands for.
+- The arrow to the newest message shows whenever that message is off the screen, and your own messages move aside so that it covers none of them.

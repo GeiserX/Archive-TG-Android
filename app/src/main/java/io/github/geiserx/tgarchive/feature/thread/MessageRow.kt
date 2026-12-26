@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.tgarchive.R
@@ -53,6 +54,9 @@ import java.util.Date
 
 private val SenderAvatar = 34.dp
 
+/** The free side of a message, across from its sender's. */
+internal val RowMargin = 44.dp
+
 @Composable
 internal fun MessageRow(
     row: ThreadRow,
@@ -64,6 +68,8 @@ internal fun MessageRow(
     onCaption: (Long, LayoutCoordinates) -> Unit = { _, _ -> },
     /** Nothing older is in the archive. */
     first: Boolean = false,
+    /** How far own messages stand from the end, so that the arrow to the newest one covers none. Up to [RowMargin]. */
+    aside: Dp = 0.dp,
     jump: (Long) -> Unit,
 ) {
     if (row.hidden) return
@@ -94,8 +100,9 @@ internal fun MessageRow(
         } else {
             Row(
                 Modifier.fillMaxWidth().padding(
-                    start = if (message.isOutgoing) 44.dp else 0.dp,
-                    end = if (message.isOutgoing) 0.dp else 44.dp,
+                    // The width stays the same, so no line breaks elsewhere and no message moves up or down.
+                    start = if (message.isOutgoing) RowMargin - aside else 0.dp,
+                    end = if (message.isOutgoing) aside else RowMargin,
                 ),
                 horizontalArrangement = if (message.isOutgoing) Arrangement.End else Arrangement.Start,
             ) {

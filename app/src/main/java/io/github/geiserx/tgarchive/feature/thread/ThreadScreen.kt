@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.feature.thread
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -180,6 +181,19 @@ private fun ThreadList(
             }
         }
     }
+    // Whether the newest message is off the screen. It keeps its value while the messages find their place.
+    var away by remember(viewport) { mutableStateOf(false) }
+    LaunchedEffect(list, viewport, window) {
+        snapshotFlow {
+            val info = list.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            if (!viewport.ready || last == null || info.totalItemsCount != window.messages.size) null
+            else last.index < info.totalItemsCount - 1
+        }.collect { if (it != null) away = it }
+    }
+    val arrow = window.hasNewer || away
+    // Its spring can pass both ends when the arrow comes and goes quickly.
+    val aside by animateDpAsState(if (arrow) RowMargin else 0.dp, label = "aside")
     Box(Modifier.widthIn(max = ArchiveDimens.threadMaxWidth).fillMaxSize()) {
         // Messages scroll under the system's own bar; the newest one rests above it.
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -207,7 +221,7 @@ private fun ThreadList(
                     row, cells, topic, state.showsSenders, placement.anchor,
                     onAnchor = { id, tile -> viewport.picture = id to tile },
                     onCaption = { id, words -> viewport.caption = id to words },
-                    first = row === start, jump = model::jumpTo,
+                    first = row === start, aside = aside.coerceIn(0.dp, RowMargin), jump = model::jumpTo,
                 )
             }
         }
@@ -218,10 +232,11 @@ private fun ThreadList(
                 ),
             )
         }
-        if (window.hasNewer || placement.anchor != null) {
+        if (arrow) {
             SmallFloatingActionButton(
                 onClick = model::latest,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp + bottom).size(48.dp),
+                // Inside the margin that every message leaves free at its end.
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 12.dp + bottom).size(48.dp),
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.primary,

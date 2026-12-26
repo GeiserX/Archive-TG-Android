@@ -279,6 +279,60 @@ class ThreadScreenTest {
         compose.onNodeWithContentDescription(label(R.string.chat_reaction_custom)).assertIsDisplayed()
     }
 
+    private val arrow get() = compose.onNodeWithContentDescription(label(R.string.chat_jump_to_latest))
+    private fun arrowShows() =
+        compose.onAllNodesWithContentDescription(label(R.string.chat_jump_to_latest)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun theArrowShowsWhileTheNewestMessageIsOffTheScreen() {
+        render()
+        assertVisible(200)
+        arrow.assertDoesNotExist()
+        val list = compose.onNodeWithTag("thread.list")
+        repeat(3) { list.performTouchInput { swipeDown() } }
+        compose.waitUntil(5_000) { arrowShows() }
+        compose.onNodeWithTag("message.200").assertDoesNotExist()
+        arrow.performClick()
+        assertVisible(200)
+        compose.waitUntil(5_000) { !arrowShows() }
+        // Back by hand, too.
+        repeat(2) { list.performTouchInput { swipeDown() } }
+        compose.waitUntil(5_000) { arrowShows() }
+        compose.waitUntil(20_000) {
+            list.performTouchInput { swipeUp() }
+            !arrowShows()
+        }
+        assertVisible(200)
+    }
+
+    @Test fun theArrowCoversNoMessage() {
+        repo.long = true
+        render()
+        assertVisible(200)
+        fun shown(id: Long) = compose.onAllNodesWithTag("message.$id").fetchSemanticsNodes().singleOrNull()
+        val heights = (190L..200L).mapNotNull { id -> shown(id)?.let { id to it.size.height } }.toMap()
+        // At the newest message, the reader's own ones stand at the end.
+        assertEquals(332f, compose.onNodeWithTag("message.200").getUnclippedBoundsInRoot().right.value, 1f)
+        // Only as far as the newest message goes away, so that others stay on the screen.
+        compose.onNodeWithTag("thread.list").performTouchInput {
+            down(center)
+            repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, 12.dp.toPx())) }
+            repeat(3) { advanceEventTime(100); move() }
+            up()
+        }
+        compose.waitUntil(5_000) { arrowShows() }
+        compose.waitForIdle()
+        val left = arrow.getUnclippedBoundsInRoot().left
+        val rows = (100L..200L).filter { shown(it) != null }
+        assertTrue("$rows", rows.any { it % 2 == 0L } && rows.any { it % 2 == 1L })
+        for (id in rows) {
+            val end = compose.onNodeWithTag("message.$id").getUnclippedBoundsInRoot().right
+            assertTrue("message $id ends at $end, the arrow starts at $left", end.value <= left.value + 0.5f)
+            // Moved aside, not made narrower: its lines stay as they were.
+            heights[id]?.let { assertEquals("message $id", it, shown(id)?.size?.height) }
+        }
+        assertTrue("$rows", rows.any { it in heights })
+    }
+
     @Test fun loadingThenEmpty() {
         val gate = CompletableDeferred<Unit>()
         repo.gate = gate
@@ -382,6 +436,9 @@ private class FakeThread : ArchiveRepository {
     var reply = 100L to 20L
     var failure: ApiError? = null
     var reactions: List<Reaction>? = null
+
+    /** Messages as wide as they can be, and every other one the reader's own. */
+    var long = false
     override suspend fun customEmoji(ids: List<String>) =
         mapOf("1" to CustomEmoji("☀️"), "2" to CustomEmoji("🌙")).filterKeys { it in ids }
     override suspend fun chat(ref: String): Chat {
@@ -403,7 +460,8 @@ private class FakeThread : ArchiveRepository {
         }
         val messages = (end downTo maxOf(1L, end - limit + 1)).filter { it <= 200L }.map { id ->
             Message(
-                id, Instant.ofEpochSecond(id), text = "Row $id", senderName = "A",
+                id, Instant.ofEpochSecond(id), text = if (long) "Row $id " + "word ".repeat(30) else "Row $id", senderName = "A",
+                isOutgoing = long && id % 2 == 0L,
                 replyToMsgId = reply.second.takeIf { id == reply.first }, replyToText = "Row ${reply.second}".takeIf { id == reply.first },
                 reactions = reactions.takeIf { id == 200L },
             ).let {
