@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -98,6 +100,7 @@ internal fun ConnectForm(
     }
 
     val addressFocus = remember { FocusRequester() }
+    val answer = remember { BringIntoViewRequester() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Box(
@@ -123,7 +126,7 @@ internal fun ConnectForm(
             }
             FormCard {
                 // With the keyboard open, the field and Continue stay in view together.
-                VisibleField(viewport, addressFocus, {}) { field ->
+                VisibleField(viewport, addressFocus, {}, error = model.error, answer = answer) { field ->
                     OutlinedTextField(
                         model.address, model::edit, field.testTag("connect.address"),
                         enabled = !model.busy, singleLine = true,
@@ -140,11 +143,13 @@ internal fun ConnectForm(
                     )
                     Text(stringResource(R.string.connect_address_footer), style = MaterialTheme.typography.bodySmall, color = muted)
                     model.error?.let { error ->
-                        ErrorBanner(error, onRetry = submit, message = error.message(connecting = true))
-                        if (error == ApiError.SetupRequired) {
-                            TextButton(onClick = {
-                                open("https://github.com/GeiserX/Archive-TG/blob/main/docs/viewer/access.md")
-                            }) { Text(stringResource(R.string.connect_setup_docs)) }
+                        Column(Modifier.bringIntoViewRequester(answer), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ErrorBanner(error, onRetry = submit, message = error.message(connecting = true))
+                            if (error == ApiError.SetupRequired) {
+                                TextButton(onClick = {
+                                    open("https://github.com/GeiserX/Archive-TG/blob/main/docs/viewer/access.md")
+                                }) { Text(stringResource(R.string.connect_setup_docs)) }
+                            }
                         }
                     }
                     Button(submit, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("connect.submit"),

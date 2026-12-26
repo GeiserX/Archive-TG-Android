@@ -199,7 +199,8 @@ internal fun SignInForm(
 
 // Shows the focused field with the buttons under it, and the field alone where both do not fit.
 // With room for it, all of [around] shows too.
-// Scroll only on focus, paste or geometry changes. A manual drag never triggers another request.
+// Scroll only on focus, paste, geometry changes or a new [error]. A manual drag never triggers another request.
+// An [error] that stands inside [content], at [answer], comes last until the reader opens the keyboard again.
 @Composable
 internal fun VisibleField(
     viewport: IntSize,
@@ -207,6 +208,8 @@ internal fun VisibleField(
     onFocused: () -> Unit,
     lastPaste: Int = 0,
     around: BringIntoViewRequester? = null,
+    error: ApiError? = null,
+    answer: BringIntoViewRequester? = null,
     content: @Composable (Modifier) -> Unit,
 ) {
     val requester = remember { BringIntoViewRequester() }
@@ -214,12 +217,16 @@ internal fun VisibleField(
     var focused by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val bottom = WindowInsets.ime.getBottom(LocalDensity.current)
-    LaunchedEffect(focused, viewport, size, bottom, lastPaste) {
+    LaunchedEffect(focused, viewport, size, bottom, lastPaste, error) {
         if (focused && size.height > 0) {
             withFrameNanos { }
             around?.bringIntoView()
             block.bringIntoView()
             requester.bringIntoView()
+        }
+        if (error != null && bottom == 0) {
+            withFrameNanos { }
+            answer?.bringIntoView()
         }
     }
     val field = Modifier.fillMaxWidth().bringIntoViewRequester(requester).focusRequester(focus)

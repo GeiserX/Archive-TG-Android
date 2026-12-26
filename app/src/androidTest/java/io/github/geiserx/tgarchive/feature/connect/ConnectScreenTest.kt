@@ -16,6 +16,7 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.session.SessionActions
+import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.net.InetAddress
 import kotlinx.coroutines.CompletableDeferred
@@ -80,6 +81,25 @@ class ConnectScreenTest {
             }
             compose.runOnIdle { height.value = 700.dp }
             compose.waitForIdle()
+        }
+    }
+
+    @Test fun aNewErrorComesIntoViewByItself() {
+        val model = ConnectViewModel(resolve = { listOf(InetAddress.getByAddress(byteArrayOf(203.toByte(), 0, 113, 10))) })
+        val actions = object : FormActions() {
+            override suspend fun connect(input: String) = throw ArchiveException(ApiError.SetupRequired)
+        }
+        // Too low for the field with everything under it.
+        compose.setContent { TGArchiveTheme { ConnectForm(model, actions, Modifier.height(260.dp)) } }
+        val address = compose.onNodeWithTag("connect.address")
+        address.performScrollTo().performTextInput("archive.example")
+        address.performImeAction()
+        compose.waitUntil(5_000) { model.error == ApiError.SetupRequired }
+        compose.waitForIdle()
+        val link = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.connect_setup_docs)
+        for (node in listOf(compose.onNodeWithTag(ErrorBannerTags.MESSAGE), compose.onNodeWithText(link))) {
+            val shown = node.assertIsDisplayed().fetchSemanticsNode()
+            assertEquals("it is cut", shown.size.height.toFloat(), shown.boundsInRoot.height, 1f)
         }
     }
 
