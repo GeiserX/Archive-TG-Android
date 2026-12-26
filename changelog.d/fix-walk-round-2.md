@@ -30,3 +30,4 @@
 - A picture that could not load tries again when you come back from the full-screen view.
 - A video that does not load keeps Done on the screen and has a Retry.
 - The place of a map that did not load no longer looks like a gap in the message.
+- On the sign-in screen, the help under the password shows in full above the keyboard where the window has room.

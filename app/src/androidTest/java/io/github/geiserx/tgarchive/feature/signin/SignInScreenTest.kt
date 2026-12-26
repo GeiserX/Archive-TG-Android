@@ -159,7 +159,7 @@ class SignInScreenTest {
         node("username").performScrollTo().performClick()
         assertAbove("username", "password", "pastePassword", "reveal")
         node("password").performScrollTo().performClick()
-        assertAbove("password", "pastePassword", "reveal")
+        assertAbove("password", "pastePassword", "reveal", "passwordHelp")
         node("linkTab").performScrollTo().performClick()
         node("token").performScrollTo().performClick()
         assertAbove("pasteToken")

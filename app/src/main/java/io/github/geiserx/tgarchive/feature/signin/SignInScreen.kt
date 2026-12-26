@@ -94,6 +94,7 @@ internal fun SignInForm(
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     val account = remember { BringIntoViewRequester() }
+    val help = remember { BringIntoViewRequester() }
     val submit: () -> Unit = {
         if (model.canSubmit(limited)) {
             keyboard?.hide()
@@ -175,12 +176,12 @@ internal fun SignInForm(
                                     keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
                                 )
                             }
-                            VisibleField(viewport, passwordFocus, { focusedField = "password" }, model.lastPaste) {
+                            VisibleField(viewport, passwordFocus, { focusedField = "password" }, model.lastPaste, around = help) {
                                 PasswordField(model, submit, it)
                             }
                         }
                         answer()
-                        PasswordHelp()
+                        PasswordHelp(Modifier.bringIntoViewRequester(help))
                     }
                 }
                 Text(
