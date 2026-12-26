@@ -106,7 +106,8 @@ class MediaCellTest {
         }
         val emoji = compose.onNodeWithContentDescription("\u2b50", substring = true).getUnclippedBoundsInRoot()
         val time = compose.onNodeWithTag("time").getUnclippedBoundsInRoot()
-        assertTrue("$emoji has room for its line", emoji.bottom - emoji.top >= 140.dp)
+        // Android 14 and later enlarge big letters less than small ones.
+        assertTrue("$emoji has room for its line", emoji.bottom - emoji.top >= 72.dp)
         assertTrue("$emoji $time", time.top >= emoji.bottom - 1.dp)
     }
 
