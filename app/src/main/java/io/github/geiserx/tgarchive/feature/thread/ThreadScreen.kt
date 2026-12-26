@@ -53,6 +53,7 @@ private const val PLACING_SHOWS_MS = 200L
  * has loaded, in thread order, so the viewer can swipe to its neighbours.
  * [known] and [topic] are what the list had, for the header until the thread's own answer.
  * [onSaveAs] adds Save As to document cells; null leaves it out.
+ * [viewerClosed] grows each time the viewer closes, and pictures that failed then load again.
  */
 @Composable
 fun ThreadScreen(
@@ -73,6 +74,7 @@ fun ThreadScreen(
     openingDocument: MediaTarget? = null,
     onDocumentDismiss: (MediaTarget) -> Unit = {},
     videoSurface: (@Composable (MediaTarget) -> Unit)? = null,
+    viewerClosed: () -> Int = { 0 },
 ) {
     val model = viewModel<ThreadViewModel>(key = "${session.generation}:${RouteCodec.encode(route)}") {
         ThreadViewModel(session.repository, route, topic = topic)
@@ -92,6 +94,7 @@ fun ThreadScreen(
                 videoSurface = videoSurface,
                 onSaveAs = onSaveAs,
                 emoji = { state.emoji[it] },
+                viewerClosed = viewerClosed,
             )
         }
         LaunchedEffect(model) { model.open(viewport.manualTop) }

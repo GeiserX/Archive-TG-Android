@@ -177,6 +177,7 @@ class AppScreens(
             videoSurface = { target ->
                 PlaybackVideoSurface(playback, target, Modifier.fillMaxSize())
             },
+            viewerClosed = { targets.closed },
         )
     }
 

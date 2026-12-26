@@ -58,6 +58,7 @@ class PictureTest {
     /** Holds the originals only. */
     private var originals: CompletableDeferred<Unit>? = null
     private var shown by mutableStateOf(emptyList<Message>())
+    private var closed by mutableStateOf(0)
     private val photo = MessageMedia(id = "a", type = "photo", downloaded = true, width = 1280, height = 853)
 
     private fun loader(thumbWidth: Int, thumbHeight: Int, thumbError: Throwable?, originalError: Throwable?) = ImageLoader.Builder(context)
@@ -90,7 +91,7 @@ class PictureTest {
                 is MediaRequest.Original -> MediaSource.Asset("original-${request.key}")
                 else -> MediaSource.Missing
             }
-        }, FakePlayback(), {})
+        }, FakePlayback(), {}, viewerClosed = { closed })
         shown = messages
         val images = loader(thumbWidth, thumbHeight, thumbError, originalError)
         compose.setContent {
@@ -174,6 +175,21 @@ class PictureTest {
         show(listOf(message()), thumbError = HttpException(NetworkResponse(code = 403)))
         compose.onNodeWithText(context.getString(R.string.media_downloads_off), useUnmergedTree = true).assertIsDisplayed()
         assertEquals(listOf("thumb-a"), names())
+    }
+
+    @Test fun aRefusedPictureIsNotAskedForAgainAfterTheViewer() {
+        show(listOf(message()), thumbError = HttpException(NetworkResponse(code = 403)))
+        closed++
+        compose.waitForIdle()
+        assertEquals("a refusal is final", listOf("thumb-a"), names())
+    }
+
+    @Test fun aPictureThatShowsIsNotAskedForAgainAfterTheViewer() {
+        show(listOf(message()))
+        compose.waitUntil(5_000) { loads.size == 2 }
+        closed++
+        compose.waitForIdle()
+        assertEquals(listOf("thumb-a", "original-a"), names())
     }
 
     @Test fun aRefusedOriginalWinsOverAMissingThumbnail() {

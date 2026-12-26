@@ -89,6 +89,8 @@ internal val LocalPictureAlpha = compositionLocalOf { 1f }
  * [loading] shows until there is a picture or none is to come, once that takes
  * long enough to notice: a picture from the cache must not flicker.
  *
+ * A picture that could not load tries again when the reader comes back from the viewer.
+ *
  * An edit can replace a file under the same key. Only the URL the server
  * supplies tells, so a new one starts the picture over.
  */
@@ -113,6 +115,18 @@ internal fun ArchivePicture(
     var final by remember(model) { mutableStateOf(false) }
     var originalFailure by remember(original) { mutableIntStateOf(0) }
     var originalShown by remember(original) { mutableStateOf(false) }
+    val closed = context.viewerClosed()
+    var tried by remember { mutableIntStateOf(closed) }
+    LaunchedEffect(closed) {
+        // Not at the start: a load that failed at once must keep its answer.
+        if (tried == closed) return@LaunchedEffect
+        tried = closed
+        if (failure == R.string.media_failed) {
+            failure = 0
+            final = false
+        }
+        if (originalFailure == R.string.media_failed) originalFailure = 0
+    }
     val problem = if (model == null || loader == null) R.string.media_missing else failure
     val refused = R.string.media_downloads_off
     val shown = loaded
@@ -435,7 +449,7 @@ internal fun StickerCell(
     val emoji: @Composable (Modifier) -> Unit = {
         Text(sticker.emoji ?: "☺", it.alpha(LocalPictureAlpha.current), fontSize = 64.sp, lineHeight = 72.sp, maxLines = 1)
     }
-    var failed by remember(file, context) { mutableStateOf(false) }
+    var failed by remember(file, context, context.viewerClosed()) { mutableStateOf(false) }
     // At a larger font the emoji outgrows the box of the sticker and runs into the time in its corner.
     if (!file.drawableSticker() || failed && LocalDensity.current.fontScale > 1f) {
         // Only the emoji shows, so the time stands right under that.
