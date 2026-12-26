@@ -350,26 +350,33 @@ class MediaViewerTest {
 
     @Test fun aMissingRoundVideoSaysSoWithoutARetry() = aVideoWithoutRetry("video_note", 404, R.string.chat_file_missing)
 
-    private fun theRetryWaitsForThePause(type: String, code: Int) {
-        val busy = MockResponse.Builder().code(code).addHeader("Retry-After", "8").build()
-        videoAnsweredWith(type, busy) { requests ->
-            val asked = requests()
-            val retry = compose.onNodeWithTag(MediaViewerTags.RETRY)
-            retry.assertIsDisplayed().assertIsNotEnabled().performClick()
-            SystemClock.sleep(1_000)
-            compose.waitForIdle()
-            assertEquals("nothing reaches the server in its pause", asked, requests())
-            compose.waitUntil(15_000) {
-                compose.onAllNodes(hasTestTag(MediaViewerTags.RETRY) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
-            }
-            retry.performClick()
-            compose.waitUntil(5_000) { requests() > asked }
-        }
+    private fun busy(code: Int, seconds: Int) = MockResponse.Builder().code(code).addHeader("Retry-After", "$seconds").build()
+
+    private fun theRetryWaitsForThePause(type: String, code: Int) = videoAnsweredWith(type, busy(code, seconds = 3_600)) { requests ->
+        val asked = requests()
+        compose.onNodeWithTag(MediaViewerTags.RETRY).assertIsDisplayed().assertIsNotEnabled().performClick()
+        SystemClock.sleep(1_000)
+        compose.waitForIdle()
+        assertEquals("nothing reaches the server in its pause", asked, requests())
     }
 
     @Test fun theRetryOfAVideoWaitsForThePauseOfABusyServer() = theRetryWaitsForThePause("video", 429)
 
     @Test fun theRetryOfARoundVideoWaitsForThePauseOfAServerThatIsDown() = theRetryWaitsForThePause("video_note", 503)
+
+    @Test fun theRetryOfAVideoWorksOnceThePauseIsOver() {
+        val start = SystemClock.elapsedRealtime()
+        // Longer than the player waits by itself, so it stops at the first answer.
+        videoAnsweredWith("video", busy(429, seconds = 6)) { requests ->
+            val asked = requests()
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTag(MediaViewerTags.RETRY) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("not before the pause is over", SystemClock.elapsedRealtime() - start >= 6_000)
+            compose.onNodeWithTag(MediaViewerTags.RETRY).performClick()
+            compose.waitUntil(5_000) { requests() > asked }
+        }
+    }
 
     @Test fun goingToTheBackgroundPausesAPlayingClip() {
         val context = assetsContext()

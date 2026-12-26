@@ -31,6 +31,8 @@ import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.io.File
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -111,20 +113,20 @@ class AppRootTest {
         try {
             val cache = File(root, "archive-http").apply { mkdirs() }
             val picture = File(cache, "entry").apply { writeText("photo") }
-            var works = false
-            var tries = 0
+            val works = AtomicBoolean()
+            val tries = AtomicInteger()
             val store = SessionStore(
                 vault, scope, { error("no demo") }, { _, _ -> }, cache,
-                deleteFolder = { tries++; works && it.deleteRecursively() },
+                deleteFolder = { tries.incrementAndGet(); works.get() && it.deleteRecursively() },
             )
             compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
             waitFor(form)
             waitFor(ErrorBannerTags.RETRY)
-            val before = tries
+            val before = tries.get()
             compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
-            compose.waitUntil(5_000) { tries == before + 1 }
+            compose.waitUntil(5_000) { tries.get() == before + 1 }
             waitFor(ErrorBannerTags.RETRY)
-            works = true
+            works.set(true)
             compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag(RootTags.CONNECTION_BANNER).fetchSemanticsNodes().isEmpty() }
             assertEquals(false, picture.exists())

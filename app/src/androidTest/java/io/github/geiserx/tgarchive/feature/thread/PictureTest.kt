@@ -180,18 +180,26 @@ class PictureTest {
         assertEquals(listOf("thumb-a"), names())
     }
 
+    /** Time for a load to arrive and to answer: Compose is idle while Coil still works. */
+    private fun settle() = repeat(10) {
+        compose.waitForIdle()
+        Thread.sleep(100)
+    }
+
     @Test fun aRefusedPictureIsNotAskedForAgainAfterTheViewer() {
         show(listOf(message()), thumbError = HttpException(NetworkResponse(code = 403)))
+        settle()
         closed++
-        compose.waitForIdle()
+        settle()
         assertEquals("a refusal is final", listOf("thumb-a"), names())
     }
 
     @Test fun aPictureThatShowsIsNotAskedForAgainAfterTheViewer() {
         show(listOf(message()))
         compose.waitUntil(5_000) { loads.size == 2 }
+        settle()
         closed++
-        compose.waitForIdle()
+        settle()
         assertEquals(listOf("thumb-a", "original-a"), names())
     }
 
@@ -199,30 +207,38 @@ class PictureTest {
         val missing = HttpException(NetworkResponse(code = 404))
         show(listOf(message()), thumbError = missing, originalError = missing)
         compose.waitUntil(5_000) { loads.size == 2 }
-        compose.waitForIdle()
+        settle()
         closed++
-        compose.waitForIdle()
+        settle()
         assertEquals(listOf("thumb-a", "original-a"), names())
     }
 
     @Test fun anOriginalThatShowsWithoutItsThumbnailStaysAfterTheViewer() {
         show(listOf(message()), thumbError = IllegalStateException())
         compose.waitUntil(5_000) { loads.size == 2 }
-        compose.waitForIdle()
+        settle()
         closed++
-        compose.waitForIdle()
+        settle()
         assertEquals(listOf("thumb-a", "original-a"), names())
     }
 
+    private fun busy(seconds: Int) =
+        HttpException(NetworkResponse(code = 429, headers = NetworkHeaders.Builder().set("Retry-After", "$seconds").build()))
+
     @Test fun aPauseOfTheServerHoldsAfterTheViewer() {
-        val busy = HttpException(NetworkResponse(code = 429, headers = NetworkHeaders.Builder().set("Retry-After", "6").build()))
-        show(listOf(message()), thumbError = busy, originalError = busy)
+        show(listOf(message()), thumbError = busy(3_600), originalError = busy(3_600))
         compose.waitUntil(5_000) { loads.size == 2 }
-        compose.waitForIdle()
+        settle()
         closed++
-        compose.waitForIdle()
+        settle()
         assertEquals("the pause goes on", listOf("thumb-a", "original-a"), names())
-        Thread.sleep(6_100)
+    }
+
+    @Test fun afterThePauseOfTheServerAPictureIsAskedForAgain() {
+        show(listOf(message()), thumbError = busy(1), originalError = busy(1))
+        compose.waitUntil(5_000) { loads.size == 2 }
+        settle()
+        Thread.sleep(1_100)
         closed++
         compose.waitUntil(5_000) { loads.size == 4 }
     }
@@ -230,23 +246,28 @@ class PictureTest {
     private val sticker = MessageMedia("s", type = "sticker", downloaded = true, fileName = "a.webp", width = 512, height = 512)
 
     /** At a large font the emoji of a failed sticker has another place than the sticker. */
-    private fun stickerAfterTheViewer(error: Throwable): List<String> {
+    private fun closeTheViewerOnASticker(error: Throwable) {
         show(listOf(message(media = sticker)), originalError = error, fontScale = 2f)
         compose.waitUntil(5_000) { loads.size == 1 }
-        compose.waitForIdle()
+        settle()
         closed++
-        compose.waitForIdle()
-        return names()
     }
 
-    @Test fun aRefusedStickerIsNotAskedForAgainAfterTheViewer() =
-        assertEquals(listOf("original-s"), stickerAfterTheViewer(HttpException(NetworkResponse(code = 403))))
+    private fun aStickerIsNotAskedForAgain(code: Int) {
+        closeTheViewerOnASticker(HttpException(NetworkResponse(code = code)))
+        settle()
+        assertEquals(listOf("original-s"), names())
+    }
 
-    @Test fun aMissingStickerIsNotAskedForAgainAfterTheViewer() =
-        assertEquals(listOf("original-s"), stickerAfterTheViewer(HttpException(NetworkResponse(code = 404))))
+    @Test fun aRefusedStickerIsNotAskedForAgainAfterTheViewer() = aStickerIsNotAskedForAgain(403)
 
-    @Test fun aStickerThatDidNotLoadIsAskedForAgainAfterTheViewer() =
-        assertEquals(listOf("original-s", "original-s"), stickerAfterTheViewer(IllegalStateException()))
+    @Test fun aMissingStickerIsNotAskedForAgainAfterTheViewer() = aStickerIsNotAskedForAgain(404)
+
+    @Test fun aStickerThatDidNotLoadIsAskedForAgainAfterTheViewer() {
+        closeTheViewerOnASticker(IllegalStateException())
+        compose.waitUntil(5_000) { loads.size == 2 }
+        assertEquals(listOf("original-s", "original-s"), names())
+    }
 
     @Test fun aRefusedOriginalWinsOverAMissingThumbnail() {
         show(
