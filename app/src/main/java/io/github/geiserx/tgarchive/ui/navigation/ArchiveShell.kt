@@ -286,7 +286,8 @@ private fun ThreadPane(
     open: (Route) -> Unit,
 ) {
     if (detail == null) {
-        EmptyDetailPrompt(empty)
+        // One pane still draws this one for a moment while it changes to the list.
+        if (twoPane) EmptyDetailPrompt(empty)
         return
     }
     // The slot includes the tab: the same thread open under Chats and Search

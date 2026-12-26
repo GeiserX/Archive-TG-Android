@@ -14,3 +14,4 @@
 - A reaction with a custom emoji shows the ordinary emoji that it stands for.
 - The arrow to the newest message shows whenever that message is off the screen, and your own messages move aside so that it covers none of them.
 - A search in Chats clears when you go to another tab. It stays while you open a chat and come back.
+- On a phone, the prompt of the empty second pane no longer flashes when you change screens.
