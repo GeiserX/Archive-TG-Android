@@ -11,3 +11,4 @@
 - The number of reactions taken back says what it counts.
 - The messages for a share link that does not work and for a certificate that is not trusted say what to do next. A server at home needs a domain name for its certificate.
 - The note about saved copies in Settings no longer speaks of signing out on a server that has no sign-in.
+- A reaction with a custom emoji shows the ordinary emoji that it stands for.

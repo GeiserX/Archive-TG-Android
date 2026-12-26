@@ -278,7 +278,39 @@ class ThreadViewModelTest {
         assertEquals(emptyList<Long>(), (1L..150L).filter { it !in loaded })
     }
 
+    private fun reacted(id: Long, vararg emoji: String) =
+        Message(id, Instant.ofEpochSecond(id), reactions = emoji.map { Reaction(it, 1) })
+
+    @Test fun customEmojiAreNamedOnceAndAFailureCostsTheNameOnly() = runTest(main) {
+        val model = model()
+        repo.respond = { cursor ->
+            if (cursor == Cursor.Newest) MessagePage((151L..200L).map { reacted(it, "custom_1", "custom_2", "🔥", "custom_x") }, 0)
+            else MessagePage(listOf(reacted(1, "custom_1", "custom_3")), 0)
+        }
+        repo.emoji = { ids -> ids.associateWith { CustomEmoji(if (it == "1") "☀️" else null) } }
+        model.open()
+        advanceUntilIdle()
+        assertEquals(listOf(listOf("1", "2")), repo.emojiCalls)
+        assertEquals(mapOf("1" to "☀️"), model.state.value.emoji)
+        repo.emoji = { throw ArchiveException(ApiError.NotFound) }
+        model.older()
+        advanceUntilIdle()
+        assertEquals(listOf(listOf("1", "2"), listOf("3")), repo.emojiCalls)
+        assertEquals(mapOf("1" to "☀️"), model.state.value.emoji)
+        assertEquals(51, model.state.value.window.messages.size)
+        assertNull(model.state.value.error)
+        assertFalse(model.state.value.unavailable)
+    }
+
     private class TestRepository : ArchiveRepository {
+        val emojiCalls = mutableListOf<List<String>>()
+        var emoji: (List<String>) -> Map<String, CustomEmoji> = { emptyMap() }
+
+        override suspend fun customEmoji(ids: List<String>): Map<String, CustomEmoji> {
+            emojiCalls += ids
+            return emoji(ids)
+        }
+
         val calls = mutableListOf<Cursor>()
         var metadataCalls = 0
         var metadataError: ApiError? = null

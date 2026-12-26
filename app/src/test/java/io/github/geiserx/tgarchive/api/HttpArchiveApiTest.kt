@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.api
 
+import io.github.geiserx.tgarchive.api.model.CustomEmoji
 import io.github.geiserx.tgarchive.session.ServerAddress
 import java.io.File
 import java.io.IOException
@@ -103,6 +104,10 @@ class HttpArchiveApiTest {
         answer()
         api.stats()
         assertEquals("/a%20b/api/stats", next().target)
+        answer("""{"5000000000000000001":{"kind":"tgs","alt":"☀️","text_color":false,"ready":true},"2":{"kind":null,"alt":null}}""")
+        assertEquals(mapOf("5000000000000000001" to CustomEmoji("☀️"), "2" to CustomEmoji()),
+            api.customEmoji(listOf("5000000000000000001", "2")))
+        assertEquals("5000000000000000001,2", next().url.queryParameter("ids"))
         for (ref in listOf(".", "..", " ")) failure(ApiError.InvalidRequest) { api.chat(ref) }
     }
 

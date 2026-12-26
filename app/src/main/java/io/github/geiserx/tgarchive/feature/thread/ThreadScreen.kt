@@ -88,6 +88,7 @@ fun ThreadScreen(
                 onDocumentDismiss = onDocumentDismiss,
                 videoSurface = videoSurface,
                 onSaveAs = onSaveAs,
+                emoji = { state.emoji[it] },
             )
         }
         LaunchedEffect(model) { model.open(viewport.manualTop) }

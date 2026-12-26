@@ -154,7 +154,7 @@ private fun MessageBubble(
             CompositionLocalProvider(LocalPictureAlpha provides pictureAlpha) {
                 MediaCell(content, message.id, context, Modifier, onPicture)
             }
-            if (reactions) FlowWithFooter(null, Modifier.padding(top = 4.dp)) { ReactionChips(message, onThread = true) }
+            if (reactions) FlowWithFooter(null, Modifier.padding(top = 4.dp)) { ReactionChips(message, context, onThread = true) }
         }
         return
     }
@@ -193,7 +193,7 @@ private fun MessageBubble(
                 else TextWithFooter(footer, place) { line -> EntityText(text, entities) { line.result = it } }
             }
             if (preview != null) LinkCard(preview, Modifier.bubbleStretch())
-            if (reactions) FlowWithFooter(footer) { ReactionChips(message) }
+            if (reactions) FlowWithFooter(footer) { ReactionChips(message, context) }
             // The time stands under a card. A message with nothing to show still says when it was sent.
             else if (preview != null || !after && album.isEmpty() && content == MessageContent.None) FlowWithFooter(footer) {}
         }
@@ -235,7 +235,7 @@ private fun ReplyQuote(quote: Quote, jump: (Long) -> Unit, modifier: Modifier) {
 }
 
 @Composable
-private fun ReactionChips(message: Message, onThread: Boolean = false) {
+private fun ReactionChips(message: Message, context: CellContext, onThread: Boolean = false) {
     val removed = message.takenBack
     val locale = LocalConfiguration.current.locales[0]
     val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
@@ -249,8 +249,9 @@ private fun ReactionChips(message: Message, onThread: Boolean = false) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (chip.emoji.startsWith("custom_")) {
-                val label = stringResource(R.string.chat_reaction_custom)
-                Text("✨", Modifier.clearAndSetSemantics { contentDescription = label }, style = style)
+                val stand = chip.customId?.let(context.emoji)
+                val label = listOfNotNull(stringResource(R.string.chat_reaction_custom), stand).joinToString(" ")
+                Text(stand ?: "✨", Modifier.clearAndSetSemantics { contentDescription = label }, style = style)
             } else Text(chip.emoji, style = style)
             Text(numbers.format(chip.count), style = style)
         }

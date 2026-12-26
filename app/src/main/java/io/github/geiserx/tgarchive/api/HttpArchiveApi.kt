@@ -146,6 +146,9 @@ class HttpArchiveApi internal constructor(
     override suspend fun search(query: String, limit: Int, offset: Int): SearchPage =
         get(endpoint.path("api", "search", "messages").query("q" to query, "limit" to limit, "offset" to offset))
 
+    override suspend fun customEmoji(ids: List<String>): Map<String, CustomEmoji> =
+        get(endpoint.path("api", "custom-emoji").query("ids" to ids.joinToString(",")))
+
     override suspend fun stats(): ArchiveStats = get(endpoint.path("api", "stats"))
 
     private suspend inline fun <reified T> get(url: HttpUrl) = decoded<T>(request(url))

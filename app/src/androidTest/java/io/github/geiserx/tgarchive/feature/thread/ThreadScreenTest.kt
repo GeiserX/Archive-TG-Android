@@ -266,6 +266,19 @@ class ThreadScreenTest {
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
     }
 
+    @Test fun customReactionsShowTheEmojiTheyStandFor() {
+        repo.reactions = listOf(Reaction("custom_1", 3), Reaction("custom_2", 2), Reaction("custom_3", 1))
+        render()
+        assertVisible(200)
+        for (emoji in listOf("☀️", "🌙")) {
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithContentDescription("${label(R.string.chat_reaction_custom)} $emoji").fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        // The server does not know the third.
+        compose.onNodeWithContentDescription(label(R.string.chat_reaction_custom)).assertIsDisplayed()
+    }
+
     @Test fun loadingThenEmpty() {
         val gate = CompletableDeferred<Unit>()
         repo.gate = gate
@@ -368,6 +381,9 @@ private class FakeThread : ArchiveRepository {
     var caption: Long? = null
     var reply = 100L to 20L
     var failure: ApiError? = null
+    var reactions: List<Reaction>? = null
+    override suspend fun customEmoji(ids: List<String>) =
+        mapOf("1" to CustomEmoji("☀️"), "2" to CustomEmoji("🌙")).filterKeys { it in ids }
     override suspend fun chat(ref: String): Chat {
         chatFailure?.let { throw ArchiveException(it) }
         return Chat(ref, "supergroup", title = "Group")
@@ -389,6 +405,7 @@ private class FakeThread : ArchiveRepository {
             Message(
                 id, Instant.ofEpochSecond(id), text = "Row $id", senderName = "A",
                 replyToMsgId = reply.second.takeIf { id == reply.first }, replyToText = "Row ${reply.second}".takeIf { id == reply.first },
+                reactions = reactions.takeIf { id == 200L },
             ).let {
                 if (id !in album) it else it.copy(
                     text = it.text.takeIf { id == caption }, replyToMsgId = null, rawData = RawData(groupedId = "g"),
