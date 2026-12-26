@@ -203,8 +203,9 @@ internal fun ChatListContent(
                 // The archived count can answer after the chats. The list keeps its place by key, so at the
                 // top a row that comes above the first one would stay hidden: keep the top instead. This
                 // runs before the list measures the new rows, so it still sees where the reader was. A list that was
-                // just restored knows its position already, but not yet whether it can scroll.
-                DisposableEffect(showsArchivedRow, state.chats) {
+                // just restored knows its position already, but not yet whether it can scroll. The rows of another
+                // search or folder start at the top too, also when they are the same chats.
+                DisposableEffect(showsArchivedRow, state.chats, state.appliedQuery) {
                     val top = model.takeStartOver() ||
                         listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
                     if (top) listState.requestScrollToItem(0)

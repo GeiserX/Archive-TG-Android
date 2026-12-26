@@ -81,6 +81,7 @@ class ChatListModelTest {
         model.open(ChatQuery("zebra"))
         advanceUntilIdle()
         assertEquals(emptyList<String>(), refs(model))
+        assertTrue("the list goes to its top for the search", model.takeStartOver())
         // A chat opened and closed: the list shows again, on the same visit.
         model.shown(0)
         assertEquals("zebra", model.searchText)
@@ -250,6 +251,30 @@ class ChatListModelTest {
         model.open(ChatQuery(folderId = 2))
         runCurrent()
         assertEquals(2L, repo.calls.last().folderId)
+    }
+
+    @Test fun onlyTheRowsOfAnotherFolderOrSearchStartAtTheTop() = runTest {
+        val repo = FakeListRepository(chats = { page("x${it.offset}", hasMore = it.offset < 2) })
+        val model = model(repo)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertFalse("the first rows of all", model.takeStartOver())
+        model.loadMore()
+        advanceUntilIdle()
+        model.refresh()
+        advanceUntilIdle()
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertEquals(3, repo.calls.size)
+        assertFalse("a next page, a refresh and a way back", model.takeStartOver())
+        for (query in listOf(ChatQuery(folderId = 2), ChatQuery("x", 2), ChatQuery("x"), ChatQuery())) {
+            model.open(query)
+            runCurrent()
+            if (query == ChatQuery("x", 2)) assertFalse("the old rows still show", model.takeStartOver())
+            advanceUntilIdle()
+            assertTrue("$query", model.takeStartOver())
+            assertFalse("only once", model.takeStartOver())
+        }
     }
 
     @Test fun reopeningTheShownQueryKeepsThePagesAndSendsNothing() = runTest {

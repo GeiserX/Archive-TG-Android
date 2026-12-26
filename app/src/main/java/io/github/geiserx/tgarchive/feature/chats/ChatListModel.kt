@@ -85,7 +85,7 @@ class ChatListModel(
      */
     var searchText: String by mutableStateOf("")
 
-    /** The next rows start at the top: the place the list remembers belongs to a search that is gone. */
+    /** The next rows start at the top: the place the list remembers belongs to another search or folder. */
     private var startOver = false
 
     /** Whether the list has to go to its top now. Says so once, so a rotation keeps the reader's place. */
@@ -197,6 +197,8 @@ class ChatListModel(
             }
             if (generation != this.generation) return
             firstPageFailed = false
+            // The first answer of all is no change: after a rotation or a restart the list keeps its place.
+            if (_state.value.appliedQuery.let { it != null && it != query }) startOver = true
             _state.update {
                 it.copy(
                     chats = unique(page.chats),

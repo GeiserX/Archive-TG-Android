@@ -32,3 +32,4 @@
 - The place of a map that did not load no longer looks like a gap in the message.
 - On the sign-in screen, the help under the password shows in full above the keyboard where the window has room.
 - With large text, the arrow to the newest message no longer covers the end of a long date in a chat. The date goes on more lines.
+- Another folder or search in Chats starts at the top of its list.
