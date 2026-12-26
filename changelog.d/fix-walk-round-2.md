@@ -21,3 +21,4 @@
 - A picture that is still on its way shows that it loads.
 - The time of a sticker stands at the sticker, not far below it.
 - A document that opens in another app goes there with its clean name, and the PDF of the demo no longer has a number in its title.
+- The title of a chat keeps its place while the chat loads.

@@ -82,6 +82,18 @@ class ThreadScreenTest {
         compose.onNodeWithTag(ThreadHeaderTags.SUBTITLE, useUnmergedTree = true).assertTextEquals("Group")
     }
 
+    @Test fun theNameStaysInItsPlaceWhileTheHeaderFills() {
+        val chat = mutableStateOf<Chat?>(null)
+        compose.setContent { TGArchiveTheme { ThreadHeader(chat.value, "Routes", {}) } }
+        fun place() = compose.onNodeWithText("Routes", useUnmergedTree = true).fetchSemanticsNode().positionInRoot
+        val first = place()
+        // A search hit has no member count, so the second line can come last.
+        for (step in listOf(Chat("chat", "supergroup"), Chat("chat", "supergroup", title = "Group", participantsCount = 3))) {
+            compose.runOnIdle { chat.value = step }
+            assertEquals("$step", first, place())
+        }
+    }
+
     @Test fun theNameFromTheListShowsWhileTheThreadLoadsAndWhenItFails() {
         repo.chatFailure = ApiError.Offline
         repo.failure = ApiError.Offline
