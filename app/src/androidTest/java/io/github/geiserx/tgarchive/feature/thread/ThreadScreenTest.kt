@@ -276,6 +276,41 @@ class ThreadScreenTest {
         compose.onNodeWithText(label(R.string.chat_empty)).assertIsDisplayed()
     }
 
+    @Test fun theLoadingSignStaysUntilTheMessagesShow() {
+        val gate = CompletableDeferred<Unit>()
+        repo.gate = gate
+        render()
+        val sign = compose.onNodeWithTag("thread.loading")
+        sign.assertIsDisplayed()
+        // Frame by frame, to stop at the first one that has the messages: they are not in their place yet.
+        compose.mainClock.autoAdvance = false
+        gate.complete(Unit)
+        var frames = 0
+        while (compose.onAllNodesWithTag("message.200").fetchSemanticsNodes().isEmpty() && frames++ < 300) {
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(10)
+        }
+        compose.onNodeWithTag("message.200").assertExists()
+        sign.assertIsDisplayed()
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("thread.loading").fetchSemanticsNodes().isEmpty() }
+        assertVisible(200)
+    }
+
+    @Test fun aJumpInsideTheThreadFlashesNoLoadingSign() {
+        repo.reply = 200L to 155L
+        render()
+        assertVisible(200)
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("reply.155").performClick()
+        repeat(20) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNodeWithTag("thread.loading").assertDoesNotExist()
+        }
+        compose.mainClock.autoAdvance = true
+        assertVisible(155)
+    }
+
     @Test fun retryAfterTimeout() {
         repo.failure = ApiError.Timeout
         render()

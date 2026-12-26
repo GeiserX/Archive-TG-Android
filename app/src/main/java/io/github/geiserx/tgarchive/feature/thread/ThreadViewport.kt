@@ -34,6 +34,9 @@ internal class ThreadViewport(
     var takeover by mutableIntStateOf(0)
         private set
 
+    /** The messages stand in their place, so they can be drawn. A resize does not hide them again. */
+    val shown: Boolean get() = ready || measured != IntSize.Zero
+
     /** How far the reader has moved the list, added up. */
     var dragged = 0f
         private set

@@ -38,6 +38,10 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import java.time.ZoneId
+import kotlinx.coroutines.delay
+
+/** How long messages that wait for their place leave the thread empty before it says that it loads. */
+private const val PLACING_SHOWS_MS = 200L
 
 /**
  * The shell owns the player, file handoff and viewer above this route's lazy rows.
@@ -102,17 +106,27 @@ fun ThreadScreen(
                     message = if (it == ApiError.AccessDenied) stringResource(R.string.chat_unavailable) else it.message(),
                 )
             }
+            val loading = !state.unavailable && state.window.messages.isEmpty() &&
+                (state.loading != null || state.placement == null && state.error == null)
+            val placing = state.window.messages.isNotEmpty() && !viewport.shown
+            // One sign from the request until the messages show. A jump or a turn places the
+            // messages in a few frames, so there it waits, or it would flash.
+            var signShows by remember { mutableStateOf(loading) }
+            LaunchedEffect(loading, placing) {
+                if (placing) delay(PLACING_SHOWS_MS)
+                signShows = loading || placing
+            }
             Box(sides.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
                     state.unavailable -> Unavailable(onClose)
                     state.window.messages.isNotEmpty() -> ThreadList(state, model, route.topicId, cells, viewport)
-                    state.loading != null || state.placement == null && state.error == null ->
-                        CircularProgressIndicator(Modifier.testTag("thread.loading"))
+                    loading -> Unit
                     state.error == null -> Text(
                         stringResource(R.string.chat_empty), Modifier.padding(32.dp), textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (loading || placing && signShows) CircularProgressIndicator(Modifier.testTag("thread.loading"))
             }
         }
     }
@@ -171,7 +185,7 @@ private fun ThreadList(
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(viewport).testTag("thread.list")
                 .onGloballyPositioned { viewport.area = it }
-                .alpha(if (viewport.ready || viewport.measured != androidx.compose.ui.unit.IntSize.Zero) 1f else 0f),
+                .alpha(if (viewport.shown) 1f else 0f),
             state = list,
             verticalArrangement = Arrangement.Bottom,
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp + bottom),

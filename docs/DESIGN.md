@@ -231,7 +231,7 @@ Do not drop the session.
 ### Reading a thread
 
 - Use one oldest-first `LazyColumn` keyed by message ID per route. Merge overlapping pages by ID, keeping the newer copy. Sort on date then ID for stable order when dates tie.
-- Place the newest message once after initial measurement. On prepend retain the top visible ID and pixel offset. Reserve media dimensions before decoding so loaded images cannot shift the viewport.
+- Place the newest message once after initial measurement. Show the loading sign until then: the messages are not drawn before they stand in their place. On prepend retain the top visible ID and pixel offset. Reserve media dimensions before decoding so loaded images cannot shift the viewport.
 - Follow [cursor rules](API.md#messages). Serialize loads. A replacement pane waits for unfinished work and retries the sentinel when idle. Track the failed direction. Otherwise an edge spinner can outlive the only request.
 - Start a search jump with `before_id=anchor+1`. If the hit ends the page, load newer context before centring it. Highlight the hit. Hold automatic newer paging until initial placement finishes. A missing hit falls back to the newest loaded row. Jump to Latest replaces the window with a fresh newest page so it cannot leave a gap.
 - Break runs on local day, service row, direction or sender ID change. Use sender name when the ID is absent. Show incoming names and avatars only at the start of group runs. Reserve the column for later rows. Keep outgoing on the trailing side. This follows the current iOS model, which excludes private chats and channels.
