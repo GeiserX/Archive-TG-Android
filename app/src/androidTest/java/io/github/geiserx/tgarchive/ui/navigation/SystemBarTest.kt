@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.WindowSize
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -27,8 +29,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ArchiveRepository
+import io.github.geiserx.tgarchive.api.Cursor
 import io.github.geiserx.tgarchive.api.model.ArchiveStats
 import io.github.geiserx.tgarchive.api.model.ChatsPage
+import io.github.geiserx.tgarchive.api.model.Message
 import io.github.geiserx.tgarchive.api.model.SearchChat
 import io.github.geiserx.tgarchive.api.model.SearchPage
 import io.github.geiserx.tgarchive.api.model.SearchResult
@@ -83,7 +87,7 @@ class SystemBarTest {
         chats = { ChatsPage((0..30).map { chat("c$it", forum = it == 0) }) },
         archivedCount = { 1 },
         topics = { (1L..30L).map { Topic(id = it, title = "Topic $it") } },
-        chat = { chat(it, forum = true) },
+        chat = { chat(it, forum = it == "c0") },
     )
     private val repo = object : ArchiveRepository by lists {
         override suspend fun search(query: String, limit: Int, offset: Int) = SearchPage(
@@ -91,6 +95,11 @@ class SystemBarTest {
             results = (1L..20L).map { SearchResult(it, Instant.EPOCH, text = "hit $it", chat = SearchChat("a", title = "Chat")) },
         )
         override suspend fun stats() = ArchiveStats(chats = 1)
+        override suspend fun messages(ref: String, limit: Int, cursor: Cursor, topicId: Long?) = MessagePage(
+            if (cursor == Cursor.Newest) (40L downTo 1L).map { Message(it, Instant.ofEpochSecond(it), text = "Message $it") }
+            else emptyList(),
+            0,
+        )
     }
 
     /** Every window below gets a bar of [BAR], a [keyboard] if any and no other inset, whatever the device has. */
@@ -184,6 +193,33 @@ class SystemBarTest {
         compose.onNodeWithTag(SearchTags.FIELD).performTextInput("hit")
         waitFor(hasTestTag(SearchTags.row("a", 1)))
         assertRunsUnderTheBar(SearchTags.LIST, hasTestTag(SearchTags.row("a", 20)), end = paneEnd())
+    }
+
+    @Test fun theMessagesAndTheArrowToTheNewest() {
+        shell(tablet)
+        tap(ChatListTags.row("c1"))
+        val newest = hasTestTag("message.40")
+        waitFor(newest)
+        compose.waitForIdle()
+        val end = bounds(ShellTags.DETAIL_PANE).bottom
+        assertEquals("the messages end with the window", end, bounds("thread.list").bottom, 1f)
+        val row = bottom(newest)
+        assertTrue("the newest ends at $row, the bar starts at ${end - BAR}", row <= end - BAR + 1 && row > end - 2 * BAR)
+        val arrow = hasContentDescription(compose.activity.getString(R.string.chat_jump_to_latest))
+        compose.onNode(arrow).assertDoesNotExist()
+
+        // Down until the newest message stands under the bar and nowhere else.
+        val list = compose.onNodeWithTag("thread.list")
+        fun top() = compose.onNode(newest).fetchSemanticsNode().positionInRoot.y
+        list.performTouchInput { down(center) }
+        var steps = 0
+        while (top() < end - BAR + 4 && steps++ < 200) list.performTouchInput { moveBy(Offset(0f, 8f)) }
+        list.performTouchInput { repeat(3) { advanceEventTime(100); move() }; up() }
+        compose.waitForIdle()
+        assertTrue("the newest message stands under the bar", top() in end - BAR..end)
+        waitFor(arrow)
+        val under = bottom(arrow)
+        assertTrue("the arrow ends at $under, the bar starts at ${end - BAR}", under <= end - BAR + 1)
     }
 
     /** The keyboard of a tablet on its side takes half of the window. */
