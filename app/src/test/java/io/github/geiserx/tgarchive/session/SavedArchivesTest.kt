@@ -564,6 +564,34 @@ class SavedArchivesTest {
         assertEquals(listOf(true, false), store.archives.value.map { it.needsSignIn(System.currentTimeMillis()) })
     }
 
+    @Test fun r6NoFormHidesADeletionThatHasToWorkFirst() = runBlocking {
+        val store = store()
+        store.restore()
+        store.sign(a)
+        store.add()
+        store.connect(b.base)
+        device.failSave = true
+        store.sessionEnded(store.open.generation)
+        assertTrue(store.phase.value is Phase.ClearFailed)
+        assertNull(store.adding.value)
+        device.failSave = false
+        store.signOut()
+        assertEquals(EndReason.ENDED, (store.phase.value as Phase.SignIn).reason)
+    }
+
+    @Test fun r16ASessionThatAnOpenServerMadeIsReleased() = runBlocking {
+        val store = store()
+        store.restore()
+        store.sign(a)
+        store.add()
+        store.connect(b.base)
+        b.instead = { if (it.path == "/api/auth/check") FakeArchive.json("""{"auth_required":false,"authenticated":false}""") else null }
+        store.signIn("reader", "p")
+        assertEquals(Role.ANONYMOUS, store.open.role)
+        assertEquals(listOf("reader-1"), b.logouts())
+        assertTrue(b.sessions.isEmpty())
+    }
+
     @Test fun r6AKillAtAnyPointOfAnAddOpensOneOfTheTwo() = runBlocking {
         val store = store()
         store.restore()

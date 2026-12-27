@@ -43,6 +43,8 @@ internal class FakeArchive(private val prefix: String = "/archive", server: Fake
     @Volatile var naming: (String) -> String? = { it }
     @Volatile var open = false
     @Volatile var noDownload = false
+    /** The title of its one chat, if it has one. */
+    @Volatile var chat: String? = null
     /** Answers instead of the archive when it returns something. */
     @Volatile var instead: (Request) -> MockResponse? = { null }
     private val made = AtomicInteger()
@@ -85,7 +87,13 @@ internal class FakeArchive(private val prefix: String = "/archive", server: Fake
                 cookie?.let(sessions::remove)
                 json("""{"success":true}""")
             }
-            else -> if (!open && who == null) MockResponse(401) else json("""{"chats":[],"total":0,"has_more":false}""")
+            else -> if (!open && who == null) MockResponse(401) else json(when (request.path) {
+                "/api/folders" -> """{"folders":[]}"""
+                "/api/archived/count" -> """{"count":0}"""
+                "/api/chats" -> """{"chats":[${chat?.let { """{"ref":"1","type":"private","title":"$it"}""" }.orEmpty()}],"total":${if (chat == null) 0 else 1},"has_more":false}"""
+                "/api/chats/1" -> """{"ref":"1","type":"private","title":"$chat"}"""
+                else -> "{}"
+            })
         }
     }
 

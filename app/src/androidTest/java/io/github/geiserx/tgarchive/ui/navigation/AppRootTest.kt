@@ -193,10 +193,19 @@ class AppRootTest {
         waitFor(RootTags.READY)
         compose.waitForIdle()
         assertEquals(listOf(true, false, true), pictures)
+        // R6: the add flow over an open archive hides like the forms do, and the archive shows again after it.
+        runBlocking { store.add() }
+        waitFor(RootTags.CONNECT)
+        compose.onNodeWithTag(RootTags.READY).assertDoesNotExist()
+        assertEquals(listOf(true, false, true, false), pictures)
+        runBlocking { store.cancelChange() }
+        waitFor(RootTags.READY)
+        compose.waitForIdle()
+        assertEquals(listOf(true, false, true, false, true), pictures)
         compose.onNodeWithTag(ShellTags.DEMO_EXIT).performClick()
         waitFor(RootTags.CONNECT)
         compose.waitForIdle()
-        assertEquals(listOf(true, false, true, false), pictures)
+        assertEquals(listOf(true, false, true, false, true, false), pictures)
     }
 
     @Test

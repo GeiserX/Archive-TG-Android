@@ -309,7 +309,11 @@
     <string name="archives_remove_message">Archive TG quita este archivo de chats de tu lista y borra lo que guarda sobre él en este dispositivo. En su servidor no cambia nada.</string>
     <string name="archives_sign_out_message">Archive TG pide a este servidor que cierre la sesión y borra el inicio de sesión de este dispositivo.</string>
     <string name="archives_others_stay">Tus otros archivos de chats siguen en este dispositivo.</string>
-    <string name="archives_sign_out_all_title">¿Cerrar la sesión de los %1$d archivos de chats?</string>
+    <plurals name="archives_sign_out_all_title">
+        <item quantity="one">¿Cerrar la sesión de %1$d archivo de chats?</item>
+        <item quantity="many">¿Cerrar la sesión de los %1$d archivos de chats?</item>
+        <item quantity="other">¿Cerrar la sesión de los %1$d archivos de chats?</item>
+    </plurals>
     <string name="archives_sign_out_all_message">Archive TG pide a cada servidor que cierre su sesión y borra de este dispositivo todos los inicios de sesión, la caché, las copias temporales de archivos y las direcciones y los nombres de usuario. Los archivos que guardaste en otro sitio se quedan donde los guardaste.</string>
     <string name="archives_unconfirmed">Estos servidores no confirmaron el cierre de sesión. La sesión puede seguir abierta allí hasta que caduque.</string>
 </resources>

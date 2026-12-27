@@ -309,7 +309,10 @@
     <string name="archives_remove_message">Archive TG takes this archive off your list and deletes what it keeps about it on this device. Nothing changes on its server.</string>
     <string name="archives_sign_out_message">Archive TG asks this server to end the session, and removes the login from this device.</string>
     <string name="archives_others_stay">Your other archives stay on this device.</string>
-    <string name="archives_sign_out_all_title">Sign out of all %1$d archives?</string>
+    <plurals name="archives_sign_out_all_title">
+        <item quantity="one">Sign out of %1$d archive?</item>
+        <item quantity="other">Sign out of all %1$d archives?</item>
+    </plurals>
     <string name="archives_sign_out_all_message">Archive TG asks each server to end its session, and removes every login, the cache, temporary file copies, and the server addresses and usernames from this device. Files you saved elsewhere stay where you saved them.</string>
     <string name="archives_unconfirmed">These servers didn\'t confirm the sign-out. The session may stay open there until it expires.</string>
 </resources>

@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.contentDescription
@@ -170,7 +171,7 @@ private fun ArchiveRow(archive: SavedArchive, text: ArchiveText, open: Boolean, 
         }
         Box {
             var expanded by remember { mutableStateOf(false) }
-            IconButton({ expanded = true }, Modifier.testTag(ArchivesTags.more(archive.id))) {
+            IconButton({ expanded = true }, Modifier.size(ArchiveDimens.minTouchTarget).testTag(ArchivesTags.more(archive.id))) {
                 Icon(
                     painterResource(R.drawable.ic_more), stringResource(R.string.archives_more, text.full),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -208,7 +209,7 @@ internal fun ArchiveQuestion(actions: ArchiveActions) {
         onDismissRequest = { actions.ask(null) },
         title = {
             Text(when (exit) {
-                R.string.archives_sign_out_all -> stringResource(R.string.archives_sign_out_all_title, actions.archives.size)
+                R.string.archives_sign_out_all -> pluralStringResource(R.plurals.archives_sign_out_all_title, actions.archives.size, actions.archives.size)
                 R.string.archives_remove -> stringResource(R.string.archives_remove_title, text?.host.orEmpty())
                 R.string.settings_disconnect -> stringResource(R.string.settings_disconnect_confirm_title, text?.host.orEmpty())
                 else -> stringResource(R.string.settings_sign_out_confirm_title, text?.host.orEmpty())

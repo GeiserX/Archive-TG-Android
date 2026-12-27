@@ -766,7 +766,8 @@ class SessionStore internal constructor(
                 stillWanted(number)
                 withContext(NonCancellable) {
                     commit(fresh, form.entry, username)
-                    kept = true
+                    // A server that is open to all by now also made a session, and nothing uses that one.
+                    kept = fresh.cookie != null
                 }
             }
         } catch (error: ArchiveException) {
@@ -1044,7 +1045,8 @@ class SessionStore internal constructor(
                 next = if (blocks) Phase.ClearFailed(form) else form
             }
             current.value = next
-            checkLimit()
+            // Nothing new starts before the deletion works, so no form may stand over its retry.
+            if (next is Phase.ClearFailed) closeForms() else checkLimit()
             wipe(session, api) {
                 if (!asks || release(api)) return@wipe
                 // Said at once: a deletion that still runs has its own notice.

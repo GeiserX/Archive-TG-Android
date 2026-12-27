@@ -1,0 +1,323 @@
+package io.github.geiserx.tgarchive.feature.archives
+
+import android.app.Activity
+import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import io.github.geiserx.tgarchive.AppContainer
+import io.github.geiserx.tgarchive.MainActivity
+import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.TGArchiveApp
+import io.github.geiserx.tgarchive.demo.DemoArchiveRepository
+import io.github.geiserx.tgarchive.feature.chats.ChatListTags
+import io.github.geiserx.tgarchive.feature.settings.SettingsTags
+import io.github.geiserx.tgarchive.session.FakeArchive
+import io.github.geiserx.tgarchive.session.MemoryVault
+import io.github.geiserx.tgarchive.session.Phase
+import io.github.geiserx.tgarchive.session.SessionStore
+import io.github.geiserx.tgarchive.ui.navigation.RootTags
+import io.github.geiserx.tgarchive.ui.navigation.ShellTags
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The whole app with several archives, against servers on this device. Rule numbers are those of the shared design. */
+@RunWith(AndroidJUnit4::class)
+class ArchivesFlowTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val app = ApplicationProvider.getApplicationContext<TGArchiveApp>()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val vault = MemoryVault()
+    private val one = FakeArchive().apply { chat = "Chat of one" }
+    private val two = FakeArchive().apply { chat = "Chat of two" }
+    private lateinit var store: SessionStore
+    private lateinit var original: AppContainer
+
+    @Before fun swapContainer() {
+        original = app.container
+        useStore(vault)
+    }
+
+    private fun useStore(vault: MemoryVault) {
+        store = SessionStore(vault, scope, DemoArchiveRepository.factory(app), { _, _ -> }, null)
+        app.container = AppContainer(app, storeOverride = store)
+    }
+
+    @After fun restore() {
+        finishAll()
+        app.container = original
+        scope.cancel()
+        one.close()
+        two.close()
+    }
+
+    private fun finishAll() {
+        instrumentation.runOnMainSync {
+            for (stage in Stage.entries) {
+                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(stage).toList().forEach(Activity::finish)
+            }
+        }
+        instrumentation.waitForIdleSync()
+    }
+
+    private fun start(): Activity = instrumentation.startActivitySync(
+        Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+    )
+
+    private fun resumed(): Activity {
+        var activity: Activity? = null
+        instrumentation.runOnMainSync {
+            activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single()
+        }
+        return checkNotNull(activity)
+    }
+
+    private fun rotate() {
+        val activity = resumed()
+        instrumentation.runOnMainSync { activity.recreate() }
+        instrumentation.waitForIdleSync()
+        assertTrue(activity.isDestroyed)
+    }
+
+    private fun text(id: Int, vararg args: Any) = resumed().getString(id, *args)
+    private fun waitFor(tag: String) = compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForText(text: String) = compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun gone(text: String) = compose.onNodeWithText(text).assertDoesNotExist()
+    private fun tap(tag: String) = compose.onNodeWithTag(tag).performClick()
+    private fun open() = (store.phase.value as Phase.Ready).session.login
+
+    private fun settings(tag: String) {
+        compose.onNodeWithTag(SettingsTags.LIST).performScrollToNode(hasTestTag(tag))
+        compose.waitForIdle()
+    }
+
+    /** Both are saved, and [two] is open. */
+    private fun both(): Pair<String, String> = runBlocking {
+        store.restore()
+        val ids = listOf(one, two).map { archive ->
+            store.add()
+            store.connect(archive.base)
+            store.signIn("reader", "p")
+            checkNotNull(open())
+        }
+        ids[0] to ids[1]
+    }
+
+    @Test fun r6AddingAnArchiveFromSettingsOpensItAndKeepsTheOther() {
+        runBlocking { store.restore(); store.connect(one.base); store.signIn("reader", "p") }
+        val first = open()
+        start()
+        waitForText("Chat of one")
+        compose.onNodeWithTag(ArchivesTags.SWITCHER).assertDoesNotExist()
+        tap(ShellTags.TAB_SETTINGS)
+        settings(ArchivesTags.ADD)
+        tap(ArchivesTags.ADD)
+        waitFor("connect.address")
+        compose.onNodeWithTag(RootTags.READY).assertDoesNotExist()
+        compose.onNodeWithTag("connect.demo").assertDoesNotExist()
+        compose.onNodeWithTag("connect.address").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
+        compose.onNodeWithTag("connect.address").performTextInput(two.base)
+        compose.onNodeWithTag("connect.submit").performScrollTo().performClick()
+        waitFor("signin.username")
+        compose.onNodeWithTag("signin.username").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
+        assertEquals("the first one is still open", first, open())
+        compose.onNodeWithTag("signin.username").performTextInput("reader")
+        compose.onNodeWithTag("signin.password").performTextInput("p")
+        compose.onNodeWithTag("signin.submit").performClick()
+        waitForText("Chat of two")
+        gone("Chat of one")
+        waitFor(ArchivesTags.SWITCHER)
+        assertEquals(2, vault.records.size)
+        assertTrue(one.logouts().isEmpty())
+    }
+
+    @Test fun r6ACancelledAddComesBackToTheSamePlaceAndForgetsWhatWasTyped() {
+        both()
+        start()
+        waitForText("Chat of two")
+        tap(ShellTags.TAB_SETTINGS)
+        settings(ArchivesTags.ADD)
+        tap(ArchivesTags.ADD)
+        waitFor("connect.address")
+        compose.onNodeWithTag("connect.address").performTextInput("https://secret.example")
+        rotate()
+        waitFor("connect.address")
+        compose.onNodeWithTag("connect.address").assertTextContains("https://secret.example")
+        compose.onNodeWithTag("connect.cancel").performScrollTo().performClick()
+        waitFor(SettingsTags.LIST)
+        compose.onNodeWithTag(ArchivesTags.ADD).assertIsDisplayed().performClick()
+        waitFor("connect.address")
+        compose.onNodeWithTag("connect.address").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
+        // Back does what Cancel does.
+        val activity = resumed()
+        instrumentation.runOnMainSync { (activity as MainActivity).onBackPressedDispatcher.onBackPressed() }
+        waitFor(SettingsTags.LIST)
+        assertTrue(two.logouts().isEmpty() && one.logouts().isEmpty())
+    }
+
+    @Test fun r3TheSwitcherSaysWhatIsOpenAndSwitchesInTwoTaps() {
+        val (first, second) = both()
+        start()
+        waitForText("Chat of two")
+        val switcher = compose.onNodeWithTag(ArchivesTags.SWITCHER)
+        val said = text(R.string.archives_switcher, "${two.address.name}, reader · ${text(R.string.settings_role_viewer)}")
+        switcher.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(said)))
+        switcher.performClick()
+        compose.onNodeWithTag(ArchivesTags.choice(second)).assertIsSelected()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, text(R.string.archives_open)))
+        tap(ArchivesTags.choice(first))
+        waitForText("Chat of one")
+        gone("Chat of two")
+        assertEquals(first, open())
+        assertTrue(one.logouts().isEmpty() && two.logouts().isEmpty())
+    }
+
+    @Test fun r3ASwitchFromAnOpenChatStartsAtTheChatList() {
+        val (first, second) = both()
+        start()
+        waitForText("Chat of two")
+        tap(ChatListTags.row("1"))
+        compose.waitUntil(10_000) { two.paths().any { it.startsWith("/api/chats/1") } }
+        runBlocking { store.open(first) }
+        waitForText("Chat of one")
+        waitFor(ArchivesTags.SWITCHER)
+        runBlocking { store.open(second) }
+        waitForText("Chat of two")
+        compose.onNodeWithTag(ArchivesTags.SWITCHER).assertIsDisplayed()
+    }
+
+    @Test fun r8SigningOutAnotherRowNamesItAndLeavesTheOpenOne() {
+        val (first, second) = both()
+        start()
+        waitForText("Chat of two")
+        tap(ShellTags.TAB_SETTINGS)
+        settings(ArchivesTags.more(first))
+        tap(ArchivesTags.more(first))
+        tap(ArchivesTags.end(first))
+        compose.onNodeWithText(text(R.string.settings_sign_out_confirm_title, one.address.name)).assertIsDisplayed()
+        compose.onNode(hasText(text(R.string.archives_others_stay), substring = true)).assertIsDisplayed()
+        rotate()
+        waitFor(ArchivesTags.CONFIRM)
+        tap(ArchivesTags.CONFIRM)
+        compose.waitUntil(10_000) { one.logouts().isNotEmpty() }
+        assertEquals(second, open())
+        assertEquals(setOf(second), vault.records.keys)
+        assertTrue(two.logouts().isEmpty())
+        compose.onNodeWithTag(ArchivesTags.row(first)).assertDoesNotExist()
+    }
+
+    @Test fun r8SigningOutTheOpenOneShowsTheListAlsoAfterARelaunch() {
+        val (first, _) = both()
+        start()
+        waitForText("Chat of two")
+        tap(ShellTags.TAB_SETTINGS)
+        settings(SettingsTags.EXIT)
+        tap(SettingsTags.EXIT)
+        compose.onNode(hasText(text(R.string.archives_others_stay), substring = true)).assertIsDisplayed()
+        tap(SettingsTags.CONFIRM)
+        waitFor(RootTags.CHOOSE)
+        compose.onNodeWithText(text(R.string.archives_title)).assertIsDisplayed()
+        compose.onNodeWithTag(ArchivesTags.ALL).assertDoesNotExist()
+        finishAll()
+        useStore(MemoryVault(vault.disk()))
+        start()
+        waitFor(RootTags.CHOOSE)
+        tap(ArchivesTags.row(first))
+        waitForText("Chat of one")
+    }
+
+    @Test fun r9SignOutOfAllAsksOnceWithTheNumberAndNamesTheServersThatStayedSilent() {
+        both()
+        one.instead = { if (it.path == "/api/logout") FakeArchive.json("", 503) else null }
+        start()
+        waitForText("Chat of two")
+        tap(ShellTags.TAB_SETTINGS)
+        settings(ArchivesTags.ALL)
+        tap(ArchivesTags.ALL)
+        compose.onNodeWithText(resumed().resources.getQuantityString(R.plurals.archives_sign_out_all_title, 2, 2)).assertIsDisplayed()
+        tap(ArchivesTags.CONFIRM)
+        waitFor(RootTags.UNCONFIRMED)
+        compose.onNode(hasText(one.address.name, substring = true)).assertIsDisplayed()
+        assertFalse(store.unconfirmed.value.contains(two.address.name))
+        compose.onNodeWithText(text(R.string.chat_unavailable_ok)).performClick()
+        waitFor(RootTags.CONNECT)
+        compose.onNodeWithTag(RootTags.UNCONFIRMED).assertDoesNotExist()
+        assertTrue(vault.records.isEmpty())
+    }
+
+    @Test fun r5AnEndedArchiveSaysSoAndItsFormOffersTheOthers() {
+        val (first, second) = both()
+        start()
+        waitForText("Chat of two")
+        runBlocking { store.sessionEnded((store.phase.value as Phase.Ready).session.generation) }
+        waitFor(RootTags.SIGN_IN)
+        compose.onNodeWithText(text(R.string.api_error_unauthorized)).assertExists()
+        compose.onNodeWithTag(ArchivesTags.row(second)).assertDoesNotExist()
+        compose.onNodeWithTag(ArchivesTags.row(first)).performScrollTo().performClick()
+        waitForText("Chat of one")
+        // Its mark stays, and a tap on it opens its sign-in over what is open.
+        tap(ArchivesTags.SWITCHER)
+        compose.onNodeWithTag(ArchivesTags.choice(second))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, text(R.string.archives_sign_in_again)))
+            .performClick()
+        waitFor("signin.username")
+        assertEquals(first, open())
+        compose.onNodeWithTag("signin.cancel").performScrollTo().performClick()
+        waitForText("Chat of one")
+    }
+
+    @Test fun r5AShareLinkThatIsOverOpensTheLinkSideAndCanBeRemoved() {
+        runBlocking {
+            store.restore()
+            store.connect(one.base)
+            store.signIn("reader", "p")
+            store.add()
+            store.connect(two.base)
+            store.signInWithToken("demo")
+        }
+        val link = checkNotNull(open())
+        start()
+        waitForText("Chat of two")
+        runBlocking { store.sessionEnded((store.phase.value as Phase.Ready).session.generation) }
+        waitFor("signin.token")
+        compose.onNodeWithTag("signin.linkTab").assertIsSelected()
+        compose.onNodeWithTag("signin.remove").performScrollTo().performClick()
+        waitFor(ArchivesTags.CONFIRM)
+        tap(ArchivesTags.CONFIRM)
+        waitFor(RootTags.CHOOSE)
+        assertFalse(link in vault.records)
+    }
+}
