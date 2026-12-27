@@ -180,8 +180,8 @@ class ArchiveListTest {
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
-        val layout = layouts.single()
-        assertFalse("$text is cut off", layout.hasVisualOverflow || layout.isLineEllipsized(0))
+        // Not hasVisualOverflow: with a limit on the width it is also true for a text that fits.
+        assertFalse("$text is cut off", layouts.single().isLineEllipsized(0))
     }
 
     private fun twoOf(first: String, second: String) {
