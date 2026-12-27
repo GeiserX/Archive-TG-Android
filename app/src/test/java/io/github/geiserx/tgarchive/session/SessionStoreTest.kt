@@ -55,6 +55,7 @@ class SessionStoreTest {
 
     private fun next() = checkNotNull(server.takeRequest(3, TimeUnit.SECONDS))
     private fun SessionStore.ready() = (phase.value as Phase.Ready).session
+    private fun SessionStore.lastUsername(address: String = base) = lastUsername(ServerAddress.parse(address))
     private fun SessionStore.form() = phase.value as Phase.SignIn
 
     private suspend fun fails(expected: ApiError, action: suspend () -> Unit) {
@@ -86,7 +87,7 @@ class SessionStoreTest {
         assertEquals(Role.VIEWER, session.role)
         assertFalse(session.noDownload)
         assertEquals("fixture", vault.saved?.value)
-        assertEquals("reader", store.lastUsername)
+        assertEquals("reader", store.lastUsername())
         store.clearCache()
         assertNotNull(vault.saved)
         reply("""{"success":true}""")
@@ -996,14 +997,15 @@ class SessionStoreTest {
         store.signOut()
         val failed = store.phase.value as Phase.ClearFailed
         assertTrue(failed.next is Phase.SignIn)
-        assertNotNull(vault.saved)
+        assertEquals("the record is still there", 1, vault.records.size)
+        assertNull("and it opens nothing", vault.saved)
         // A retry that fails again keeps the blocking state.
         store.signOut()
         assertTrue(store.phase.value is Phase.ClearFailed)
         vault.failClear = false
         store.signOut()
         assertTrue(store.phase.value is Phase.SignIn)
-        assertNull(vault.saved)
+        assertTrue(vault.records.isEmpty())
         // A relaunch finds no login to bring back.
         val relaunched = store(this)
         relaunched.restore()
@@ -1018,13 +1020,13 @@ class SessionStoreTest {
         reply(signedIn)
         store.signIn("reader", "p")
         val generation = store.ready().generation
-        vault.failClear = true
+        vault.failSave = true
         // The automatic path runs from an application coroutine: it must not throw.
         store.sessionEnded(generation)
         val failed = store.phase.value as Phase.ClearFailed
         assertEquals(EndReason.ENDED, (failed.next as Phase.SignIn).reason)
         assertNotNull(vault.saved)
-        vault.failClear = false
+        vault.failSave = false
         store.signOut()
         assertEquals(EndReason.ENDED, store.form().reason)
         assertNull(vault.saved)
@@ -1039,11 +1041,12 @@ class SessionStoreTest {
         store.signIn("reader", "p")
         vault.failClear = true
         reply("""{"success":true}""")
+        store.signOut()
+        assertTrue(store.phase.value is Phase.ClearFailed)
         val before = server.requestCount
         store.connect(base)
         assertTrue(store.phase.value is Phase.ClearFailed)
-        // The logout went out; no probe of a new server while the old login is still on disk.
-        assertEquals(before + 1, server.requestCount)
+        assertEquals("no probe of a new server while the old login is still on disk", before, server.requestCount)
         vault.failClear = false
     }
 
@@ -1057,14 +1060,14 @@ class SessionStoreTest {
         assertEquals("the port is not the usual one", "${server.hostName}:${server.port}", store.ready().host)
         reply("""{"success":true}""")
         store.signOut()
-        assertEquals("reader", store.lastUsername)
+        assertEquals("reader", store.lastUsername())
 
         reply(signedOut)
         store.connect(server.url("/other").toString())
-        assertNull("another server's username", store.lastUsername)
+        assertNull("another server's username", store.lastUsername(server.url("/other").toString()))
         reply(signedOut)
         store.connect(base)
-        assertEquals("reader", store.lastUsername)
+        assertEquals("reader", store.lastUsername())
     }
 
     @Test fun aFewServersKeepTheirUsernames() {
@@ -1077,33 +1080,5 @@ class SessionStoreTest {
         assertEquals("u3", back.username)
         assertEquals("the one used last stays longest", listOf("s4", "s5", "s6", "s7"), back.others.keys.toList())
         assertEquals("u3", back.at("s3").username)
-    }
-
-    private class MemoryVault : SessionVault {
-        var saved: StoredSession? = null
-        var last = Hints()
-        var failClear = false
-        var failLoad = false
-        var failSave = false
-        var failedSaves = 0
-        var onClear: () -> Unit = {}
-        override suspend fun load(): StoredSession? {
-            if (failLoad) throw ArchiveException(ApiError.Storage)
-            return saved
-        }
-        override suspend fun save(session: StoredSession) {
-            if (failSave) {
-                failedSaves++
-                throw ArchiveException(ApiError.Storage)
-            }
-            saved = session
-        }
-        override suspend fun clear() {
-            onClear()
-            if (failClear) throw ArchiveException(ApiError.Storage)
-            saved = null
-        }
-        override suspend fun hints() = last
-        override suspend fun remember(hints: Hints) { last = hints }
     }
 }

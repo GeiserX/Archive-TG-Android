@@ -9,6 +9,7 @@ import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.api.model.ArchiveStats
 import io.github.geiserx.tgarchive.api.showingRetry
 import io.github.geiserx.tgarchive.session.Role
+import io.github.geiserx.tgarchive.session.SavedArchives
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionActions
 import kotlinx.coroutines.CancellationException
@@ -61,6 +62,7 @@ enum class ExitAction(@param:StringRes val label: Int, val confirms: Boolean) {
 class SettingsViewModel(
     private val session: Session,
     private val actions: SessionActions,
+    private val archives: SavedArchives? = null,
     private val cacheSize: suspend () -> Long?,
 ) : ViewModel() {
     private val current = MutableStateFlow(SettingsState())
@@ -120,13 +122,17 @@ class SettingsViewModel(
         }
     }
 
-    /** Sign Out, Disconnect or Exit Demo. The session store decides where the app goes next. */
+    /**
+     * Sign Out, Disconnect or Exit Demo. The session store decides where the app goes next. It ends the archive this page
+     * is about, and never one that was opened since.
+     */
     fun leave() {
         if (current.value.leaving) return
         current.update { it.copy(leaving = true) }
         viewModelScope.launch {
             try {
-                actions.signOut()
+                if (archives != null && session.login != null) archives.signOut(session.login)
+                else actions.signOut(session.generation)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: ArchiveException) {
@@ -153,8 +159,10 @@ class SettingsViewModel(
         }
 
         /** The account name beside the role: owners and viewers only. A share link's label is in its role. */
-        fun accountName(session: Session): String? = when (session.role) {
-            Role.MASTER, Role.VIEWER -> session.username?.trim()?.takeIf { it.isNotEmpty() }
+        fun accountName(session: Session): String? = accountName(session.role, session.username)
+
+        fun accountName(role: Role, username: String?): String? = when (role) {
+            Role.MASTER, Role.VIEWER -> username?.trim()?.takeIf { it.isNotEmpty() }
             Role.TOKEN, Role.ANONYMOUS -> null
         }
 

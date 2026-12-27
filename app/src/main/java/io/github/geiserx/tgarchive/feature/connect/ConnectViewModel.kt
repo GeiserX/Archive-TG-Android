@@ -11,6 +11,7 @@ import io.github.geiserx.tgarchive.session.SessionActions
 import java.net.InetAddress
 import java.net.UnknownHostException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
@@ -29,6 +30,7 @@ class ConnectViewModel(
     // A lookup can outlive the activity that started it. Let the current form launch the prompt.
     var permissionPending by mutableStateOf(false)
     private var link by mutableStateOf<String?>(null)
+    private var job: Job? = null
 
     /** The form holds a share link, so Continue goes on with it. */
     val hasLink: Boolean get() = link != null
@@ -99,6 +101,9 @@ class ConnectViewModel(
         false
     }
 
+    /** Ends a request that runs. A login it made already is released by the session store. */
+    fun stop() { job?.cancel() }
+
     fun perform(action: suspend () -> Unit) = runBusy {
         action()
         link = null
@@ -109,7 +114,7 @@ class ConnectViewModel(
         busy = true
         val retry = error != null
         error = null
-        viewModelScope.launch {
+        job = viewModelScope.launch {
             try {
                 showingRetry(retry) { action() }
             } catch (failure: ArchiveException) {

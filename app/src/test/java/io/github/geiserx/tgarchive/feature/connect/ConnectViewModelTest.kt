@@ -107,7 +107,7 @@ class ConnectViewModelTest {
         override suspend fun signInWithToken(token: String) = error("unused")
         override suspend fun startDemo() = error("unused")
         override suspend fun restore() = error("unused")
-        override suspend fun signOut() = error("unused")
+        override suspend fun signOut(generation: Long?) = error("unused")
         override suspend fun sessionEnded(generation: Long) = error("unused")
         override suspend fun clearCache() = error("unused")
     }

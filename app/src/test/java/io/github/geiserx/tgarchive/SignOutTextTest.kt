@@ -13,10 +13,11 @@ class SignOutTextTest {
     }
 
     @Test fun signOutTextsSayOnlyWhatTheAppKnows() {
-        val asks = mapOf("values" to Regex("asks (your|the) server"), "values-es" to Regex("(le pide|pide a tu servidor)"))
+        val asks = mapOf("values" to Regex("asks (your|its|this|each) server"), "values-es" to Regex("pide a (tu|su|este|cada) servidor"))
         val claims = Regex("reached|stays open|contactar|sigue abierta")
         for ((folder, ask) in asks) {
-            for (name in listOf("signin_footer_one_session", "settings_sign_out_confirm_message")) {
+            for (name in listOf("signin_footer_session", "settings_sign_out_confirm_message",
+                "settings_sign_out_link_confirm_message", "archives_sign_out_message", "archives_sign_out_all_message")) {
                 assertTrue("$folder/$name", ask.containsMatchIn(text(folder, name)))
             }
             assertFalse(folder, claims.containsMatchIn(text(folder, "signin_notice_local_sign_out")))

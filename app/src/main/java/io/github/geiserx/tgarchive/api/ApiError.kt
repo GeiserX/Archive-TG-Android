@@ -39,6 +39,9 @@ sealed interface ApiError {
 
     /** Cached pictures of an ended session could not be deleted. */
     data object CacheKept : ApiError
+
+    /** The record of a login the reader signed out could not be deleted. It never opens again. */
+    data object LoginKept : ApiError
     data class Http(val status: Int) : ApiError
 }
 
@@ -46,7 +49,7 @@ sealed interface ApiError {
 val ApiError.canRetry: Boolean
     get() = when (this) {
         ApiError.Offline, ApiError.Timeout, ApiError.NoHttps, ApiError.DatabaseUnavailable,
-        ApiError.Decoding, ApiError.Storage, ApiError.CacheKept, ApiError.LocalNetworkDenied -> true
+        ApiError.Decoding, ApiError.Storage, ApiError.CacheKept, ApiError.LoginKept, ApiError.LocalNetworkDenied -> true
         // 408: the server gave up on a slow request.
         is ApiError.Http -> status >= 500 || status == 408
         is ApiError.TooManyRequests -> true

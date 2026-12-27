@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.feature.signin
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -37,6 +38,11 @@ import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import kotlinx.coroutines.launch
 
+/**
+ * [adds]: the form stands over what is open, so Cancel and Back return there. It knows no username then, unless a saved
+ * login has to sign in again. [saved] stands below the form: the other archives. [onRemove] takes a share link that is
+ * over out of the list.
+ */
 @Composable
 fun SignInScreen(
     store: SessionStore,
@@ -44,14 +50,19 @@ fun SignInScreen(
     modifier: Modifier = Modifier,
     incomingLink: String? = null,
     onLinkConsumed: () -> Unit = {},
+    adds: Boolean = false,
+    onRemove: (SavedArchive) -> Unit = {},
+    saved: @Composable () -> Unit = {},
 ) {
     val model: SignInViewModel = viewModel()
     val limited by store.rateLimited.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     key(phase.form) {
-        model.bind(phase, store.lastUsername)
+        model.bind(phase, if (adds) null else store.lastUsername(phase.server))
         LaunchedEffect(incomingLink, model.busy) {
-            if (incomingLink == null || model.busy) return@LaunchedEffect
+            if (incomingLink == null) return@LaunchedEffect
+            // A newer link takes the place of a sign-in that runs, as soon as that one ended.
+            if (model.busy) return@LaunchedEffect model.stop()
             if (ServerAddress.parse(incomingLink).url == phase.server.url) {
                 model.open(incomingLink)
                 onLinkConsumed()
@@ -60,7 +71,14 @@ fun SignInScreen(
                 store.changeServer()
             }
         }
-        SignInForm(model, phase, store, limited, modifier) {
+        val cancel: (() -> Unit)? = if (adds) {
+            {
+                model.stop()
+                scope.launch { store.cancelChange() }
+            }
+        } else null
+        BackHandler(enabled = cancel != null) { cancel?.invoke() }
+        SignInForm(model, phase, store, limited, modifier, cancel, onRemove, saved) {
             scope.launch { store.changeServer() }
         }
     }
@@ -73,6 +91,9 @@ internal fun SignInForm(
     actions: SessionActions,
     limited: Boolean,
     modifier: Modifier = Modifier,
+    cancel: (() -> Unit)? = null,
+    onRemove: (SavedArchive) -> Unit = {},
+    saved: @Composable () -> Unit = {},
     changeServer: () -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -184,10 +205,19 @@ internal fun SignInForm(
                         PasswordHelp(Modifier.bringIntoViewRequester(help))
                     }
                 }
+                phase.entry?.takeIf { it.role == Role.TOKEN }?.let { link ->
+                    TextButton({ onRemove(link) }, Modifier.heightIn(min = 48.dp).testTag("signin.remove"), enabled = !model.busy) {
+                        Text(stringResource(R.string.archives_remove_this))
+                    }
+                }
                 Text(
-                    stringResource(R.string.signin_footer_one_session), Modifier.padding(horizontal = 4.dp),
+                    stringResource(R.string.signin_footer_session), Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodySmall, color = muted,
                 )
+                saved()
+                if (cancel != null) TextButton(cancel, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("signin.cancel")) {
+                    Text(stringResource(R.string.common_cancel))
+                }
             }
             Button(submit, Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 48.dp).testTag("signin.submit"),
                 enabled = model.canSubmit(limited)) {

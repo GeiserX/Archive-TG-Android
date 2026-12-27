@@ -58,7 +58,7 @@ private class CountingActions : SessionActions {
     override suspend fun signIn(username: String, password: String) = Unit
     override suspend fun signInWithToken(token: String) = Unit
     override suspend fun startDemo() = Unit
-    override suspend fun signOut() { signOuts.incrementAndGet() }
+    override suspend fun signOut(generation: Long?) { signOuts.incrementAndGet() }
     override suspend fun sessionEnded(generation: Long) = Unit
     override suspend fun clearCache() { clears.incrementAndGet() }
 }
@@ -292,7 +292,7 @@ class SettingsScreenTest {
         val calls = content(session(), SettingsState(loading = false))
         scrollTo(SettingsTags.EXIT)
         compose.onNodeWithTag(SettingsTags.EXIT).assertTextContains(text(R.string.settings_sign_out)).performClick()
-        compose.onNodeWithText(text(R.string.settings_sign_out_confirm_title)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.settings_sign_out_confirm_title, "archive.example")).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.common_cancel)).performClick()
         compose.runOnIdle { assertEquals(0, calls.leaves) }
         compose.onNodeWithTag(SettingsTags.EXIT).performClick()
@@ -305,7 +305,7 @@ class SettingsScreenTest {
         compose.onNodeWithTag(SettingsTags.SIGNED_IN_AS).assertTextContains(text(R.string.settings_role_anonymous))
         scrollTo(SettingsTags.EXIT)
         compose.onNodeWithTag(SettingsTags.EXIT).assertTextContains(text(R.string.settings_disconnect)).performClick()
-        compose.onNodeWithText(text(R.string.settings_disconnect_confirm_title)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.settings_disconnect_confirm_title, "archive.example")).assertIsDisplayed()
         compose.onNodeWithTag(SettingsTags.CONFIRM).performClick()
         compose.runOnIdle { assertEquals(1, calls.leaves) }
     }

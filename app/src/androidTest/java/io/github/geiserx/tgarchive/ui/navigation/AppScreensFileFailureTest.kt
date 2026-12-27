@@ -143,7 +143,7 @@ internal object NoActions : SessionActions {
     override suspend fun signIn(username: String, password: String) = Unit
     override suspend fun signInWithToken(token: String) = Unit
     override suspend fun startDemo() = Unit
-    override suspend fun signOut() = Unit
+    override suspend fun signOut(generation: Long?) = Unit
     override suspend fun sessionEnded(generation: Long) = Unit
     override suspend fun clearCache() = Unit
 }

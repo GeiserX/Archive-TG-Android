@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,12 +23,11 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import io.github.geiserx.tgarchive.demo.DemoArchiveRepository
 import io.github.geiserx.tgarchive.feature.chats.ChatListTags
-import io.github.geiserx.tgarchive.feature.settings.SettingsViewModel
 import io.github.geiserx.tgarchive.session.EndReason
 import io.github.geiserx.tgarchive.session.Hints
+import io.github.geiserx.tgarchive.session.MemoryVault
 import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.SessionStore
-import io.github.geiserx.tgarchive.session.SessionVault
 import io.github.geiserx.tgarchive.session.StoredSession
 import io.github.geiserx.tgarchive.ui.navigation.RootTags
 import java.util.concurrent.CountDownLatch
@@ -60,20 +60,13 @@ class ShareLinkArrivalTest {
     private val app = ApplicationProvider.getApplicationContext<TGArchiveApp>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var saved: StoredSession? = null
+    private val vault = MemoryVault()
     private lateinit var store: SessionStore
     private lateinit var original: AppContainer
 
     @Before
     fun swapContainer() {
         original = app.container
-        val vault = object : SessionVault {
-            override suspend fun load() = saved
-            override suspend fun save(session: StoredSession) = Unit
-            override suspend fun clear() { saved = null }
-            override suspend fun hints() = if (saved == null) Hints() else Hints("https://archive.example", "reader")
-            override suspend fun remember(hints: Hints) = Unit
-        }
         store = SessionStore(vault, scope, DemoArchiveRepository.factory(app), { _, _ -> }, null)
         app.container = AppContainer(app, storeOverride = store)
     }
@@ -92,7 +85,8 @@ class ShareLinkArrivalTest {
 
     /** The app was signed in once, and the login ended: it starts at Sign In. */
     private fun signedOut() {
-        saved = StoredSession("https://archive.example", "reader", "VIEWER", true, "fixture", 1, false, "/")
+        vault.last = Hints("https://archive.example", "reader")
+        vault.saved = StoredSession("https://archive.example", "reader", "VIEWER", true, "fixture", 1, false, "/")
     }
 
     private fun send(text: String) = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -151,21 +145,23 @@ class ShareLinkArrivalTest {
     }
 
     @Test
-    fun signedInTheReaderHearsWhatTheLinkNeedsAndItWaits() {
+    fun r12WithAnArchiveOpenTheLinkLeadsIntoTheAddFlowAndTheArchiveStays() {
         start(Intent(Intent.ACTION_MAIN))
         waitFor(RootTags.CONNECT)
         runBlocking { store.startDemo() }
         waitFor(RootTags.READY)
         val session = (store.phase.value as Phase.Ready).session
         app.startActivity(send(LINK).setClass(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        noticeSays(app.getString(R.string.share_link_signed_in, app.getString(SettingsViewModel.exitAction(session).label)))
-        assertEquals("nobody is signed out", session, (store.phase.value as Phase.Ready).session)
-        closeNotice()
-        compose.waitForIdle()
-        compose.onNodeWithTag(RootTags.SHARE_LINK).assertDoesNotExist()
-        runBlocking { store.signOut() }
         waitFor("connect.linkReady")
         compose.onNodeWithTag("connect.address").assertTextContains("archive.example", substring = true)
+        assertEquals("nobody is signed out", session, (store.phase.value as Phase.Ready).session)
+        compose.onNodeWithTag("connect.cancel").performScrollTo().performClick()
+        waitFor(RootTags.READY)
+        assertEquals(session, (store.phase.value as Phase.Ready).session)
+        // What the link put into the form went with it.
+        runBlocking { store.add() }
+        waitFor("connect.address")
+        compose.onNodeWithTag("connect.linkReady").assertDoesNotExist()
     }
 
     /** Sign In shows while the server still thinks about the sign-out. Its late failure must not empty the form. */
@@ -199,10 +195,9 @@ class ShareLinkArrivalTest {
                 store.signIn("reader", "p")
             }
             waitFor(RootTags.READY)
-            app.startActivity(send(link).setClass(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            waitFor(RootTags.SHARE_LINK)
-            closeNotice()
             scope.launch { store.signOut() }
+            waitFor(RootTags.SIGN_IN)
+            app.startActivity(send(link).setClass(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             waitFor("signin.token")
             compose.onNodeWithTag("signin.token").assertTextContains(link)
             fail.countDown()
@@ -232,9 +227,10 @@ class ShareLinkArrivalTest {
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK,
                 ),
             )
-            waitFor(RootTags.SHARE_LINK)
-            closeNotice()
-            compose.waitForIdle()
+            waitFor("connect.linkReady")
+            compose.onNodeWithTag("connect.address").assertIsNotFocused()
+            runBlocking { store.cancelChange() }
+            waitFor(ChatListTags.SEARCH)
         }
         assertEquals(before, recents.appTasks.size)
         compose.onNodeWithTag(ChatListTags.SEARCH).assertIsNotFocused()

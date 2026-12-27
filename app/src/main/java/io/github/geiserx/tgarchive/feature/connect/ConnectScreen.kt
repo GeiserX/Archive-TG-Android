@@ -41,6 +41,7 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.shared.FormCard
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
+import kotlinx.coroutines.launch
 
 internal fun Context.pastedText(): String? {
     val clip = getSystemService(ClipboardManager::class.java)?.primaryClip ?: return null
@@ -48,26 +49,37 @@ internal fun Context.pastedText(): String? {
         .firstOrNull { it.isNotEmpty() }
 }
 
+/**
+ * [adds]: the form adds an archive, over what is open. It starts empty then, and offers no demo. [saved] stands below
+ * the form: the other archives.
+ */
 @Composable
 fun ConnectScreen(
     store: SessionStore,
     modifier: Modifier = Modifier,
     incomingLink: String? = null,
     onLinkConsumed: () -> Unit = {},
+    adds: Boolean = false,
+    saved: @Composable () -> Unit = {},
 ) {
     val model: ConnectViewModel = viewModel()
-    // A link that arrives while a request runs waits until the form is idle.
+    val scope = rememberCoroutineScope()
+    // A newer link takes the place of a request that runs, as soon as that one ended.
     LaunchedEffect(incomingLink, model.busy) {
-        if (incomingLink != null && model.paste(incomingLink)) onLinkConsumed()
+        if (incomingLink == null) return@LaunchedEffect
+        if (model.paste(incomingLink)) onLinkConsumed() else model.stop()
     }
     LaunchedEffect(incomingLink) {
-        if (incomingLink == null && model.address.isEmpty()) model.edit(store.lastServer.orEmpty())
+        if (!adds && incomingLink == null && model.address.isEmpty()) model.edit(store.lastServer.orEmpty())
     }
     val cancel: (() -> Unit)? = if (store.canCancel) {
-        { model.perform { store.cancelChange() } }
+        {
+            model.stop()
+            scope.launch { store.cancelChange() }
+        }
     } else null
     BackHandler(enabled = cancel != null) { cancel?.invoke() }
-    ConnectForm(model, store, modifier, cancel)
+    ConnectForm(model, store, modifier, cancel, adds, saved)
 }
 
 @Composable
@@ -76,6 +88,8 @@ internal fun ConnectForm(
     actions: SessionActions,
     modifier: Modifier = Modifier,
     cancel: (() -> Unit)? = null,
+    adds: Boolean = false,
+    saved: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     // With no browser on the device, a bare openUri throws; this says so instead.
@@ -115,7 +129,7 @@ internal fun ConnectForm(
             Column(Modifier.padding(horizontal = 4.dp)) {
                 AppMark(64.dp)
                 Text(
-                    stringResource(R.string.app_name), Modifier.padding(top = 16.dp, bottom = 8.dp),
+                    stringResource(if (adds) R.string.archives_add else R.string.app_name), Modifier.padding(top = 16.dp, bottom = 8.dp),
                     style = MaterialTheme.typography.headlineMedium,
                 )
                 Text(stringResource(R.string.connect_intro), style = MaterialTheme.typography.bodyLarge, color = muted)
@@ -171,14 +185,15 @@ internal fun ConnectForm(
                     Text(stringResource(android.R.string.paste))
                 }
             }
-            FormCard {
+            if (!adds) FormCard {
                 Text(stringResource(R.string.connect_demo_footer), style = MaterialTheme.typography.bodyMedium, color = muted)
                 FilledTonalButton(onClick = { model.perform { actions.startDemo() } },
                     enabled = !model.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("connect.demo")) {
                     Text(stringResource(R.string.connect_demo))
                 }
             }
-            if (cancel != null) TextButton(cancel, Modifier.fillMaxWidth(), enabled = !model.busy) {
+            saved()
+            if (cancel != null) TextButton(cancel, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("connect.cancel")) {
                 Text(stringResource(R.string.common_cancel))
             }
         }

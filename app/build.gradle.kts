@@ -8,6 +8,10 @@ plugins {
 val appMinSdk = 26
 
 android {
+    // Fakes that the unit and the device tests share.
+    sourceSets {
+        for (tests in listOf("test", "androidTest")) getByName(tests).kotlin.directories += "src/sharedTest/java"
+    }
     namespace = "io.github.geiserx.tgarchive"
     compileSdk {
         version = release(37) {

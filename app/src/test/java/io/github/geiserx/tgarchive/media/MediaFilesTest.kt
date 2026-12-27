@@ -35,6 +35,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -76,8 +77,13 @@ class MediaFilesTest {
         assertEquals("application/pdf", staged.mimeType)
         assertEquals("report.pdf", staged.displayName)
         assertEquals("PDF bytes", staged.file.readText())
-        assertTrue(staged.file.canonicalPath.startsWith(File(root, "g5").canonicalPath))
+        assertTrue(staged.file.canonicalPath.startsWith(files.folder(5).canonicalPath))
         assertEquals(listOf("report.pdf"), staged.file.parentFile!!.list()!!.toList())
+    }
+
+    @Test fun r3AFileOfAnEarlierProcessNeverStandsInTheFolderOfANewSession() {
+        val another = MediaFiles(root, { throw FileNotFoundException(it) }, { null }, Dispatchers.IO, live = { null })
+        assertNotEquals(files.folder(5), another.folder(5))
     }
 
     @Test fun aSecondStageRevalidatesAndReplacesTheCopy() = runBlocking {
@@ -548,7 +554,7 @@ class MediaFilesTest {
         // The server answers; only the disk can fail.
         server.enqueue(MockResponse(200, headersOf(), "bytes"))
         val session = remote()
-        val directory = File(root, "g5").resolve(MediaFileNames.directory(document.ref))
+        val directory = files.folder(5).resolve(MediaFileNames.directory(document.ref))
             .resolve(MediaFileNames.directory(document.key!!))
         assertTrue(directory.mkdirs())
         assertTrue(directory.setWritable(false))

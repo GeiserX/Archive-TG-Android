@@ -38,7 +38,7 @@ import org.junit.runner.RunWith
 class HttpsSessionTest {
     private val server = MockWebServer()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val vault = Vault()
+    private val vault = MemoryVault()
     private val signedOut = """{"auth_required":true,"authenticated":false}"""
     private val signedIn = """{"auth_required":true,"authenticated":true,"role":"viewer","no_download":false}"""
 
@@ -130,15 +130,5 @@ class HttpsSessionTest {
         // The platform's own checks still apply: a certificate nobody trusts fails, the app stays up.
         assertEquals(ApiError.Tls, error)
         assertEquals(Phase.Connect, store.phase.value)
-    }
-
-    private class Vault : SessionVault {
-        @Volatile var saved: StoredSession? = null
-        private var hints = Hints()
-        override suspend fun load() = saved
-        override suspend fun save(session: StoredSession) { saved = session }
-        override suspend fun clear() { saved = null }
-        override suspend fun hints() = hints
-        override suspend fun remember(hints: Hints) { this.hints = hints }
     }
 }
