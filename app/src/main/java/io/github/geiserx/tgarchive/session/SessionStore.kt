@@ -424,14 +424,25 @@ class SessionStore internal constructor(
      * Takes in what the device keeps. A [list] that can be read is the only truth: every record it does not name goes.
      * Without one there was no launch yet, and then it names the login that version 0.2.0 can have left. A lost list is
      * made again from the records. Nothing says which of those the reader signed out, or whether Sign Out of All came
-     * last, so all of them need a sign-in, and the hints go. An archive that is open goes on in every case.
+     * last, so all of them need a sign-in, and the hints go. An archive that is open closes when a list that can be read
+     * does not name it: it was signed out or replaced. It goes on when the list is lost, or was never written because the
+     * import of version 0.2.0 still waits.
      */
     private suspend fun take(list: SavedList?) {
         val ids = vault.ids()
         // Records without a list, and not of an import that a kill cut off: the list is gone, and they are all that is known.
         val lost = list === SavedList.LOST || list == null && ids.isNotEmpty() && !(ids == setOf(FIRST_LOGIN) && oldStands())
-        val session = ready()?.takeIf { !it.isDemo }
+        val live = ready()?.takeIf { !it.isDemo }
+        val unlisted = live?.takeIf { list != null && !lost && it.login !in list.ids }
+        val session = if (unlisted == null) live else null
+        val said = rows.value.find { it.id == unlisted?.login }?.let { Unconfirmed(it, rows.value) }
         val running = rows.value.find { it.id == session?.login }
+        if (unlisted != null) {
+            (unlisted.repository as? HttpArchiveApi)?.stop()
+            clearWarning()
+            unchecked.value = false
+            go(Phase.Leaving)
+        }
         val known = if (lost) (ids + FIRST_LOGIN).let { SavedList(it.toList(), over = it - setOfNotNull(running?.id), forget = true) }
             else list ?: SavedList(listOf(FIRST_LOGIN), FIRST_LOGIN)
         unread = false
@@ -440,10 +451,10 @@ class SessionStore internal constructor(
         hints = if (forgets) Hints() else try { vault.hints() } catch (_: ArchiveException) { Hints() }
         val found = known.ids.mapNotNull { readRow(it) }
         rows.value = (if (lost) found.sortedBy { it.added } else found) +
-            listOfNotNull(running).filter { open -> found.none { it.id == open.id } }
+            listOfNotNull(running).filter { row -> found.none { it.id == row.id } }
         openId = when {
             session != null -> session.login
-            current.value == Phase.Choose -> null
+            unlisted != null || current.value == Phase.Choose -> null
             // Only a login that is in the list can open.
             else -> openId.takeIf { id -> rows.value.any { it.id == id } }
         }
@@ -461,6 +472,15 @@ class SessionStore internal constructor(
         if (imported && !lost) try { vault.clearOld() } catch (error: ArchiveException) { setWarning(error.error) }
         // Sign Out of All got no further than its first write.
         if (forgets) remember(Hints())
+        if (unlisted != null) endUnlisted(unlisted, said)
+    }
+
+    /** Ends the open archive that the list does not name, as a sign-out does. */
+    private suspend fun endUnlisted(session: Session, said: Unconfirmed?) = withContext(NonCancellable) {
+        go(none())
+        val api = session.repository as? HttpArchiveApi ?: return@withContext
+        val asks = session.role != Role.ANONYMOUS && api.jar.cookie != null
+        wipe(session, api) { if (asks && !release(api) && said != null) silent.value += said }
     }
 
     /** Whether the record of version 0.2.0 is still there. One that cannot be read now is. */

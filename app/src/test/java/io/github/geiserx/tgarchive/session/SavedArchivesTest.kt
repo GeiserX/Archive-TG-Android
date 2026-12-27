@@ -1325,11 +1325,83 @@ class SavedArchivesTest {
         assertEquals(first, store.open.login)
         showTheList(device)
         store.cancelChange()
-        // The open one is not in that list, and it goes on until the new login takes the place of both.
+        // The open one is not in that list, so it closes, and the new login takes the place of the other.
         store.sign(a)
         assertEquals(1, store.archives.value.size)
         assertEquals(setOf(store.open.login), device.records.keys.toSet<String?>())
         eventually("both older sessions end") { a.logouts().toSet() == cookies }
+    }
+
+    @Test fun r9ASignOutOfAllThatNobodyCouldCheckBringsNothingBack() = runBlocking {
+        for (next in listOf("a switch", "a sign-out", "sign out of all", "an add")) {
+            a.requests.clear(); b.requests.clear()
+            val cache = folder.newFolder("ended-${next.replace(' ', '-')}")
+            val picture = File(cache, "previous/entry")
+            val vault = MemoryVault()
+            val store = store(vault, cache)
+            store.restore()
+            val first = store.sign(a)
+            val second = store.sign(b)
+            val cookie = checkNotNull(vault.records[second]?.value)
+            picture.apply { parentFile!!.mkdirs() }.writeText("photo of the second")
+            hideTheList(vault, arrived = true)
+            store.signOutAll()
+            assertEquals(next, ApiError.Storage, store.connectionProblem.value)
+            assertEquals("$next: the open one goes on while nobody knows", second, store.open.login)
+            showTheList(vault)
+            when (next) {
+                "a switch" -> store.open(first)
+                "a sign-out" -> store.signOut()
+                "sign out of all" -> store.signOutAll()
+                else -> store.sign(a, "later")
+            }
+            val left = if (next == "an add") listOf(checkNotNull(store.open.login)) else emptyList()
+            assertTrue(next, first !in left && second !in left)
+            if (left.isEmpty()) assertEquals(next, Phase.Connect, store.phase.value)
+            assertEquals(next, left, store.archives.value.map { it.id })
+            assertEquals(next, left, vault.list?.ids)
+            assertEquals(next, left.toSet(), vault.records.keys.toSet())
+            assertFalse(next, picture.exists())
+            assertEquals("$next: the one that was open is logged out", listOf<String?>(cookie), b.logouts())
+            val later = store(MemoryVault(vault.disk()))
+            later.restore()
+            assertEquals(next, left, later.archives.value.map { it.id })
+            if (left.isEmpty()) assertEquals(next, Phase.Connect, later.phase.value)
+            else {
+                later.checked()
+                assertEquals(next, left.single(), later.open.login)
+            }
+        }
+    }
+
+    @Test fun r1TheOpenOneGoesOnWhenItsListIsDamagedOrWasNeverWritten() = runBlocking {
+        val store = store()
+        store.restore()
+        store.sign(a)
+        val second = store.sign(b)
+        hideTheList(device, arrived = true)
+        store.signOutAll()
+        showTheList(device)
+        device.damaged = true
+        // Any change reads the list first.
+        store.signOut("nobody")
+        assertEquals("damaged", second, store.open.login)
+        assertTrue(b.logouts().isEmpty())
+
+        val vault = MemoryVault(MemoryVault.Disk(old = old(a))).also { it.failKeep = true }
+        val waits = store(vault)
+        waits.restore()
+        waits.checked()
+        waits.add()
+        waits.connect(b.base)
+        hideTheList(vault, arrived = false)
+        fails(ApiError.Storage) { waits.signIn("reader", "p") }
+        showTheList(vault)
+        assertNull(vault.list)
+        waits.signOut("nobody")
+        assertEquals("the import waits", FIRST_LOGIN, waits.open.login)
+        assertEquals(listOf(FIRST_LOGIN), vault.list?.ids)
+        assertTrue(a.logouts().isEmpty())
     }
 
     @Test fun r2AnArchiveAddedBeforeAnyListWasWrittenCostsNoneOfThem() = runBlocking {
