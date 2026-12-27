@@ -6,12 +6,13 @@ Archive TG es el lector de la copia de tus chats que guarda Archive-TG, el servi
 • Abrir fotos a pantalla completa con zoom, reproducir vídeos, vídeos redondos, notas de voz y audio, y leer las transcripciones de las notas de voz.
 • Abrir documentos con la app que elijas y compartir archivos, cuando tu inicio de sesión permite descargas.
 • Buscar en los mensajes que puedes ver y saltar al resultado dentro de su chat. Para esto, tu servidor necesita su índice de búsqueda.
+• Guardar varios archivos de chats con la sesión iniciada (servidores, cuentas y enlaces compartidos) y cambiar de uno a otro con dos toques.
 • Móviles, plegables y tabletas, en vertical y en horizontal, con tema oscuro.
 
 <b>Privado por diseño</b>
-• La app solo habla con el servidor que escribes. No envía nada al desarrollador. Los enlaces, las ubicaciones y los archivos se abren en otra app solo cuando tú quieres.
+• La app solo habla con los servidores que escribes. No envía nada al desarrollador. Los enlaces, las ubicaciones y los archivos se abren en otra app solo cuando tú quieres.
 • Sin cuentas propias, sin anuncios, sin analíticas, sin seguimiento y sin Google Play Services.
-• Tu sesión se guarda cifrada en este dispositivo con el Android Keystore. Al cerrar sesión, se borran la sesión y la caché del dispositivo y se pide a tu servidor que la cierre; si el servidor no está disponible o el cierre falla, la sesión puede seguir activa en el servidor.
+• Cada sesión se guarda cifrada en este dispositivo con el Android Keystore. Al cerrar sesión, se borran la sesión y la caché del dispositivo y se pide a tu servidor que la cierre; si el servidor no está disponible o el cierre falla, la sesión puede seguir activa en el servidor.
 • Solo lectura: la app nunca modifica tu archivo.
 
 <b>Qué necesitas</b>

@@ -6,12 +6,13 @@ Archive TG is the reader for the chat backup kept by Archive-TG, the open-source
 • Open photos full screen with zoom, play videos, round videos, voice notes and audio, and read voice note transcripts.
 • Open documents in the app you choose and share files, when your login allows downloads.
 • Search the messages you can see and jump to the hit inside its chat. Your server needs its search index for this.
+• Keep several archives signed in (servers, accounts and share links) and switch between them in two taps.
 • Phones, foldables and tablets, in portrait and landscape, with a dark theme.
 
 <b>Private by design</b>
-• The app talks only to the server you enter. It sends nothing to the developer. Links, locations and files open in another app only when you choose to.
+• The app talks only to the servers you enter. It sends nothing to the developer. Links, locations and files open in another app only when you choose to.
 • No accounts of its own, no ads, no analytics, no tracking, no Google Play Services.
-• Your session is encrypted on this device with the Android Keystore. Signing out clears it and the cache from the device and requests server logout; if the server cannot be reached or logout fails, the server session may remain active.
+• Each session is encrypted on this device with the Android Keystore. Signing out clears it and the cache from the device and requests server logout; if the server cannot be reached or logout fails, the server session may remain active.
 • Read-only: the app never changes your archive.
 
 <b>What you need</b>

@@ -6,6 +6,13 @@ them here.
 
 ## Unreleased
 
+## [0.3.0] - 2026-12-27
+
+- You can keep several archives signed in and switch between them without a new sign-in: other servers, other accounts and share links. Add one in Settings, and switch there or from the top of Chats.
+- Adding an archive, or opening a share link from another app, no longer signs you out of the one that is open.
+- You can sign out of one archive, or of all of them at once. When a session ends, only that archive asks you to sign in again.
+- On Android 13 and later, a language you choose for the app in Android's own settings before you first open it now stays.
+
 ## [0.2.0] - 2026-12-26
 
 - The app now calls your server Archive-TG, its new name. It still connects to the server you already use.

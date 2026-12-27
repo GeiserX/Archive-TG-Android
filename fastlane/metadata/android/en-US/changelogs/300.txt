@@ -1,0 +1,1 @@
+Keep several archives signed in and switch between them without typing the password again: other servers, other accounts and share links. Add one in Settings, and switch there or at the top of Chats. A share link from another app no longer signs you out of the open archive. Sign out of one archive, or of all at once. Your present login stays.
