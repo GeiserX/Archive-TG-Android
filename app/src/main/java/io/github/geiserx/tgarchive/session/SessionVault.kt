@@ -36,8 +36,6 @@ internal class StoredSession(
     val added: Long = 0,
     /** Its session ended. The row stays, and opens a sign-in. */
     val over: Boolean = false,
-    /** The login whose place this one took. While that one is still saved, this one was never finished. */
-    val replaces: String? = null,
 ) {
     /** The same login after its session ended: who it is, without the dead cookie. */
     fun ended() = StoredSession(base, username, role, noDownload, null, null, false, path, account, link, added, over = true)
@@ -87,11 +85,10 @@ data class SavedArchive(
     internal val link: String? = null,
     private val over: Boolean = false,
     internal val expiresAt: Long? = null,
-    internal val replaces: String? = null,
 ) {
     internal constructor(id: String, record: StoredSession) : this(
         id, record.base, record.username, Role.valueOf(record.role), record.added, record.account, record.link,
-        record.over, record.expiresAt, record.replaces,
+        record.over, record.expiresAt,
     )
 
     val readable: Boolean get() = base.isNotEmpty()
@@ -105,17 +102,18 @@ data class SavedArchive(
     fun needsSignIn(now: Long): Boolean = over || expiresAt != null && expiresAt <= now
 }
 
-/** Which logins there are, in their order, and which one is open. It holds only ids made on the device. */
+/**
+ * Which logins there are, in their order, and which one is open. It holds only ids made on the device. It is the only
+ * truth: a record it does not name was never finished or is signed out, and a launch deletes it.
+ */
 @Serializable
-internal class SavedList(
+internal data class SavedList(
     val ids: List<String> = emptyList(),
     /** Null: none is open, and the next launch opens none. */
     val open: String? = null,
     /** Which opening of [open] this is: saved navigation belongs to one opening only. */
     val opening: String? = null,
-    /** Logins the reader signed out. They never open again, also while their record could not be deleted. */
-    val ended: Set<String> = emptySet(),
-    /** The login of the versions with one login (0.2.0 and before) was taken over, or there was none. */
+    /** The login of the versions with one login (0.2.0 and before) has a record of its own, or there was none. */
     val imported: Boolean = false,
     /** Logins whose session ended while their record still has the cookie. They open a sign-in, and a launch deletes the cookie. */
     val over: Set<String> = emptySet(),
@@ -123,7 +121,7 @@ internal class SavedList(
     val forget: Boolean = false,
 ) {
     companion object {
-        /** There is a list, and nothing can ever read it again. Its records have to say which logins there are. */
+        /** There is a list, and nothing can ever read it again. Compare it by `===`. */
         val LOST = SavedList()
     }
 }
@@ -144,11 +142,6 @@ internal interface SessionVault {
     suspend fun load(id: String): StoredSession?
     suspend fun save(id: String, session: StoredSession)
     suspend fun clear(id: String)
-    /** Notes beside the record of [id] that it has to go, for a launch that finds no list. It says only the id, and never fails. */
-    suspend fun mark(id: String)
-    suspend fun unmark(id: String)
-    /** The ids that [mark] noted. */
-    suspend fun marked(): Set<String>
     /** The record of a version with one login. */
     suspend fun old(): StoredSession?
     suspend fun clearOld()
@@ -276,26 +269,6 @@ internal class AndroidSessionVault(
         }
     }
 
-    private fun note(id: String) = File(directory, NOTE + id)
-
-    override suspend fun mark(id: String) = withContext(Dispatchers.IO) {
-        try {
-            note(id).createNewFile()
-        } catch (_: java.io.IOException) {
-            // The list says it too.
-        }
-        Unit
-    }
-
-    override suspend fun unmark(id: String) = withContext(Dispatchers.IO) {
-        note(id).delete()
-        Unit
-    }
-
-    override suspend fun marked(): Set<String> = withContext(Dispatchers.IO) {
-        directory.list().orEmpty().filter { it.startsWith(NOTE) }.mapTo(LinkedHashSet()) { it.removePrefix(NOTE) }
-    }
-
     override suspend fun old() = read<StoredSession>(old)
 
     override suspend fun clearOld() = withContext(Dispatchers.IO) {
@@ -303,7 +276,8 @@ internal class AndroidSessionVault(
         deleteRecord(old.file)
         if (!stands(old.file)) return@withContext
         // Erased by its key, as in clear(). The hints share that key, so they are sealed again under the next one.
-        val kept = try { hints() } catch (_: ArchiveException) { Hints() }
+        // When they cannot be read now, all of this waits for the next launch.
+        val kept = hints()
         deleteKey(alias)
         remember(kept)
     }
@@ -313,6 +287,5 @@ internal class AndroidSessionVault(
 
     private companion object {
         const val RECORD = "archive-login-"
-        const val NOTE = "archive-ended-"
     }
 }

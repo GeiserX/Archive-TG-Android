@@ -20,6 +20,8 @@ class SignOutTextTest {
                 "settings_sign_out_link_confirm_message", "archives_sign_out_message", "archives_sign_out_all_message")) {
                 assertTrue("$folder/$name", ask.containsMatchIn(text(folder, name)))
             }
+            assertFalse("$folder: no word on what the server does with other sessions",
+                Regex("browser|navegador").containsMatchIn(text(folder, "signin_footer_session")))
             assertFalse(folder, claims.containsMatchIn(text(folder, "signin_notice_local_sign_out")))
             assertFalse("a copy can be in a cloud drive",
                 Regex("device|dispositivo").containsMatchIn(text(folder, "media_saved_copy_note")))

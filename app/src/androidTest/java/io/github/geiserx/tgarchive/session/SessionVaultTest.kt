@@ -121,15 +121,37 @@ class SessionVaultTest {
         assertEquals("reader", later.hints().username)
     }
 
+    @Test fun r2HintsThatCannotBeReadNowAreNotLostWithTheOldRecord() = runBlocking {
+        val stuck = AndroidSessionVault(context, alias, deleteRecord = {})
+        stuck.remember(Hints("https://archive.example", "reader"))
+        writeOld("archive-session", written)
+        val file = File(dir, "archive-hints")
+        val bytes = file.readBytes()
+        // A folder in its place cannot be opened as a file, as with storage that is not there now.
+        assertTrue(file.delete() && file.mkdirs())
+        try {
+            stuck.clearOld()
+            fail("it has to wait")
+        } catch (e: ArchiveException) {
+            assertEquals(ApiError.Storage, e.error)
+        }
+        assertTrue(file.delete())
+        file.writeBytes(bytes)
+        assertEquals("reader", vault().hints().username)
+        stuck.clearOld()
+        assertNull(vault().old())
+        assertEquals("reader", vault().hints().username)
+    }
+
     @Test fun r1TheListKeepsItsOrderAndAListThatCannotBeOpenedIsNotAnEmptyOne() = runBlocking {
         val vault = vault()
         assertNull("nothing was written yet", vault.list())
-        vault.keep(SavedList(listOf("two", "one"), "one", "opening", setOf("gone"), imported = true))
+        vault.keep(SavedList(listOf("two", "one"), "one", "opening", imported = true, over = setOf("two")))
         val list = checkNotNull(vault().list())
         assertEquals(listOf("two", "one"), list.ids)
         assertEquals("one", list.open)
         assertEquals("opening", list.opening)
-        assertEquals(setOf("gone"), list.ended)
+        assertEquals(setOf("two"), list.over)
         assertTrue(list.imported)
         // A folder in its place cannot be opened as a file, as with storage that is not there now.
         val file = File(dir, "archive-list")
@@ -142,13 +164,12 @@ class SessionVaultTest {
         }
     }
 
-    /** A list that nothing can read any more, while the login "gone" is signed out and its record is still there. */
+    /** A list that nothing can read any more, while the login "gone" is signed out and its record is still there: both need a sign-in. */
     private fun aLaunchAfter(damage: () -> Unit) = runBlocking {
         val before = vault()
         before.save("kept", record())
         before.save("gone", record("another-cookie"))
-        before.keep(SavedList(listOf("kept"), "kept", "opening", setOf("gone"), imported = true))
-        before.mark("gone")
+        before.keep(SavedList(listOf("kept"), "kept", "opening", imported = true))
         damage()
         repeat(2) { assertSame("it is not taken for one that never was", SavedList.LOST, vault().list()) }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -156,23 +177,25 @@ class SessionVaultTest {
             val store = SessionStore(vault(), scope, { error("no demo") }, { _, _ -> }, null)
             store.restore()
             assertEquals("nothing opens by itself", Phase.Choose, store.phase.value)
-            assertEquals(listOf("kept"), store.archives.value.map { it.id })
+            assertEquals(setOf("kept", "gone"), store.archives.value.map { it.id }.toSet())
+            assertTrue(store.archives.value.all { it.needsSignIn(System.currentTimeMillis()) })
         } finally {
             scope.cancel()
         }
         val after = vault()
-        assertEquals(setOf("kept"), after.ids())
-        assertTrue(after.marked().isEmpty())
-        assertEquals(listOf("kept"), after.list()?.ids)
-        assertEquals("fixture-only-cookie", after.load("kept")?.value)
+        assertEquals(setOf("kept", "gone"), after.list()?.ids?.toSet())
+        for (id in listOf("kept", "gone")) {
+            assertEquals("reader", after.load(id)?.username)
+            assertNull("no cookie stays", after.load(id)?.value)
+        }
     }
 
-    @Test fun r1AListWithBadBytesBringsNoSignedOutLoginBack() = aLaunchAfter {
+    @Test fun r1AListWithBadBytesOpensNothing() = aLaunchAfter {
         val file = File(dir, "archive-list")
         val bytes = file.readBytes()
         bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
         file.writeBytes(bytes)
     }
 
-    @Test fun r1AListWhoseKeyIsLostBringsNoSignedOutLoginBack() = aLaunchAfter { keys.deleteEntry("$alias-list") }
+    @Test fun r1AListWhoseKeyIsLostOpensNothing() = aLaunchAfter { keys.deleteEntry("$alias-list") }
 }

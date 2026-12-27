@@ -373,13 +373,19 @@ class SavedArchivesTest {
         assertTrue(a.requests.isEmpty() && b.requests.isEmpty())
     }
 
-    @Test fun r4ASignInCutOffRightAfterItsRecordIsNotLost() = runBlocking {
+    @Test fun r4ARecordThatTheListDoesNotNameIsDeletedAndNeverOpens() = runBlocking {
         store().run { restore(); sign(a) }
-        val without = MemoryVault(MemoryVault.Disk(device.records.toMap(), SavedList(imported = true)))
-        val store = store(without)
-        store.restore()
-        assertEquals(1, store.archives.value.size)
-        assertEquals(device.records.keys, without.list?.ids?.toSet())
+        a.requests.clear()
+        for (unreadable in listOf(false, true)) {
+            val vault = MemoryVault(MemoryVault.Disk(device.records.toMap(), SavedList(imported = true)))
+            vault.failLoad = unreadable
+            vault.only = device.records.keys.toSet()
+            val store = store(vault)
+            store.restore()
+            assertEquals(Phase.Connect, store.phase.value)
+            assertTrue(store.archives.value.isEmpty() && vault.records.isEmpty())
+        }
+        assertTrue(a.requests.isEmpty())
     }
 
     // R5
@@ -843,7 +849,6 @@ class SavedArchivesTest {
         val works = MemoryVault(again.disk())
         store(works).run { restore(); checked() }
         assertEquals("the next launch deletes it", setOf(other), works.records.keys)
-        assertTrue(works.list?.ended?.isEmpty() == true)
     }
 
     // R13
@@ -1025,7 +1030,8 @@ class SavedArchivesTest {
         val pages = PagePlayers()
         var images = 0
         var page = 0
-        val store = store(cleanup = MediaCleanup(playback, files, { images++ }, Dispatchers.Unconfined, pages)::invoke)
+        val cleanup = MediaCleanup(playback, files, { images++ }, Dispatchers.Unconfined, pages)
+        val store = store(cleanup = cleanup::invoke)
         store.restore()
         val second = store.sign(b)
         store.sign(a)
@@ -1042,6 +1048,11 @@ class SavedArchivesTest {
         playback.toggle(target())
         files.stage(session, target()) { session }
         engine.released = false
+        cleanup(0, false)
+        assertFalse("the Retry of files that stayed deletes them", root.exists())
+        assertTrue("and what is open plays on", !engine.released && page == 0)
+        files.stage(session, target()) { session }
+        images = 1
         val seen = CopyOnWriteArrayList<List<Any>>()
         b.instead = { seen += listOf(engine.released, page, root.exists(), images); null }
         store.open(second)
@@ -1105,54 +1116,313 @@ class SavedArchivesTest {
     @Test fun r7AKillAtAnyPointOfAReplacementLeavesOneRowInItsPlace() = runBlocking {
         val store = store()
         store.restore()
-        store.sign(a)
+        val first = store.sign(a)
         store.sign(b)
         device.steps.clear()
         store.sign(a)
         val seen = device.steps.toList()
         assertTrue(seen.size >= 3)
-        for ((index, disk) in seen.withIndex()) for (damaged in listOf(false, true)) {
-            val vault = MemoryVault(disk).also { it.damaged = damaged }
+        val cookies = seen.map { disk ->
+            val vault = MemoryVault(disk)
             val next = store(vault)
             next.restore()
-            assertEquals("step $index, damaged $damaged", listOf(a.address.name, b.address.name), next.archives.value.map { it.host })
+            assertEquals(listOf(a.address.name, b.address.name), next.archives.value.map { it.host })
             assertEquals(2, vault.records.size)
+            val older = first in checkNotNull(disk.list).ids
+            assertEquals("the list says which of the two it is", older, next.archives.value.first().id == first)
+            checkNotNull(vault.records[next.archives.value.first().id]?.value).also { assertEquals(if (older) "reader-1" else "reader-2", it) }
+        }
+        assertEquals("the older one, and then the newer one", listOf("reader-1", "reader-2"), cookies.distinct())
+    }
+
+    /** What a launch makes of [disk] when its list is damaged: rows at most, and each of them needs a sign-in. */
+    private suspend fun CoroutineScope.nothingOpensAfterDamage(what: String, disk: MemoryVault.Disk) {
+        for (cookiesStay in listOf(false, true)) {
+            a.requests.clear(); b.requests.clear()
+            val vault = MemoryVault(disk).also { it.damaged = true; it.failSave = cookiesStay }
+            val store = store(vault)
+            store.restore()
+            assertEquals(what, if (disk.records.isEmpty()) Phase.Connect else Phase.Choose, store.phase.value)
+            assertEquals(what, disk.records.keys.toSet(), store.archives.value.map { it.id }.toSet())
+            assertNull("$what: nor does a form name a server", store.lastServer)
+            if (!cookiesStay) assertTrue("$what: no cookie stays", vault.records.values.all { it.value == null })
+            for (launch in listOf(store, store(MemoryVault(vault.disk()).also { it.failSave = cookiesStay }).also { it.restore() })) {
+                for (row in launch.archives.value) {
+                    assertTrue(what, row.needsSignIn(System.currentTimeMillis()))
+                    launch.open(row.id)
+                    assertFalse(what, launch.phase.value is Phase.Ready)
+                    assertEquals(what, EndReason.ENDED, launch.form.reason)
+                    launch.cancelChange()
+                }
+            }
+            assertTrue("$what: no server is asked", a.requests.isEmpty() && b.requests.isEmpty())
         }
     }
 
-    @Test fun r1ADamagedListBringsNoSignedOutLoginBackAndOpensNothing() = runBlocking<Unit> {
-        val store = store()
-        store.restore()
-        val kept = store.sign(a)
-        val gone = store.sign(b)
-        device.failClear = true
-        device.only = setOf(gone)
-        store.signOut()
-        assertTrue("its deletion is pending", gone in device.records)
-        a.requests.clear(); b.requests.clear()
-        val vault = MemoryVault(device.disk()).also { it.damaged = true }
-        val next = store(vault)
-        next.restore()
-        assertEquals("a list made from records opens nothing", Phase.Choose, next.phase.value)
-        assertEquals(listOf(kept), next.archives.value.map { it.id })
-        assertEquals(setOf(kept), vault.records.keys.toSet())
-        assertTrue("the note goes with it", vault.marks.isEmpty())
-        assertTrue(a.requests.isEmpty() && b.requests.isEmpty())
-        next.open(kept)
-        next.checked()
+    @Test fun r1ADamagedListOpensNothingWhateverCameBeforeIt() = runBlocking {
+        for (what in listOf("sign-out of the open one", "sign-out of a row", "sign out of all", "failed add")) for (deletes in listOf(true, false)) {
+            val vault = MemoryVault()
+            val store = store(vault)
+            store.restore()
+            val first = store.sign(a)
+            store.sign(b)
+            vault.steps.clear()
+            vault.failClear = !deletes
+            when (what) {
+                "sign-out of the open one" -> store.signOut()
+                "sign-out of a row" -> store.signOut(first)
+                "sign out of all" -> store.signOutAll()
+                else -> {
+                    store.add()
+                    store.connect(b.base)
+                    vault.failKeep = true
+                    fails(ApiError.Storage) { store.signIn("another", "p") }
+                }
+            }
+            assertTrue(what, vault.steps.isNotEmpty())
+            val seen = vault.steps.toList() + vault.disk()
+            for ((step, disk) in seen.withIndex()) nothingOpensAfterDamage("$what, deletes $deletes, step $step", disk)
+        }
     }
 
-    @Test fun r1ALoginThatCouldNotBeSignedOutHasNoNoteLeft() = runBlocking {
+    @Test fun r1AnArchiveOfADamagedListWorksAgainAfterItsSignIn() = runBlocking {
+        store().run { restore(); sign(a) }
+        val vault = MemoryVault(device.disk()).also { it.damaged = true }
+        val store = store(vault)
+        store.restore()
+        store.open(store.archives.value.single().id)
+        store.signIn("reader", "p")
+        assertEquals(a.address.name, store.open.host)
+        assertEquals(1, store.archives.value.size)
+        val next = store(MemoryVault(vault.disk()))
+        next.restore()
+        next.checked()
+        assertEquals(store.open.login, next.open.login)
+    }
+
+    @Test fun r8ASignOutThatCannotBeStoredSaysSoAndKeepsTheLogin() = runBlocking {
+        for (open in listOf(false, true)) {
+            val vault = MemoryVault()
+            val store = store(vault)
+            store.restore()
+            val first = store.sign(a)
+            val second = store.sign(b)
+            vault.failKeep = true
+            vault.failClear = true
+            a.requests.clear(); b.requests.clear()
+            if (open) store.signOut() else store.signOut(first)
+            assertEquals(ApiError.Storage, store.connectionProblem.value)
+            assertEquals(listOf(first, second), store.archives.value.map { it.id })
+            assertTrue(a.logouts().isEmpty() && b.logouts().isEmpty())
+            // With the record gone it counts, although the list still cannot be written.
+            vault.failClear = false
+            store.signOut(first)
+            assertEquals(listOf(second), store.archives.value.map { it.id })
+            val next = store(MemoryVault(vault.disk()))
+            next.restore()
+            assertEquals(listOf(second), next.archives.value.map { it.id })
+        }
+    }
+
+    @Test fun r6AFailedAddWhoseRecordStaysNeverComesBack() = runBlocking {
+        val store = store()
+        store.restore()
+        val first = store.sign(a)
+        store.add()
+        store.connect(b.base)
+        device.failKeep = true
+        device.failClear = true
+        fails(ApiError.Storage) { store.signIn("reader", "p") }
+        val left = device.records.keys - first
+        assertEquals("it is still on the device", 1, left.size)
+        for (unreadable in listOf(false, true)) {
+            val vault = MemoryVault(device.disk()).also { it.only = left; it.failLoad = unreadable }
+            val next = store(vault)
+            next.restore()
+            next.checked()
+            assertEquals(first, next.open.login)
+            assertEquals(listOf(first), next.archives.value.map { it.id })
+            assertEquals(setOf(first), vault.records.keys.toSet())
+        }
+    }
+
+    /** The write of the list fails in [vault], and nobody can see whether it [arrived]. */
+    private fun hideTheList(vault: MemoryVault, arrived: Boolean) {
+        if (arrived) vault.failKeepLate = true else vault.failKeep = true
+        vault.onStep = { vault.failList = true }
+    }
+
+    @Test fun r7AListThatNobodyCanCheckCostsNeitherLogin() = runBlocking {
+        for (arrived in listOf(true, false)) {
+            val cache = folder.newFolder("replaced-$arrived")
+            val mark = File(cache.path + ".delete")
+            val vault = MemoryVault()
+            val store = store(vault, cache)
+            store.restore()
+            val first = store.sign(a)
+            store.add()
+            store.connect(a.base)
+            hideTheList(vault, arrived)
+            fails(ApiError.Storage) { store.signIn("reader", "p") }
+            assertEquals("the one that was open goes on", first, store.open.login)
+            assertEquals("both are on the device", 2, vault.records.size)
+            assertTrue("and both live on the server", a.logouts().isEmpty() && vault.records.values.all { it.value in a.sessions.keys })
+            assertTrue("pictures of the one may not reach the other", mark.exists())
+            val later = MemoryVault(vault.disk())
+            val next = store(later, cache)
+            next.restore()
+            next.checked()
+            assertEquals("the list decides", arrived, next.open.login != first)
+            assertEquals(1, next.archives.value.size)
+            assertEquals(setOf(next.open.login), later.records.keys.toSet<String?>())
+            assertFalse(mark.exists())
+        }
+    }
+
+    @Test fun r3ASwitchThatNobodyCanCheckLeavesNoPicturesToTheOther() = runBlocking {
+        val cache = folder.newFolder("archive-http")
+        val picture = File(cache, "previous/entry")
+        val store = store(cache = cache)
+        store.restore()
+        val first = store.sign(a)
+        val second = store.sign(b)
+        picture.apply { parentFile!!.mkdirs() }.writeText("photo of the second")
+        hideTheList(device, arrived = true)
+        store.open(first)
+        assertEquals(second, store.open.login)
+        assertEquals(ApiError.Storage, store.connectionProblem.value)
+        assertTrue(picture.exists())
+        val next = store(MemoryVault(device.disk()), cache)
+        next.restore()
+        next.checked()
+        assertEquals("the switch was on the device", first, next.open.login)
+        assertFalse(picture.exists())
+    }
+
+    @Test fun r6AListThatIsThereAfterAllCounts() = runBlocking {
+        val store = store()
+        store.restore()
+        store.sign(a)
+        device.failKeepLate = true
+        val second = store.sign(b)
+        assertEquals(second, device.list?.open)
+        assertEquals(setOf(second) + store.archives.value.map { it.id }, device.records.keys.toSet())
+        assertTrue(b.logouts().isEmpty())
+    }
+
+    @Test fun r9NoFormNamesAServerBeforeTheListIsRead() = runBlocking {
+        val store = store()
+        store.restore()
+        store.sign(a)
+        store.sign(b)
+        device.steps.clear()
+        store.signOutAll()
+        val vault = MemoryVault(device.steps.first()).also { it.failList = true }
+        assertNotNull("the names are still there", vault.last.base)
+        val next = store(vault)
+        next.restore()
+        assertEquals(ApiError.Storage, next.connectionProblem.value)
+        assertNull(next.lastServer)
+        assertNull(next.lastUsername(a.address))
+        assertNull(next.lastUsername(b.address))
+        vault.failList = false
+        next.connect(b.base)
+        next.signIn("somebody", "p")
+        assertEquals("somebody", next.lastUsername(b.address))
+        assertNull(next.lastUsername(a.address))
+        assertTrue(vault.last.others.isEmpty())
+        assertEquals("nothing of before came back", 1, vault.records.size)
+    }
+
+    @Test fun r2AnImportThatWaitsKeepsTheLoginOpen() = runBlocking {
+        device.old = old(a)
+        val before = device.disk()
+        store().run { restore(); checked() }
+        val cut = device.steps.first()
+        assertTrue("a kill after its record", cut.records.isNotEmpty() && cut.list == null && cut.old != null)
+        for ((what, disk) in mapOf("no record yet" to before, "a record and no list" to cut)) {
+            val vault = MemoryVault(disk).also { it.failOld = true }
+            store(vault).restore()
+            val later = store(MemoryVault(vault.disk()))
+            later.restore()
+            later.checked()
+            assertEquals(what, FIRST_LOGIN, later.open.login)
+            assertEquals(what, 1, later.archives.value.size)
+        }
+    }
+
+    @Test fun r13ADemoThatFailsLateSaysNothingOverAnotherArchive() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val store = SessionStore(device, this, { gate.await(); throw ArchiveException(ApiError.Storage) }, { _, _ -> }, null, elapsed = { 5_000 })
+        store.restore()
+        val first = store.sign(a)
+        store.sign(b)
+        store.signOut()
+        assertEquals(Phase.Choose, store.phase.value)
+        // As the list does: nothing catches what it throws.
+        val demo = launch(start = CoroutineStart.UNDISPATCHED) { store.startDemo() }
+        store.open(first)
+        store.checked()
+        gate.complete(Unit)
+        demo.join()
+        assertEquals(first, store.open.login)
+        assertNull(store.connectionProblem.value)
+    }
+
+    @Test fun r3EachVisitOfTheFormsIsItsOwnAlsoWhenNoScreenSawItEnd() = runBlocking {
         val store = store()
         store.restore()
         val first = store.sign(a)
         store.sign(b)
-        device.failKeep = true
-        device.failClear = true
+        store.sessionEnded(store.open.generation)
+        val visit = store.visit.value
+        store.changeServer()
+        assertEquals("Connect and Sign In share it", visit, store.visit.value)
+        store.cancelChange()
+        assertEquals(visit, store.visit.value)
+        store.open(first)
+        store.sessionEnded(store.open.generation)
+        assertTrue(store.phase.value is Phase.SignIn)
+        val next = store.visit.value
+        assertNotEquals(visit, next)
+        // Removing the login that a form is for ends the visit, also where another form shows after it.
+        store.changeServer()
         store.signOut(first)
-        assertEquals(ApiError.Storage, store.connectionProblem.value)
-        assertEquals(2, store.archives.value.size)
-        assertTrue(device.marks.isEmpty() && a.logouts().isEmpty())
+        assertEquals(Phase.Connect, store.phase.value)
+        assertNotEquals(next, store.visit.value)
+    }
+
+    @Test fun r5RemovingTheLastArchiveFromItsSignInEndsTheVisit() = runBlocking {
+        val store = store()
+        store.restore()
+        val only = store.sign(a)
+        store.sessionEnded(store.open.generation)
+        val visit = store.visit.value
+        store.signOut(only)
+        assertEquals(Phase.Connect, store.phase.value)
+        assertNotEquals("what was typed for it goes", visit, store.visit.value)
+    }
+
+    @Test fun r3FilesThatStayedGoWithoutStoppingWhatIsOpen() = runBlocking {
+        var stuck = true
+        val store = store(cleanup = { generation, ending ->
+            cleaned += generation to ending
+            if (stuck) throw ArchiveException(ApiError.CacheKept)
+        })
+        store.restore()
+        store.sign(a)
+        store.sign(b)
+        assertEquals(ApiError.CacheKept, store.connectionProblem.value)
+        cleaned.clear()
+        store.retryConnectionProblem()
+        assertEquals("for no session, and none ends", listOf(0L to false), cleaned.toList())
+        assertEquals(ApiError.CacheKept, store.connectionProblem.value)
+        stuck = false
+        store.clearCache()
+        assertNull("Clear Cache deleted them too", store.connectionProblem.value)
+        cleaned.clear()
+        store.retryConnectionProblem()
+        assertTrue("nothing is due any more", cleaned.isEmpty())
     }
 
     @Test fun r1AListThatReadsAgainIsTakenInWholeAlsoAfterAFailedWrite() = runBlocking {
@@ -1338,11 +1608,11 @@ class SavedArchivesTest {
             hold = true
             val screen = CoroutineScope(coroutineContext + Job())
             screen.launch { store.open(first) }
-            entered.await()
+            withTimeout(5_000) { entered.await() }
             val late = screen.launch(start = CoroutineStart.UNDISPATCHED) { store.open(second) }
             if (screenGoes) screen.cancel()
             gate.complete(Unit)
-            late.join()
+            withTimeout(5_000) { late.join() }
             eventually("one of them opened") { store.phase.value is Phase.Ready }
             assertEquals(if (screenGoes) first else second, store.open.login)
             store.checked()
