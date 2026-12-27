@@ -1374,6 +1374,35 @@ class SavedArchivesTest {
         }
     }
 
+    @Test fun r5AnEndThatCouldNotBeStoredCountsAfterTheListIsReadAgain() = runBlocking {
+        val store = store()
+        store.restore()
+        store.sign(a)
+        val second = store.sign(b)
+        device.failSave = true
+        hideTheList(device, arrived = false)
+        store.sessionEnded(store.open.generation)
+        assertNotNull("the dead cookie is still there", device.records[second]?.value)
+        assertTrue("and the list does not say so", device.list?.over.orEmpty().isEmpty())
+        showTheList(device)
+        b.requests.clear()
+        store.open(second)
+        assertFalse("it does not open", store.phase.value is Phase.Ready)
+        assertEquals(EndReason.ENDED, store.form.reason)
+        assertEquals("now the list says it", setOf(second), device.list?.over)
+        assertTrue("its server is not asked", b.requests.isEmpty())
+        val vault = MemoryVault(device.disk())
+        store(vault).restore()
+        assertNull("the next launch deletes the cookie", vault.records[second]?.value)
+        assertTrue(vault.list?.over.orEmpty().isEmpty())
+        // A new sign-in takes its place, and nothing of the old end stays with it.
+        device.failSave = false
+        store.signIn("reader", "p")
+        assertEquals(2, store.archives.value.size)
+        assertTrue(second !in device.records && device.list?.over.orEmpty().isEmpty())
+        assertTrue(store.archives.value.none { it.needsSignIn(System.currentTimeMillis()) })
+    }
+
     @Test fun r1TheOpenOneGoesOnWhenItsListIsDamagedOrWasNeverWritten() = runBlocking {
         val store = store()
         store.restore()

@@ -447,7 +447,10 @@ class SessionStore internal constructor(
             else list ?: SavedList(listOf(FIRST_LOGIN), FIRST_LOGIN)
         unread = false
         committed = list != null && !lost
+        // The device may not know yet that these are over. They stay so until the cookie is gone from the record.
+        val dead = retired.toSet()
         adopt(known)
+        retired += dead
         hints = if (forgets) Hints() else try { vault.hints() } catch (_: ArchiveException) { Hints() }
         val found = known.ids.mapNotNull { readRow(it) }
         rows.value = (if (lost) found.sortedBy { it.added } else found) +
