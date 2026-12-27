@@ -173,9 +173,9 @@ class ShellState(
         private fun isSettingsRoute(route: Route) = route == Route.Settings || route == Route.About
 
         /**
-         * Saves the state as strings and numbers only. [identity] (the login's
-         * [rememberLoginKey]) ties the saved state to one login: a restore for
-         * another login starts afresh instead of reopening someone else's chats.
+         * Saves the state as strings and numbers only. [identity]
+         * ([Session.opening][io.github.geiserx.tgarchive.session.Session.opening]) ties the saved
+         * state to one opening of an archive: a restore for another one starts afresh instead of reopening someone else's chats.
          */
         fun saver(identity: String): Saver<ShellState, Any> = Saver(
             save = { state ->

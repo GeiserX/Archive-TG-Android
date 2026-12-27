@@ -64,17 +64,18 @@ class ArchiveShellTest {
     private val reader = session(isDemo = false)
     private val demo = session(isDemo = true)
 
-    private fun session(isDemo: Boolean, generation: Long = 1, username: String = "reader") = Session(
+    private fun session(isDemo: Boolean, generation: Long = 1, opening: String = "one") = Session(
         generation = generation,
         repository = Proxy.newProxyInstance(
             ArchiveRepository::class.java.classLoader,
             arrayOf(ArchiveRepository::class.java),
         ) { _, method, _ -> error("the shell must not call the repository: ${method.name}") } as ArchiveRepository,
         host = "archive.example",
-        username = username,
+        username = "reader",
         role = Role.VIEWER,
         noDownload = false,
         isDemo = isDemo,
+        opening = opening,
     )
 
     @Composable
@@ -88,7 +89,7 @@ class ArchiveShellTest {
                 val session = if (isDemo) demo else reader
                 ArchiveShell(
                     session = session,
-                    loginKey = rememberLoginKey(session),
+                    loginKey = session.opening,
                     screens = FakeScreens,
                     onExitDemo = onExitDemo,
                 )
@@ -120,7 +121,7 @@ class ArchiveShellTest {
             TGArchiveTheme(dynamicColor = false) {
                 ArchiveShell(
                     session = reader,
-                    loginKey = rememberLoginKey(reader),
+                    loginKey = reader.opening,
                     screens = FakeScreens,
                     connectionProblem = problem.value,
                     onRetryConnectionProblem = { retries++ },
@@ -281,22 +282,21 @@ class ArchiveShellTest {
     }
 
     @Test
-    fun aSecondLoginFindsItsStateAgainAfterProcessDeath() {
+    fun r3AnOpeningFindsItsStateAgainAfterProcessDeath() {
         // A demo, then a sign-in (generation 2). After process death the same
-        // login comes back as generation 1, in a new process.
+        // opening comes back as generation 1, in a new process.
         var session by mutableStateOf(demo)
-        var process by mutableStateOf("first process")
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(phone)) {
                 TGArchiveTheme(dynamicColor = false) {
-                    val loginKey = rememberLoginKey(session, process)
+                    val loginKey = session.opening
                     key(loginKey) { ArchiveShell(session = session, loginKey = loginKey, screens = FakeScreens) }
                 }
             }
         }
         tap("open.b")
-        session = session(isDemo = false, generation = 2)
+        session = session(isDemo = false, generation = 2, opening = "two")
         compose.waitForIdle()
         // The new login starts afresh.
         compose.onNodeWithTag("chats.list").assertIsDisplayed()
@@ -304,8 +304,7 @@ class ArchiveShellTest {
         tap("count")
         tap(ShellTags.TAB_SETTINGS)
 
-        session = session(isDemo = false, generation = 1)
-        process = "second process"
+        session = session(isDemo = false, generation = 1, opening = "two")
         restoration.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
 
@@ -316,21 +315,19 @@ class ArchiveShellTest {
     }
 
     @Test
-    fun anotherUserAfterProcessDeathStartsAfresh() {
+    fun r3AnotherOpeningOfAnArchiveStartsAfresh() {
         var session by mutableStateOf(session(isDemo = false, generation = 2))
-        var process by mutableStateOf("first process")
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(phone)) {
                 TGArchiveTheme(dynamicColor = false) {
-                    val loginKey = rememberLoginKey(session, process)
+                    val loginKey = session.opening
                     key(loginKey) { ArchiveShell(session = session, loginKey = loginKey, screens = FakeScreens) }
                 }
             }
         }
         tap(ShellTags.TAB_SETTINGS)
-        session = session(isDemo = false, generation = 1, username = "other")
-        process = "second process"
+        session = session(isDemo = false, generation = 1, opening = "two")
         restoration.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
         compose.onNodeWithTag("chats.list").assertTextEquals("chats")

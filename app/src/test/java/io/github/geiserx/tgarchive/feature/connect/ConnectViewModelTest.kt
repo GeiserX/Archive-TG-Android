@@ -2,6 +2,7 @@ package io.github.geiserx.tgarchive.feature.connect
 
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
+import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.SessionActions
 import java.net.InetAddress
 import java.net.UnknownHostException
@@ -37,6 +38,35 @@ class ConnectViewModelTest {
         model.submit(actions)
         advanceUntilIdle()
         assertEquals(listOf(input), actions.inputs)
+    }
+
+    @Test fun leavingTheFormForgetsWhatItHoldsAlsoWhileARequestRuns() = runTest(main) {
+        val lookup = CompletableDeferred<List<InetAddress>>()
+        var lookups = 0
+        val model = ConnectViewModel { if (++lookups == 1) lookup.await() else listOf(nonLocal) }
+        model.paste("https://archive.example/#token=demo")
+        assertTrue(model.hasLink)
+        model.submit(actions) { error("unexpected prompt") }
+        runCurrent()
+        assertTrue(model.busy)
+        model.clear()
+        assertFalse("the form is free at once", model.busy)
+        assertEquals("", model.address)
+        assertFalse(model.hasLink)
+        assertNull(model.error)
+        model.submit(actions)
+        assertFalse("nothing is ready to send", model.busy)
+        // The old request has not ended yet. When it does, that changes nothing of a new one.
+        val answer = CompletableDeferred<Unit>()
+        actions.wait = answer
+        model.edit("other.example")
+        model.submit(actions) { error("unexpected prompt") }
+        runCurrent()
+        assertTrue(model.busy)
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(model.busy)
+        assertEquals(listOf("other.example"), actions.inputs)
     }
 
     @Test fun localNamesPromptBeforeLookup() = runTest(main) {
@@ -99,15 +129,17 @@ class ConnectViewModelTest {
     private class RecordingActions : SessionActions {
         val inputs = mutableListOf<String>()
         var failure: ApiError? = null
+        var wait: Deferred<Unit>? = null
         override suspend fun connect(input: String) {
             inputs += input
+            wait?.await()
             failure?.let { throw ArchiveException(it) }
         }
-        override suspend fun signIn(username: String, password: String) = error("unused")
-        override suspend fun signInWithToken(token: String) = error("unused")
+        override suspend fun signIn(form: Phase.SignIn, username: String, password: String) = error("unused")
+        override suspend fun signInWithToken(form: Phase.SignIn, token: String) = error("unused")
         override suspend fun startDemo() = error("unused")
         override suspend fun restore() = error("unused")
-        override suspend fun signOut() = error("unused")
+        override suspend fun signOut(generation: Long?) = error("unused")
         override suspend fun sessionEnded(generation: Long) = error("unused")
         override suspend fun clearCache() = error("unused")
     }

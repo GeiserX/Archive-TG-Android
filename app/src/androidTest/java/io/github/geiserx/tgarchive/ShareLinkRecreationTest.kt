@@ -12,9 +12,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import io.github.geiserx.tgarchive.session.Hints
+import io.github.geiserx.tgarchive.session.MemoryVault
 import io.github.geiserx.tgarchive.session.SessionStore
 import io.github.geiserx.tgarchive.session.SessionVault
-import io.github.geiserx.tgarchive.session.StoredSession
 import io.github.geiserx.tgarchive.ui.navigation.RootTags
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -107,17 +107,10 @@ class ShareLinkRecreationTest {
 }
 
 /** A vault with nothing saved that answers only once the test opens it. */
-private class DelayedVault : SessionVault {
+private class DelayedVault(private val empty: SessionVault = MemoryVault()) : SessionVault by empty {
     val open = CompletableDeferred<Unit>()
-    override suspend fun load(): StoredSession? {
-        open.await()
-        return null
-    }
-    override suspend fun save(session: StoredSession) = Unit
-    override suspend fun clear() = Unit
     override suspend fun hints(): Hints {
         open.await()
-        return Hints()
+        return empty.hints()
     }
-    override suspend fun remember(hints: Hints) = Unit
 }

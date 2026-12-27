@@ -37,5 +37,6 @@ internal fun ApiError.messageId(connecting: Boolean = false): Int = when (this) 
     ApiError.Decoding -> R.string.api_error_decoding
     ApiError.Storage -> R.string.api_error_storage
     ApiError.CacheKept -> R.string.api_error_cache_kept
+    ApiError.LoginKept -> R.string.api_error_login_kept
     is ApiError.Http -> if (status >= 500) R.string.api_error_server else R.string.api_error_status
 }

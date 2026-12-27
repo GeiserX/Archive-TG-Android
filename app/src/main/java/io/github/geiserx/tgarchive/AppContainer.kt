@@ -56,7 +56,7 @@ class AppContainer(
     }
 
     /** The signed-in screens. */
-    val screens: AppScreens by lazy { AppScreens(sessionStore, playback, mediaFiles) }
+    val screens: AppScreens by lazy { AppScreens(sessionStore, playback, mediaFiles, sessionStore) }
 
     /**
      * Purges files staged by an earlier process, then keeps the player on the active session: a new session or a sign-out

@@ -93,7 +93,7 @@ data class ExportStatus(val generation: Long, val target: MediaTarget, val notic
 
 /**
  * Original files staged for Open, Share and Save As (docs/DESIGN.md
- * "Documents and export"), under `<root>/g<generation>/<ref hash>/<key hash>/<name>`;
+ * "Documents and export"), under `<root>/<process>-g<generation>/<ref hash>/<key hash>/<name>`;
  * a Save As copy sits one directory deeper, in a directory of its own.
  *
  * Each request fetches the original again through the session's own client,
@@ -119,6 +119,11 @@ class MediaFiles(
     // The active session as the app knows it, not as a screen last saw it; null in unit tests.
     private val live: (() -> Session?)? = null,
 ) {
+    // Generations start again in each process. A file an earlier one could not delete never stands in a new session's folder.
+    private val process = UUID.randomUUID().toString()
+
+    /** Where the files of one session stand. */
+    internal fun folder(generation: Long) = File(root, "$process-g$generation")
     private val running = mutableSetOf<Job>()
     private val saves = mutableMapOf<String, PendingSave>()
     private val exportIds = AtomicLong()
@@ -208,7 +213,7 @@ class MediaFiles(
         val name = MediaFileNames.stagedName(target.media)
         val mime = MediaFileNames.mimeType(target.media, byExtension)
         withContext(io) {
-            val directory = File(root, "g${session.generation}")
+            val directory = folder(session.generation)
                 .resolve(MediaFileNames.directory(target.ref))
                 .resolve(MediaFileNames.directory(target.key.orEmpty()))
                 .let { if (own) it.resolve("$OWN${UUID.randomUUID()}") else it }
@@ -453,7 +458,7 @@ class MediaFiles(
         jobs.forEach { it.join() }
     }
 
-    /** Deletes every staged file. A copy the user saved elsewhere is theirs and survives. */
+    /** Deletes every staged file. False when one stays. A copy the user saved elsewhere is theirs and survives. */
     suspend fun wipe() = withContext(io) { root.deleteRecursively() }
 
     /** Runs [block] as a transfer [cancelAll] can stop; nested calls in one job count once. */

@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,7 +63,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.api.model.ArchiveStats
+import io.github.geiserx.tgarchive.feature.archives.ArchiveActions
+import io.github.geiserx.tgarchive.feature.archives.ArchiveQuestion
+import io.github.geiserx.tgarchive.feature.archives.SignOutOfAllRow
+import io.github.geiserx.tgarchive.feature.archives.archiveTexts
+import io.github.geiserx.tgarchive.feature.archives.archives
+import io.github.geiserx.tgarchive.feature.archives.rememberArchiveActions
+import io.github.geiserx.tgarchive.feature.archives.roleText
 import io.github.geiserx.tgarchive.session.Role
+import io.github.geiserx.tgarchive.session.SavedArchives
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.ui.navigation.Route
@@ -134,9 +144,10 @@ fun SettingsScreen(
     actions: SessionActions,
     onOpen: (Route) -> Unit,
     modifier: Modifier = Modifier,
+    archives: SavedArchives? = null,
 ) {
     val context = LocalContext.current.applicationContext
-    val model: SettingsViewModel = viewModel { SettingsViewModel(session, actions) { cacheSize(context) } }
+    val model: SettingsViewModel = viewModel { SettingsViewModel(session, actions, archives) { cacheSize(context) } }
     val state by model.state.collectAsStateWithLifecycle()
     var language by remember { mutableStateOf(AppLanguage.current()) }
     var theme by remember { mutableStateOf(AppTheme.current(context)) }
@@ -161,6 +172,7 @@ fun SettingsScreen(
         onOpen = onOpen,
         onLeave = model::leave,
         modifier = modifier,
+        saved = archives?.let { rememberArchiveActions(it, session.login) },
     )
 }
 
@@ -181,6 +193,7 @@ internal fun SettingsContent(
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
     onPullFailureShown: () -> Unit = {},
+    saved: ArchiveActions? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     val open = rememberLinkOpener(snackbar)
@@ -229,7 +242,8 @@ internal fun SettingsContent(
                         Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxWidth().testTag(SettingsTags.LIST),
                         contentPadding = PaddingValues(bottom = 24.dp + padding.calculateBottomPadding()),
                     ) {
-                        connection(session)
+                        connection(session, saved?.archives?.find { it.id == session.login && it.readable }?.address)
+                        if (saved != null) archives(saved)
                         appearance(theme, onTheme)
                         languages(language, onLanguage)
                         storage(state, onClearCache)
@@ -258,7 +272,9 @@ internal fun SettingsContent(
                                     }
                                     .heightIn(min = ArchiveDimens.minTouchTarget)
                                     .testTag(SettingsTags.EXIT),
-                            ) }
+                            )
+                                if (saved != null && saved.archives.size > 1) SignOutOfAllRow(saved)
+                            }
                         }
                         archive(state, onRetryStats)
                     }
@@ -267,19 +283,29 @@ internal fun SettingsContent(
         }
     }
 
+    if (saved != null) ArchiveQuestion(saved)
     if (confirming) {
-        val anonymous = exit == ExitAction.DISCONNECT
+        val others = saved != null && saved.archives.size > 1
+        // As its row says it: two archives can have one host, or one name.
+        val row = saved?.let { archiveTexts(it.archives)[session.login] }
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = {
                 Text(stringResource(
-                    if (anonymous) R.string.settings_disconnect_confirm_title else R.string.settings_sign_out_confirm_title
+                    if (exit == ExitAction.DISCONNECT) R.string.settings_disconnect_confirm_title else R.string.settings_sign_out_confirm_title,
+                    row?.host ?: session.host.orEmpty(),
                 ))
             },
             text = {
-                Text(stringResource(
-                    if (anonymous) R.string.settings_disconnect_confirm_message else R.string.settings_sign_out_confirm_message
-                ))
+                val message = stringResource(when {
+                    exit == ExitAction.DISCONNECT -> R.string.settings_disconnect_confirm_message
+                    session.role == Role.TOKEN -> R.string.settings_sign_out_link_confirm_message
+                    else -> R.string.settings_sign_out_confirm_message
+                })
+                Text(listOfNotNull(
+                    row?.who ?: roleText(session.role, session.username).takeIf { exit != ExitAction.DISCONNECT },
+                    message, stringResource(R.string.archives_others_stay).takeIf { others },
+                ).joinToString("\n\n"), Modifier.verticalScroll(rememberScrollState()))
             },
             confirmButton = {
                 TextButton(
@@ -303,31 +329,25 @@ private fun LazyListScope.section(title: Int) {
     }
 }
 
-private fun LazyListScope.connection(session: Session) {
+/** [address]: the host with the path the archive stands under, where its saved login says it. */
+private fun LazyListScope.connection(session: Session, address: String?) {
     section(R.string.settings_section_connection)
     item {
         Group {
             ListItem(
                 content = { Text(stringResource(R.string.settings_server)) },
                 supportingContent = {
-                    Text(if (session.isDemo) stringResource(R.string.demo_server) else session.host.orEmpty())
+                    Text(if (session.isDemo) stringResource(R.string.demo_server) else address ?: session.host.orEmpty())
                 },
                 colors = groupRowColors(),
                 // ListItem merges its texts into one node for TalkBack, so the tag sits on the row.
                 modifier = Modifier.testTag(SettingsTags.SERVER),
             )
             if (!session.isDemo) {
-                val name = SettingsViewModel.accountName(session)
-                val link = SettingsViewModel.shareLinkName(session.username)
-                val role = if (session.role == Role.TOKEN && link != null) {
-                    stringResource(R.string.settings_role_token_named, link)
-                } else {
-                    stringResource(SettingsViewModel.roleLabel(session.role))
-                }
                 ListItem(
                     content = { Text(stringResource(R.string.settings_signed_in_as)) },
                     supportingContent = {
-                        Text(listOfNotNull(name, role).joinToString("\n"))
+                        Text(roleText(session.role, session.username, between = "\n"))
                     },
                     colors = groupRowColors(),
                     modifier = Modifier.testTag(SettingsTags.SIGNED_IN_AS),

@@ -15,6 +15,7 @@ import io.github.geiserx.tgarchive.api.model.ChatsPage
 import io.github.geiserx.tgarchive.api.model.Folder
 import io.github.geiserx.tgarchive.api.model.SearchPage
 import io.github.geiserx.tgarchive.api.model.Topic
+import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionActions
@@ -58,10 +59,10 @@ internal open class RecordingActions : SessionActions {
     var clears = 0
     override suspend fun restore() = Unit
     override suspend fun connect(input: String) = Unit
-    override suspend fun signIn(username: String, password: String) = Unit
-    override suspend fun signInWithToken(token: String) = Unit
+    override suspend fun signIn(form: Phase.SignIn, username: String, password: String) = Unit
+    override suspend fun signInWithToken(form: Phase.SignIn, token: String) = Unit
     override suspend fun startDemo() = Unit
-    override suspend fun signOut() { signOuts++ }
+    override suspend fun signOut(generation: Long?) { signOuts++ }
     override suspend fun sessionEnded(generation: Long) = Unit
     override suspend fun clearCache() { clears++ }
 }
@@ -203,8 +204,8 @@ class SettingsViewModelTest {
     @Test fun leaveSignsOutOnceWhileInFlight() {
         val gate = CompletableDeferred<Unit>()
         val actions = object : RecordingActions() {
-            override suspend fun signOut() {
-                super.signOut()
+            override suspend fun signOut(generation: Long?) {
+                super.signOut(generation)
                 gate.await()
             }
         }
@@ -219,8 +220,8 @@ class SettingsViewModelTest {
 
     @Test fun aStorageFailureOnSignOutIsShownNotThrown() {
         val actions = object : RecordingActions() {
-            override suspend fun signOut() {
-                super.signOut()
+            override suspend fun signOut(generation: Long?) {
+                super.signOut(generation)
                 throw ArchiveException(ApiError.Storage)
             }
         }

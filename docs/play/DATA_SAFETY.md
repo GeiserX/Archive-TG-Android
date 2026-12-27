@@ -25,14 +25,19 @@ server.
 
 | Data | Where it goes | Stored on the device | Deleted when |
 |---|---|---|---|
-| Server address | Only to that server. | Yes, encrypted with an Android Keystore key, to fill the connect screen. Up to four earlier servers where the user used a username stay too. | Uninstall. |
-| Username | Only to that server, at sign-in. | Yes, encrypted, to fill the sign-in screen, one for each of those servers. | Uninstall. |
+| Server address | Only to that server. | Yes, encrypted with an Android Keystore key, to fill the connect screen. Up to four earlier servers where the user used a username stay too. Each saved archive also has its address in its encrypted record. | The connect screen: Sign Out of All, uninstall. The record: sign-out of that archive. |
+| Username | Only to that server, at sign-in. | Yes, encrypted, to fill the sign-in screen, one for each of those servers. Each saved archive also has its account name or link label in its encrypted record. | The sign-in screen: Sign Out of All, uninstall. The record: sign-out of that archive. |
 | Password or share-link token | Only to that server, at sign-in. | **Never.** | Not stored. |
+| Fingerprint of a share-link token | Nowhere. | Yes, a SHA-256 value in the encrypted record of that archive. It tells whether a link is the same as a saved one. The token cannot be read from it. | Sign out of that archive, uninstall. |
 | Session cookie | Only to that server, on each request. | Yes, encrypted (AES-GCM, Android Keystore key, `session/SessionVault.kt`). | Sign out, session end, uninstall. |
 | Chats, messages, search results | From the server, shown on screen. | Only in memory while shown. | When the screen closes. |
-| Photos, thumbnails and files | From the server. | In the HTTP cache, 300 MB at most, originals included, rechecked with the server before reuse (`api/HttpArchiveApi.kt`). | Sign out, Clear Cache, uninstall. |
-| Originals opened, shared or saved | From the server, then to the app the user picks. | Temporary copies in `cacheDir/media-files`, trimmed to 300 MB, oldest first (the newest copy and one a Save As still reads stay even past it); a Save As copy goes once saved or cancelled (`media/MediaFiles.kt`). | Sign out, Clear Cache, next launch, uninstall. |
+| Photos, thumbnails and files | From the server. | In the HTTP cache, 300 MB at most, originals included, rechecked with the server before reuse (`api/HttpArchiveApi.kt`). | Sign out, a switch to another archive, Clear Cache, uninstall. |
+| Originals opened, shared or saved | From the server, then to the app the user picks. | Temporary copies in `cacheDir/media-files`, trimmed to 300 MB, oldest first (the newest copy and one a Save As still reads stay even past it); a Save As copy goes once saved or cancelled (`media/MediaFiles.kt`). | Sign out, a switch to another archive, Clear Cache, next launch, uninstall. |
 | Files saved with Save As | To the place the user picks in the system picker. | Outside the app, in the user's chosen location. | Only by the user; not on sign-out or uninstall. |
+
+Several saved archives change no answer in the form: the list, the records and the
+fingerprints stay on the device, and each server still gets only its own sign-in details,
+cookie and search queries.
 
 None of it is in Android backups or device-to-device transfer
 (`android:allowBackup="false"`, `res/xml/data_extraction_rules.xml`,

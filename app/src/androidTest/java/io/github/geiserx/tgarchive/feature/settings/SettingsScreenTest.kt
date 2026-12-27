@@ -11,12 +11,15 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.WindowSize
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -34,7 +37,10 @@ import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveRepository
 import io.github.geiserx.tgarchive.api.model.ArchiveStats
 import io.github.geiserx.tgarchive.demo.DemoArchiveRepository
+import io.github.geiserx.tgarchive.feature.archives.ArchiveActions
+import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.Role
+import io.github.geiserx.tgarchive.session.SavedArchive
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.ui.navigation.Route
@@ -55,10 +61,10 @@ private class CountingActions : SessionActions {
     val clears = AtomicInteger()
     override suspend fun restore() = Unit
     override suspend fun connect(input: String) = Unit
-    override suspend fun signIn(username: String, password: String) = Unit
-    override suspend fun signInWithToken(token: String) = Unit
+    override suspend fun signIn(form: Phase.SignIn, username: String, password: String) = Unit
+    override suspend fun signInWithToken(form: Phase.SignIn, token: String) = Unit
     override suspend fun startDemo() = Unit
-    override suspend fun signOut() { signOuts.incrementAndGet() }
+    override suspend fun signOut(generation: Long?) { signOuts.incrementAndGet() }
     override suspend fun sessionEnded(generation: Long) = Unit
     override suspend fun clearCache() { clears.incrementAndGet() }
 }
@@ -98,7 +104,8 @@ class SettingsScreenTest {
 
     private fun content(session: Session, state: SettingsState, language: String? = null, dark: Boolean = false,
                         fontScale: Float = 1f, noBrowser: Boolean = false,
-                        window: DpSize? = null, live: () -> SettingsState = { state }): Calls {
+                        window: DpSize? = null, saved: ArchiveActions? = null,
+                        live: () -> SettingsState = { state }): Calls {
         val calls = Calls()
         compose.setContent {
             var chosen by remember { mutableStateOf(language) }
@@ -127,6 +134,7 @@ class SettingsScreenTest {
                         onTheme = { theme = it; calls.themes += it },
                         onOpen = { calls.opened += it },
                         onLeave = { calls.leaves++ },
+                        saved = saved,
                     )
                 } }
                 if (window == null) page()
@@ -292,7 +300,7 @@ class SettingsScreenTest {
         val calls = content(session(), SettingsState(loading = false))
         scrollTo(SettingsTags.EXIT)
         compose.onNodeWithTag(SettingsTags.EXIT).assertTextContains(text(R.string.settings_sign_out)).performClick()
-        compose.onNodeWithText(text(R.string.settings_sign_out_confirm_title)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.settings_sign_out_confirm_title, "archive.example")).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.common_cancel)).performClick()
         compose.runOnIdle { assertEquals(0, calls.leaves) }
         compose.onNodeWithTag(SettingsTags.EXIT).performClick()
@@ -300,12 +308,27 @@ class SettingsScreenTest {
         compose.runOnIdle { assertEquals(1, calls.leaves) }
     }
 
+    @Test fun theSignOutQuestionNamesTheArchiveAsItsRowDoes() {
+        val rows = listOf(
+            SavedArchive("1", "https://archive.example/family", "reader", Role.VIEWER),
+            SavedArchive("2", "https://archive.example/work", "reader", Role.VIEWER),
+        )
+        val saved = ArchiveActions(rows, "2", open = {}, add = {}, signOut = {}, signOutAll = {}, asked = null, ask = {}, now = 0, look = {})
+        content(session().copy(login = "2"), SettingsState(loading = false), saved = saved)
+        compose.onNodeWithTag(SettingsTags.SERVER).assertTextContains("archive.example/work")
+        scrollTo(SettingsTags.EXIT)
+        compose.onNodeWithTag(SettingsTags.EXIT).performClick()
+        compose.onNodeWithText(text(R.string.settings_sign_out_confirm_title, "archive.example/work")).assertIsDisplayed()
+        // The whole of it can be reached, also with the largest text.
+        compose.onNode(hasText(text(R.string.archives_others_stay), substring = true)).assertIsDisplayed().assert(hasScrollAction())
+    }
+
     @Test fun anOpenServerDisconnects() {
         val calls = content(session(Role.ANONYMOUS, null), SettingsState(loading = false))
         compose.onNodeWithTag(SettingsTags.SIGNED_IN_AS).assertTextContains(text(R.string.settings_role_anonymous))
         scrollTo(SettingsTags.EXIT)
         compose.onNodeWithTag(SettingsTags.EXIT).assertTextContains(text(R.string.settings_disconnect)).performClick()
-        compose.onNodeWithText(text(R.string.settings_disconnect_confirm_title)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.settings_disconnect_confirm_title, "archive.example")).assertIsDisplayed()
         compose.onNodeWithTag(SettingsTags.CONFIRM).performClick()
         compose.runOnIdle { assertEquals(1, calls.leaves) }
     }

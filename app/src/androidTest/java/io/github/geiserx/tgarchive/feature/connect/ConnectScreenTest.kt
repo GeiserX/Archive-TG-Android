@@ -15,6 +15,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
+import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
@@ -26,11 +27,11 @@ import org.junit.Test
 
 internal open class FormActions : SessionActions {
     override suspend fun connect(input: String) = Unit
-    override suspend fun signIn(username: String, password: String) = Unit
-    override suspend fun signInWithToken(token: String) = Unit
+    override suspend fun signIn(form: Phase.SignIn, username: String, password: String) = Unit
+    override suspend fun signInWithToken(form: Phase.SignIn, token: String) = Unit
     override suspend fun startDemo() = Unit
     override suspend fun restore() = Unit
-    override suspend fun signOut() = Unit
+    override suspend fun signOut(generation: Long?) = Unit
     override suspend fun sessionEnded(generation: Long) = Unit
     override suspend fun clearCache() = Unit
 }

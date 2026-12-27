@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.geiserx.tgarchive.R
+import io.github.geiserx.tgarchive.feature.archives.ArchiveSwitcher
 import io.github.geiserx.tgarchive.feature.about.AboutScreen
 import io.github.geiserx.tgarchive.feature.chats.ChatList as ChatListScreen
 import io.github.geiserx.tgarchive.feature.media.MediaViewerScreen
@@ -37,6 +38,7 @@ import io.github.geiserx.tgarchive.media.key
 import io.github.geiserx.tgarchive.media.rememberMediaFileActions
 import io.github.geiserx.tgarchive.media.text
 import io.github.geiserx.tgarchive.session.Session
+import io.github.geiserx.tgarchive.session.SavedArchives
 import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import kotlinx.coroutines.delay
@@ -70,6 +72,7 @@ class AppScreens(
     private val actions: SessionActions,
     private val playback: SharedPlayback,
     private val files: MediaFiles,
+    private val archives: SavedArchives? = null,
 ) : ShellScreens {
     private val changed = MutableStateFlow(0L)
 
@@ -114,6 +117,7 @@ class AppScreens(
         val kept = kept(session)
         ChatListScreen(
             session, archived, selected, onOpen, onBack, refreshKey = changes, onChat = kept.known::add, left = kept.leftChats,
+            switcher = { if (archives != null) ArchiveSwitcher(archives, session.login) },
         )
     }
 
@@ -201,7 +205,7 @@ class AppScreens(
 
     @Composable
     override fun Settings(session: Session, onOpen: (Route) -> Unit) =
-        SettingsScreen(session, actions, onOpen)
+        SettingsScreen(session, actions, onOpen, archives = archives)
 
     @Composable
     override fun About(session: Session, onBack: () -> Unit) = AboutScreen(onBack)

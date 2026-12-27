@@ -21,19 +21,14 @@ class PendingShareLink {
     var problem by mutableStateOf<ApiError?>(null)
         private set
 
-    /** The reader knows that the link waits for a sign-out. */
-    var announced by mutableStateOf(false)
-        private set
-
     fun offer(shared: SharedLink) {
         when (shared) {
-            is SharedLink.Link -> { link = shared.url; problem = null; announced = false }
-            // An earlier link that waits is still good, and the reader may know about it already.
+            is SharedLink.Link -> { link = shared.url; problem = null }
+            // An earlier link that waits is still good.
             is SharedLink.Unusable -> problem = shared.error
         }
     }
 
     fun consume() { link = null }
-    fun announce() { announced = true }
     fun dismissProblem() { problem = null }
 }

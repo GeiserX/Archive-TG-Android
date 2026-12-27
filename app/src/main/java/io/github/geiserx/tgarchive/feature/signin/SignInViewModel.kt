@@ -12,13 +12,17 @@ import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.api.showingRetry
 import io.github.geiserx.tgarchive.session.Phase
+import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.SessionActions
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
 
 class SignInViewModel : ViewModel() {
-    private var form: Any? = null
+    /** What this was filled in for. It goes with a submit, so it can reach no other server. */
+    private var form: Phase.SignIn? = null
+    private var job: Job? = null
     var username by mutableStateOf("")
     val password = TextFieldState()
     var token by mutableStateOf(TextFieldValue())
@@ -52,11 +56,13 @@ class SignInViewModel : ViewModel() {
         private set
 
     fun bind(phase: Phase.SignIn, lastUsername: String?) {
-        if (phase.form === form) return
+        if (phase.form === form?.form) return
         clear()
-        form = phase.form
-        username = lastUsername.orEmpty()
-        share = phase.prefilledToken != null
+        form = phase
+        // A login that has to sign in again is the one to fill in, by its own way in.
+        val link = phase.entry?.role == Role.TOKEN
+        username = (if (phase.entry == null) lastUsername else phase.entry.username.takeIf { !link }).orEmpty()
+        share = phase.prefilledToken != null || link
         token = atEnd(phase.prefilledToken.orEmpty())
         error = null
     }
@@ -65,15 +71,16 @@ class SignInViewModel : ViewModel() {
         if (share) token.text.isNotBlank() else username.isNotBlank() && password.text.isNotEmpty()
 
     fun submit(actions: SessionActions, limited: Boolean) {
+        val form = form ?: return
         if (!canSubmit(limited)) return
         val retry = error != null
         error = null
         busy = true
-        viewModelScope.launch {
+        job = viewModelScope.launch {
             try {
                 showingRetry(retry) {
-                    if (share) actions.signInWithToken(token.text.trim())
-                    else actions.signIn(username.trim(), password.text.toString())
+                    if (share) actions.signInWithToken(form, token.text.trim())
+                    else actions.signIn(form, username.trim(), password.text.toString())
                 }
                 clear()
             } catch (failure: ArchiveException) {
@@ -83,6 +90,9 @@ class SignInViewModel : ViewModel() {
             }
         }
     }
+
+    /** Ends a sign-in that runs. A login it made already is released by the session store. */
+    fun stop() { job?.cancel() }
 
     fun clear() {
         form = null

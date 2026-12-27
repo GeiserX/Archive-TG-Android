@@ -20,6 +20,7 @@
     <string name="api_error_decoding">Tu servidor ha enviado una respuesta que esta versión no sabe leer.</string>
     <string name="api_error_storage">Archive TG no ha podido leer o guardar sus datos en este dispositivo. Comprueba el espacio libre y vuelve a intentarlo, o cierra la app y ábrela de nuevo.</string>
     <string name="api_error_cache_kept">Archive TG no ha podido borrar las imágenes guardadas en este dispositivo. No volverá a usarlas e intentará borrarlas la próxima vez que se abra.</string>
+    <string name="api_error_login_kept">Archive TG no ha podido borrar de este dispositivo un inicio de sesión que cerraste. No volverá a abrirse, y la app intentará borrarlo la próxima vez que se abra.</string>
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Escribe la dirección de tu servidor, como archive.example.com, o pega un enlace compartido.</string>
     <string name="session_error_proxy_auth_unsupported">Esta versión no admite el inicio de sesión mediante proxy.</string>
@@ -46,7 +47,6 @@
     <string name="connect_error_no_https">Nada responde por https en esta dirección. Si tu servidor usa http sin cifrar, escribe http:// delante.</string>
     <string name="connect_link_ready">Tu enlace compartido es de este servidor. Toca Continuar para usarlo.</string>
     <string name="share_link_none">El texto compartido no tiene ningún enlace compartido de un archivo. Un enlace compartido es así: https://archive.example.com/#token=…</string>
-    <string name="share_link_signed_in">Ya hay un archivo abierto. Para usar el enlace compartido, ve a Ajustes y toca antes %1$s. El enlace queda listo hasta que se cierre la app.</string>
     <string name="connect_paste_label">¿Tienes un enlace compartido?</string>
     <string name="connect_paste_footer">Pega un enlace compartido para abrir el archivo al que da acceso, sin cuenta.</string>
     <string name="connect_setup_docs">Cómo configurar el inicio de sesión en tu servidor</string>
@@ -72,7 +72,7 @@
     <string name="signin_token_prompt">Enlace compartido o token</string>
     <string name="signin_token_footer">Pega el enlace completo o solo su token.</string>
     <string name="signin_submit">Iniciar sesión</string>
-    <string name="signin_footer_one_session">Archive TG mantiene una sola sesión en tu servidor y le pide que la cierre cuando sales, así que nunca expulsa la sesión de tu navegador.</string>
+    <string name="signin_footer_session">Archive TG mantiene una sesión por cada archivo de chats y pide al servidor que la cierre cuando cierras sesión.</string>
     <string name="signin_notice_expired">Tu sesión ha caducado. Vuelve a iniciar sesión.</string>
     <string name="signin_notice_local_sign_out">Archive TG no ha podido confirmar el cierre de sesión con tu servidor. La sesión puede seguir abierta allí hasta que caduque.</string>
     <!-- Tabs. -->
@@ -121,10 +121,11 @@
     <string name="settings_link_no_app">Ninguna app de este dispositivo puede abrir este enlace.</string>
     <string name="settings_about">Acerca de</string>
     <string name="settings_sign_out">Cerrar sesión</string>
-    <string name="settings_sign_out_confirm_title">¿Cerrar sesión en este servidor?</string>
+    <string name="settings_sign_out_confirm_title">¿Cerrar sesión en %1$s?</string>
     <string name="settings_sign_out_confirm_message">Archive TG pide a tu servidor que cierre la sesión y elimina de este dispositivo tu inicio de sesión, su caché y las copias temporales de archivos. La dirección del servidor y el usuario se quedan para rellenarlos la próxima vez. Los archivos que guardaste en otro sitio se quedan donde los guardaste.</string>
+    <string name="settings_sign_out_link_confirm_message">Archive TG pide a tu servidor que cierre la sesión y elimina de este dispositivo el acceso con este enlace compartido, su caché y las copias temporales de archivos. La dirección del servidor se queda para rellenarla la próxima vez. Los archivos que guardaste en otro sitio se quedan donde los guardaste.</string>
     <string name="settings_disconnect">Desconectar</string>
-    <string name="settings_disconnect_confirm_title">¿Desconectar de este servidor?</string>
+    <string name="settings_disconnect_confirm_title">¿Desconectar de %1$s?</string>
     <string name="settings_disconnect_confirm_message">Archive TG elimina de este dispositivo su caché y las copias temporales de archivos. La dirección del servidor se queda para rellenarla la próxima vez. Los archivos que guardaste en otro sitio se quedan donde los guardaste.</string>
     <!-- About. -->
     <string name="about_title">Acerca de</string>
@@ -290,4 +291,33 @@
 
     <!-- Android explanations ported from InfoPlist.strings. -->
     <string name="local_network_permission_explanation">Este servidor está en tu red local y Android no deja que Archive TG se conecte a él. Toca Reintentar y permítelo. Si Android no te pregunta, permítelo en Permisos, en los ajustes de Android de esta app.</string>
+
+    <!-- The saved archives. "Archive" is a saved login: a server account, a share link or an open server. -->
+    <string name="archives_title">Tus archivos de chats</string>
+    <string name="archives_add">Añadir archivo de chats</string>
+    <string name="archives_switch">Cambiar de archivo</string>
+    <string name="archives_sign_out_all">Cerrar todas las sesiones</string>
+    <string name="archives_open">Abierto</string>
+    <string name="archives_sign_in_again">Inicia sesión de nuevo</string>
+    <string name="archives_none_open">No hay ningún archivo de chats abierto. Elige uno para leerlo.</string>
+    <string name="archives_unreadable">Un archivo de chats que ahora no se puede leer</string>
+    <string name="archives_more">Más opciones de %1$s</string>
+    <string name="archives_switcher">Abierto: %1$s. Cambiar de archivo</string>
+    <string name="archives_remove">Quitar</string>
+    <string name="archives_remove_this">Quitar este archivo de chats</string>
+    <string name="archives_remove_title">¿Quitar %1$s de este dispositivo?</string>
+    <string name="archives_remove_message">Archive TG quita este archivo de chats de tu lista y borra lo que guarda sobre él en este dispositivo. En su servidor no cambia nada.</string>
+    <string name="archives_sign_out_message">Archive TG pide a este servidor que cierre la sesión y borra el inicio de sesión de este dispositivo.</string>
+    <string name="archives_others_stay">Tus otros archivos de chats siguen en este dispositivo.</string>
+    <plurals name="archives_sign_out_all_title">
+        <item quantity="one">¿Cerrar la sesión de %1$d archivo de chats?</item>
+        <item quantity="many">¿Cerrar la sesión de los %1$d archivos de chats?</item>
+        <item quantity="other">¿Cerrar la sesión de los %1$d archivos de chats?</item>
+    </plurals>
+    <string name="archives_sign_out_all_message">Archive TG pide a cada servidor que cierre su sesión y borra de este dispositivo todos los inicios de sesión, la caché, las copias temporales de archivos y las direcciones y los nombres de usuario. Los archivos que guardaste en otro sitio se quedan donde los guardaste.</string>
+    <plurals name="archives_unconfirmed">
+        <item quantity="one">Este servidor no confirmó el cierre de sesión. La sesión puede seguir abierta allí hasta que caduque.</item>
+        <item quantity="many">Estos servidores no confirmaron el cierre de sesión. Las sesiones pueden seguir abiertas allí hasta que caduquen.</item>
+        <item quantity="other">Estos servidores no confirmaron el cierre de sesión. Las sesiones pueden seguir abiertas allí hasta que caduquen.</item>
+    </plurals>
 </resources>

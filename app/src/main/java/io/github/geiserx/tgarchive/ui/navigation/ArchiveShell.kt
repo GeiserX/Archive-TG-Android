@@ -43,10 +43,10 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
  * The signed-in app: Chats, Search and Settings, with the demo and connection
  * banners above them and the media viewer over everything.
  *
- * Give each login its own shell: the caller keys it by the login's
- * [rememberLoginKey] (`key(loginKey) { ArchiveShell(session, loginKey, ...) }`),
- * so nothing a screen remembers carries over to the next login, and a login
- * restored after process death finds its state again.
+ * Give each opening of an archive its own shell: the caller keys it by [Session.opening]
+ * (`key(loginKey) { ArchiveShell(session, loginKey, ...) }`), so nothing a screen
+ * remembers carries over to the next one, and an archive restored after process
+ * death finds its state again.
  *
  * - A bottom bar on compact windows, a rail when there is room
  *   (`NavigationSuiteScaffold`). A thread open on a compact window hides the bar.
@@ -58,14 +58,15 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
  *   tab. With nothing left the system takes Back (and plays its predictive
  *   back-to-home animation).
  *
- * @param loginKey the login's [rememberLoginKey]; saved state is kept per key.
+ * @param loginKey the session's [Session.opening]; saved state is kept per key.
+ * @param stores the ViewModels of the screens. A caller that hides the shell for a while keeps them itself.
  * @param imageLoader the session's Coil loader, provided to every screen as
  *   [LocalSessionImageLoader].
  * @param connectionProblem what the banner above the tabs says, or null.
  * @param onRetryConnectionProblem checks the restored login with the server again.
  */
 @Composable
-fun ArchiveShell(
+internal fun ArchiveShell(
     session: Session,
     loginKey: String,
     screens: ShellScreens,
@@ -76,11 +77,11 @@ fun ArchiveShell(
     onRetryConnectionProblem: (() -> Unit)? = null,
     retryingConnectionProblem: Boolean = false,
     onExitDemo: () -> Unit = {},
+    stores: ShellStores = rememberShellStores(loginKey),
 ) {
     val identity = loginKey
     val state = rememberSaveable(identity, saver = ShellState.saver(identity)) { ShellState() }
     val holder = rememberSaveableStateHolder()
-    val stores = rememberShellStores(identity)
     val live = remember(state) { derivedStateOf { state.liveKeys() } }
     PruneClosedScreens(holder, stores, live)
     val focus = LocalFocusManager.current

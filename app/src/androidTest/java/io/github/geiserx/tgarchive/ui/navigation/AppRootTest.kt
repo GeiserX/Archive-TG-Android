@@ -18,13 +18,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.geiserx.tgarchive.api.ApiError
-import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.api.ArchiveRepository
-import io.github.geiserx.tgarchive.session.Hints
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionStore
-import io.github.geiserx.tgarchive.session.SessionVault
+import io.github.geiserx.tgarchive.session.MemoryVault
 import io.github.geiserx.tgarchive.session.StoredSession
 import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
@@ -98,7 +95,7 @@ class AppRootTest {
 
     @Test
     fun anExpiredLoginThatCannotBeDeletedWarnsOnSignIn() {
-        vault.stored = StoredSession("https://archive.example", "reader", "VIEWER", true, "fixture", 1, false, "/")
+        vault.saved = StoredSession("https://archive.example", "reader", "VIEWER", true, "fixture", 1, false, "/")
         vault.failClear = true
         compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
         waitFor(RootTags.SIGN_IN)
@@ -141,14 +138,14 @@ class AppRootTest {
 
     @Test
     fun picturesThatStayedCanBeDeletedFromSignIn() {
-        vault.stored = StoredSession("https://archive.example", "reader", "VIEWER", true, "fixture", 1, false, "/")
+        vault.saved = StoredSession("https://archive.example", "reader", "VIEWER", true, "fixture", 1, false, "/")
         picturesThatStayedGoFrom(RootTags.SIGN_IN)
     }
 
     @Test
     fun aRetryOfTheConnectionBannerShowsThatItTries() {
         // Nothing listens there, so the check of the saved login fails at once, each time.
-        vault.stored = StoredSession("http://127.0.0.1:1", "reader", "VIEWER", true, "fixture", null, false, "/")
+        vault.saved = StoredSession("http://127.0.0.1:1", "reader", "VIEWER", true, "fixture", null, false, "/")
         compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
         waitFor(ErrorBannerTags.RETRY)
         compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
@@ -196,21 +193,28 @@ class AppRootTest {
         waitFor(RootTags.READY)
         compose.waitForIdle()
         assertEquals(listOf(true, false, true), pictures)
+        // R6: the add flow over an open archive hides like the forms do, and the archive shows again after it.
+        runBlocking { store.add() }
+        waitFor(RootTags.CONNECT)
+        compose.onNodeWithTag(RootTags.READY).assertDoesNotExist()
+        assertEquals(listOf(true, false, true, false), pictures)
+        runBlocking { store.cancelChange() }
+        waitFor(RootTags.READY)
+        compose.waitForIdle()
+        assertEquals(listOf(true, false, true, false, true), pictures)
         compose.onNodeWithTag(ShellTags.DEMO_EXIT).performClick()
         waitFor(RootTags.CONNECT)
         compose.waitForIdle()
-        assertEquals(listOf(true, false, true, false), pictures)
+        assertEquals(listOf(true, false, true, false, true, false), pictures)
     }
 
     @Test
     fun aSavedLoginThatCannotBeDeletedBlocksTheAppUntilARetryDeletesIt() {
+        vault.saved = StoredSession("http://127.0.0.1:1", "reader", "VIEWER", true, "fixture", null, false, "/")
         compose.setContent { TGArchiveTheme(dynamicColor = false) { AppRoot(store, BlankScreens) } }
-        waitFor(RootTags.CONNECT)
-        runBlocking { store.startDemo() }
         waitFor(RootTags.READY)
-        vault.stored = StoredSession("https://archive.example", "reader", "VIEWER", true, "fixture", null, false, "/")
         vault.failClear = true
-        compose.onNodeWithTag(ShellTags.DEMO_EXIT).performClick()
+        runBlocking { store.signOut() }
         waitFor(RootTags.CLEAR_FAILED)
         compose.onNodeWithTag(RootTags.CONNECT).assertDoesNotExist()
         compose.onNodeWithTag(RootTags.SIGN_IN).assertDoesNotExist()
@@ -222,27 +226,9 @@ class AppRootTest {
         // The button is progress while it tries.
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(RootTags.CLEAR_RETRY) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag(RootTags.CLEAR_RETRY).performClick()
-        waitFor(RootTags.CONNECT)
-        assertEquals(null, vault.stored)
+        waitFor(RootTags.SIGN_IN)
+        assertEquals(0, vault.records.size)
     }
-}
-
-private class MemoryVault : SessionVault {
-    @Volatile var stored: StoredSession? = null
-    @Volatile var failLoad = false
-    @Volatile var failClear = false
-    private var hints = Hints()
-    override suspend fun load(): StoredSession? {
-        if (failLoad) throw ArchiveException(ApiError.Storage)
-        return stored
-    }
-    override suspend fun save(session: StoredSession) { stored = session }
-    override suspend fun clear() {
-        if (failClear) throw ArchiveException(ApiError.Storage)
-        stored = null
-    }
-    override suspend fun hints() = hints
-    override suspend fun remember(hints: Hints) { this.hints = hints }
 }
 
 /** Every signed-in screen as an empty box: these tests look only at the root phases. */

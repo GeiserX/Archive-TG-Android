@@ -23,6 +23,7 @@
     <string name="api_error_decoding">Your server sent an answer this version can\'t read.</string>
     <string name="api_error_storage">Archive TG couldn\'t read or save its data on this device. Check the free space and try again, or close the app and open it again.</string>
     <string name="api_error_cache_kept">Archive TG couldn\'t delete the pictures kept on this device. It won\'t use them again, and it tries to delete them the next time it starts.</string>
+    <string name="api_error_login_kept">Archive TG couldn\'t delete a login you signed out of from this device. It won\'t open again, and the app tries to delete it the next time it starts.</string>
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Enter your server\'s address, like archive.example.com, or paste a share link.</string>
     <string name="session_error_proxy_auth_unsupported">Proxy sign-in isn\'t supported in this version.</string>
@@ -49,7 +50,6 @@
     <string name="connect_error_no_https">Nothing answers over https at this address. If your server uses plain http, type http:// in front of it.</string>
     <string name="connect_link_ready">Your share link is for this server. Tap Continue to use it.</string>
     <string name="share_link_none">The shared text has no share link for an archive. A share link looks like https://archive.example.com/#token=…</string>
-    <string name="share_link_signed_in">An archive is already open. To use the share link, go to Settings and tap %1$s first. The link stays ready until the app closes.</string>
     <string name="connect_paste_label">Have a share link?</string>
     <string name="connect_paste_footer">Paste a share link to open the archive it gives access to, without an account.</string>
     <string name="connect_setup_docs">How to set up sign-in on your server</string>
@@ -75,7 +75,7 @@
     <string name="signin_token_prompt">Share link or token</string>
     <string name="signin_token_footer">Paste the whole link or only its token.</string>
     <string name="signin_submit">Sign In</string>
-    <string name="signin_footer_one_session">Archive TG keeps one session on your server and asks the server to end it when you sign out, so it never pushes out your browser\'s session.</string>
+    <string name="signin_footer_session">Archive TG keeps one session for each archive and asks its server to end it when you sign out.</string>
     <string name="signin_notice_expired">Your session expired. Sign in again.</string>
     <string name="signin_notice_local_sign_out">Archive TG couldn\'t confirm the sign-out with your server. The session may stay open there until it expires.</string>
     <!-- Tabs. -->
@@ -124,10 +124,11 @@
     <string name="settings_link_no_app">No app on this device can open this link.</string>
     <string name="settings_about">About</string>
     <string name="settings_sign_out">Sign Out</string>
-    <string name="settings_sign_out_confirm_title">Sign out of this server?</string>
+    <string name="settings_sign_out_confirm_title">Sign out of %1$s?</string>
     <string name="settings_sign_out_confirm_message">Archive TG asks your server to end the session, and removes your login, its cache and temporary file copies from this device. Your server address and username stay to fill in next time. Files you saved elsewhere stay where you saved them.</string>
+    <string name="settings_sign_out_link_confirm_message">Archive TG asks your server to end the session, and removes this share link login, its cache and temporary file copies from this device. The server address stays to fill in next time. Files you saved elsewhere stay where you saved them.</string>
     <string name="settings_disconnect">Disconnect</string>
-    <string name="settings_disconnect_confirm_title">Disconnect from this server?</string>
+    <string name="settings_disconnect_confirm_title">Disconnect from %1$s?</string>
     <string name="settings_disconnect_confirm_message">Archive TG removes its cache and temporary file copies from this device. Your server address stays to fill in next time. Files you saved elsewhere stay where you saved them.</string>
     <!-- About. -->
     <string name="about_title">About</string>
@@ -290,4 +291,31 @@
 
     <!-- Android explanations ported from InfoPlist.strings. -->
     <string name="local_network_permission_explanation">This server is on your local network, and Android doesn\'t let Archive TG connect to it. Tap Retry and allow it. If Android doesn\'t ask, allow it under Permissions in this app\'s Android settings.</string>
+
+    <!-- The saved archives. "Archive" is a saved login: a server account, a share link or an open server. -->
+    <string name="archives_title">Your archives</string>
+    <string name="archives_add">Add Archive</string>
+    <string name="archives_switch">Switch Archive</string>
+    <string name="archives_sign_out_all">Sign Out of All</string>
+    <string name="archives_open">Open</string>
+    <string name="archives_sign_in_again">Sign in again</string>
+    <string name="archives_none_open">No archive is open. Choose one to read it.</string>
+    <string name="archives_unreadable">An archive that can\'t be read now</string>
+    <string name="archives_more">More options for %1$s</string>
+    <string name="archives_switcher">Open: %1$s. Switch archive</string>
+    <string name="archives_remove">Remove</string>
+    <string name="archives_remove_this">Remove This Archive</string>
+    <string name="archives_remove_title">Remove %1$s from this device?</string>
+    <string name="archives_remove_message">Archive TG takes this archive off your list and deletes what it keeps about it on this device. Nothing changes on its server.</string>
+    <string name="archives_sign_out_message">Archive TG asks this server to end the session, and removes the login from this device.</string>
+    <string name="archives_others_stay">Your other archives stay on this device.</string>
+    <plurals name="archives_sign_out_all_title">
+        <item quantity="one">Sign out of %1$d archive?</item>
+        <item quantity="other">Sign out of all %1$d archives?</item>
+    </plurals>
+    <string name="archives_sign_out_all_message">Archive TG asks each server to end its session, and removes every login, the cache, temporary file copies, and the server addresses and usernames from this device. Files you saved elsewhere stay where you saved them.</string>
+    <plurals name="archives_unconfirmed">
+        <item quantity="one">This server didn\'t confirm the sign-out. The session may stay open there until it expires.</item>
+        <item quantity="other">These servers didn\'t confirm the sign-out. The sessions may stay open there until they expire.</item>
+    </plurals>
 </resources>

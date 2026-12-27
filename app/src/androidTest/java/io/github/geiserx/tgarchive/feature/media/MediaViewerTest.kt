@@ -56,6 +56,8 @@ import io.github.geiserx.tgarchive.api.HttpArchiveApi
 import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.api.model.MessageMedia
+import io.github.geiserx.tgarchive.media.MediaCleanup
+import io.github.geiserx.tgarchive.media.MediaFiles
 import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.ServerAddress
@@ -63,9 +65,11 @@ import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.ProvideSessionImageLoader
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
+import java.io.File
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -409,6 +413,30 @@ class MediaViewerTest {
         SystemClock.sleep(800)
         compose.waitForIdle()
         assertEquals(play, roundVideoAction())
+    }
+
+    /** R3: the end of the session stops the clip while its page is still there. */
+    @Test fun r3TheCleanupOfTheSessionStopsAPageThatStillShows() {
+        val context = assetsContext()
+        val clip = video(1, type = "video_note").let { it.copy(media = it.media.copy(id = "long-clip.mp4")) }
+        val session = assetSession()
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides context) { Viewer(session, listOf(clip)) }
+        }
+        val pause = string(R.string.chat_pause)
+        val play = string(R.string.chat_play)
+        compose.waitUntil(10_000) { roundVideoAction() == pause }
+        val root = File(compose.activity.cacheDir, "page-cleanup")
+        val cleanup = MediaCleanup(playback = null, files = MediaFiles(root, { error("no assets") }, { null }))
+        fun clean(generation: Long, ending: Boolean) = runBlocking { cleanup(generation, ending) }
+        clean(session.generation, ending = false)
+        clean(session.generation + 1, ending = true)
+        SystemClock.sleep(500)
+        compose.waitForIdle()
+        assertEquals("Clear Cache and the end of another session leave it", pause, roundVideoAction())
+        clean(session.generation, ending = true)
+        compose.waitUntil(5_000) { roundVideoAction() == play }
+        compose.onNodeWithTag(MediaViewerTags.VIDEO).assertExists()
     }
 
     @Test fun theVideoControlsStayClearOfTheSystemBars() {

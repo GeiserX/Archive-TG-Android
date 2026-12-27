@@ -36,6 +36,7 @@ All pictures show the demo archive that is built into the app.
 
 - The app talks only to the server address you enter. It has no analytics, ads or tracking.
 - Sign in with a viewer account or a share link, or with no login when the server runs in anonymous mode.
+- Keep several archives signed in and switch between them in two taps. Only the open one talks to its server.
 - The chat list shows previews, folders, archived chats and forum topics, and you can search it by title.
 - Messages show formatted text, replies, forwards, reactions, polls, locations, contacts, stickers and pinned messages.
 - Photos, videos, round videos and voice notes open in the app. Documents open in a compatible app you choose.

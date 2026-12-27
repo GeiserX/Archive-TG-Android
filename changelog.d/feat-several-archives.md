@@ -1,0 +1,3 @@
+- You can keep several archives signed in and switch between them without a new sign-in: other servers, other accounts and share links. Add one in Settings, and switch there or from the top of Chats.
+- Adding an archive, or opening a share link from another app, no longer signs you out of the one that is open.
+- You can sign out of one archive, or of all of them at once. When a session ends, only that archive asks you to sign in again.

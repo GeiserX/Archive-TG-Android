@@ -95,7 +95,8 @@ object ChatListTags {
  * A new [refreshKey] loads the list again, for a chat another screen found
  * gone. The value seen last is saved, so a rotation does not reload. [onChat]
  * gets the row that opens, so its screen has a name at once. [left] is how often
- * the reader has left the Chats tab, which clears the search.
+ * the reader has left the Chats tab, which clears the search. [switcher] stands in
+ * the bar of the Chats list.
  */
 @Composable
 fun ChatList(
@@ -108,6 +109,7 @@ fun ChatList(
     refreshKey: Long = 0L,
     onChat: (Chat) -> Unit = {},
     left: Int = 0,
+    switcher: @Composable () -> Unit = {},
 ) {
     val viewModel = viewModel(key = "chats-${session.generation}-$archived") {
         ChatListViewModel(session.repository, archived)
@@ -121,7 +123,7 @@ fun ChatList(
     }
     // Before the first frame, so the old search never shows.
     viewModel.model.shown(left)
-    ChatListContent(viewModel.model, selected, onOpen, onBack, modifier, onChat)
+    ChatListContent(viewModel.model, selected, onOpen, onBack, modifier, onChat, switcher)
 }
 
 /** The list for [model]; split out so tests can drive it with a fake repository. */
@@ -134,6 +136,7 @@ internal fun ChatListContent(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onChat: (Chat) -> Unit = {},
+    switcher: @Composable () -> Unit = {},
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     // The search text stays in the model's memory; the folder is not private
@@ -171,6 +174,7 @@ internal fun ChatListContent(
                     }
                 },
                 actions = {
+                    if (!model.archived) switcher()
                     // A restored folder filter keeps the menu, so All stays
                     // reachable even before (or without) the folder list.
                     if (!model.archived && (state.folders.isNotEmpty() || folderId != null)) {
