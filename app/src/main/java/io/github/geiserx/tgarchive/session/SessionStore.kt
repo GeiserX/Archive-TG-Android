@@ -392,7 +392,7 @@ class SessionStore internal constructor(
             // It was to take the place of one that is still saved, so nothing of it was finished. Its session can be over.
             if (row.replaces in known) ended += row.id else setRow(row)
         }
-        val waiting = if (imported) false else { changed = true; !takeOver(first = list == null, lost) }
+        val waiting = if (imported) false else { changed = true; !takeOver(first = list == null, lost, listed = FIRST_LOGIN in listed) }
         for (id in retired - ended) if (!retireAgain(id)) setWarning(ApiError.Storage)
         for (row in rows.value.filter { it.id != openId && it.readable && it.needsSignIn(now()) }) {
             val record = try { read(row.id) } catch (_: ArchiveException) { null }
@@ -413,7 +413,7 @@ class SessionStore internal constructor(
      * device. False when storage cannot be read or written now: then the next launch tries again. It opens only when it is
      * the [first] list that is written, or the only login, and never from a list that was [lost].
      */
-    private suspend fun takeOver(first: Boolean, lost: Boolean): Boolean {
+    private suspend fun takeOver(first: Boolean, lost: Boolean, listed: Boolean): Boolean {
         if (FIRST_LOGIN in ended) {
             imported = true
             return true
@@ -430,8 +430,9 @@ class SessionStore internal constructor(
             imported = true
             return true
         }
-        if (rows.value.none { it.id == FIRST_LOGIN }) {
-            rows.value = listOf(row) + rows.value
+        // A kill can have come between its record and the list. Then its row is here already, and it still has to open.
+        if (!listed) {
+            rows.value = listOf(row) + rows.value.filter { it.id != FIRST_LOGIN }
             if (first || !lost && rows.value.size == 1) openId = FIRST_LOGIN
         }
         try {

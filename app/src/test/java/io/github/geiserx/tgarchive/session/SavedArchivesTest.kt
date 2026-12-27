@@ -1120,7 +1120,7 @@ class SavedArchivesTest {
         }
     }
 
-    @Test fun r1ADamagedListBringsNoSignedOutLoginBackAndOpensNothing() = runBlocking {
+    @Test fun r1ADamagedListBringsNoSignedOutLoginBackAndOpensNothing() = runBlocking<Unit> {
         val store = store()
         store.restore()
         val kept = store.sign(a)
@@ -1294,7 +1294,8 @@ class SavedArchivesTest {
     }
 
     @Test fun r6ACancelAfterTheAddBeganToSaveLeavesAllOfItInAgreement() = runBlocking {
-        val store = store()
+        // With a picture cache there is work on another thread after the first write, where a cancel could cut in.
+        val store = store(cache = folder.newFolder("archive-http"))
         store.restore()
         val first = store.sign(a)
         store.add()
