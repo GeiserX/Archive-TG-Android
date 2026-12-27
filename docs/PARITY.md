@@ -189,5 +189,5 @@ These are scope boundaries, decided on purpose. The rows above describe what the
 - Keep pinned and edited marks. Defer pinned lists, edit and reaction history, older poll and preview states, gallery, calendar, avatar history, chat stats and message filters. The iOS reader exposes no corresponding screens.
 - Defer sockets, push, change feeds, tag pages, in-chat search and automatic refresh. Manual reload and global search cover the reader workflow.
 - Exclude chat-wide export, transcription requests, administration, server-side file open and writing to Telegram. They exceed the read-only viewer scope. Individual file export stays available.
-- Exclude proxy identity, browser SSO, simultaneous servers, QR scanning and automatic app links. The viewer supports one server chosen explicitly, and users control its domain.
+- Exclude proxy identity, browser SSO, several archives open at the same time, QR scanning and automatic app links. The reader chooses each server explicitly, and users control its domain.
 - Exclude widgets, system indexing and an offline mirror because they would copy private content beyond the active session.

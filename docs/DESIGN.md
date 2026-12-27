@@ -1,6 +1,6 @@
 # Archive TG for Android
 
-Build a native, read-only viewer for one self-hosted Archive-TG server.
+Build a native, read-only viewer for self-hosted Archive-TG servers. It keeps several signed in and opens one at a time.
 A reader can connect, browse backups, find a message, play media and share a permitted file.
 The app contacts only the selected archive. External links and Maps open on a user action.
 Use the [HTTP contract](API.md) for payloads and the [parity checklist](PARITY.md) for acceptance.
@@ -125,8 +125,8 @@ enum class Role { MASTER, VIEWER, TOKEN, ANONYMOUS }
 interface SessionActions {
     suspend fun restore()
     suspend fun connect(input: String)
-    suspend fun signIn(username: String, password: String)
-    suspend fun signInWithToken(token: String)
+    suspend fun signIn(form: Phase.SignIn, username: String, password: String)
+    suspend fun signInWithToken(form: Phase.SignIn, token: String)
     suspend fun startDemo()
     suspend fun signOut(generation: Long? = null)
     suspend fun sessionEnded(generation: Long)
@@ -213,14 +213,16 @@ G passes the loader via a scoped CompositionLocal. This avoids making list cells
 
 The app keeps a list of saved logins. One is open, or none. The app sends nothing to the servers of the others. The screens call each login an archive: a server account, a share link or an open server.
 
-- **Storage.** Each login has its own encrypted record under its own Keystore key. A record that cannot be read or deleted costs no other login. The list has only ids made on the device, their order, the open one and the ids that were signed out. Address, name and label stay inside the record. A share link has a SHA-256 fingerprint of its token there, and never the token. A list that cannot be read is not an empty list, and nothing writes over it.
+- **Storage.** Each login has its own encrypted record under its own Keystore key. A record that cannot be read or deleted costs no other login. The list has only ids made on the device, their order, the open one and the ids that were signed out. Address, name and label stay inside the record. A share link has a SHA-256 fingerprint of its token there, and never the token. A list that cannot be read now is not an empty list, and nothing writes over it. A list that is damaged for good is made again from the records. Then no archive opens by itself, and the reader chooses.
 - **Update.** The one login of version 0.2.0 becomes the first archive and stays open. Its old record goes only after the new record and the list are written and read back. When storage does not answer, the next launch tries again. Going back to an older version needs a new sign-in.
-- **Switch.** Stop the player and the transfers. Delete the picture cache, the decoded images and the staged files. Then open the other archive at its chat list, with downloads off until its server confirms the policy. No logout goes out. The store marks the deletion as due before it writes the switch, so a kill in between cannot give one archive the pictures of another. When the switch cannot be written, nothing changes. Each opening has a new generation, and whatever comes late from an older one is dropped.
-- **Add.** The connect and sign-in forms stand over the open archive, which goes on. They start empty and offer no demo. Cancel, Back and every failure leave the open archive as it was. The new login is checked and written first, and only then the open one closes. A login that cannot be written is logged out again. Each try has a number, so an answer that comes after a cancel or a newer try changes nothing. Leaving the forms clears what they hold.
-- **Same login again.** It takes the place of its row, and then the server is asked to end the older session. Two logins are the same when the address with its path is the same, and the name the server returned or the fingerprint of the link is the same. An open server is one row. A label is never identity.
-- **Ended.** Only that archive needs a sign-in. Its cookie goes and its row stays, marked "Sign in again". A sign-in from that row takes its place. The form offers the other archives.
-- **Sign out.** The open archive, any row, or all of them. Each question names its archive or the number. With others left, their list shows, also after a relaunch. Sign Out of All takes the whole set out of use with one write, then deletes the records, then logs out of all servers at the same time. It also clears the remembered addresses and usernames. A notice names the servers that did not confirm.
-- **A deletion that fails.** The list keeps the id as signed out, so the login never opens again. Each launch tries the deletion again. It blocks the app only when nothing else is saved.
+- **Switch.** Stop the player and the transfers. Delete the picture cache, the decoded images and the staged files. Then open the other archive at its chat list, with downloads off until its server confirms the policy. No logout goes out. The store marks the deletion as due before it writes the switch, so a kill in between cannot give one archive the pictures of another. When the switch cannot be written, nothing changes, and a deletion that was due before stays due. The store itself stops the full-screen player too. Each opening has a new generation, and whatever comes late from an older one is dropped.
+- **Add.** The connect and sign-in forms stand over the open archive, which goes on. They start empty and offer no demo. Cancel, Back and every failure leave the open archive as it was. The new login is checked and written first, and only then the open one closes. A login that cannot be written is logged out again. Each try has a number, so an answer that comes after a cancel or a newer try changes nothing. A sign-in names the form it was typed in. When another form shows by the time it has its turn, nothing goes out. Leaving the forms clears what they hold, also when nothing was open. Only a saved login changes the remembered server and username.
+- **Same login again.** It takes the place of its row, and then the server is asked to end the older session. Two logins are the same when the address with its path is the same, and the name the server returned or the fingerprint of the link is the same. An open server is one row. A label is never identity. The new login has a record of its own, which names the one it replaces. So the old one is whole until the list names the new one, and a launch can tell a replacement that was never finished.
+- **Ended.** Only that archive needs a sign-in. Its cookie goes and its row stays, marked "Sign in again". When the cookie cannot be deleted, the list says that the login is over, so it never opens again. A sign-in from that row takes its place. The form offers the other archives.
+- **Sign out.** The open archive, any row, or all of them. Each question names its archive or the number. With others left, their list shows, also after a relaunch. Sign Out of All takes the whole set out of use with one write, then deletes the records, then logs out of all servers at the same time. It also clears the remembered addresses and usernames, and the next launch does it when a kill comes first. A notice names the archives whose servers did not confirm, with the text of their rows. A login past its date is not logged out: it has no session.
+- **A deletion that fails.** The list keeps the id as signed out, so the login never opens again. A note beside its record says it too, for the day the list is lost. Each launch tries the deletion again. It blocks the app only when nothing else is saved.
+
+The app follows no redirect, for any request or for the players. So a cookie never leaves the address of its own archive.
 
 A user of the server can hold ten sessions, and the eleventh ends the oldest. The app cannot prevent that and shows the ended archive as above.
 
