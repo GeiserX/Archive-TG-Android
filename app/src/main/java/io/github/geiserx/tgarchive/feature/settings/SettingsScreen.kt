@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -303,7 +305,7 @@ internal fun SettingsContent(
                 Text(listOfNotNull(
                     row?.who ?: roleText(session.role, session.username).takeIf { exit != ExitAction.DISCONNECT },
                     message, stringResource(R.string.archives_others_stay).takeIf { others },
-                ).joinToString("\n\n"))
+                ).joinToString("\n\n"), Modifier.verticalScroll(rememberScrollState()))
             },
             confirmButton = {
                 TextButton(

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -476,7 +477,7 @@ class ArchivesFlowTest {
                 compose.onNode(hasText(archive.address.base.substringAfter("://") + ",", substring = true)).assertIsDisplayed()
             }
             val many = resumed().resources.getQuantityString(R.plurals.archives_unconfirmed, 2)
-            compose.onNode(hasText(many, substring = true)).assertIsDisplayed()
+            compose.onNode(hasText(many, substring = true)).assertIsDisplayed().assert(hasScrollAction())
         } finally {
             host.close()
         }

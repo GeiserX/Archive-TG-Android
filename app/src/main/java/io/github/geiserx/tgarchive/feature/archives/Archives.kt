@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -245,6 +247,7 @@ internal fun ArchiveQuestion(actions: ArchiveActions) {
             })
         },
         text = {
+            // With the largest text it can be taller than the screen.
             Text(listOfNotNull(
                 text?.who?.ifEmpty { null },
                 stringResource(when {
@@ -256,7 +259,7 @@ internal fun ArchiveQuestion(actions: ArchiveActions) {
                     else -> R.string.archives_remove_message
                 }),
                 stringResource(R.string.archives_others_stay).takeIf { !all && actions.archives.size > 1 },
-            ).joinToString("\n\n"))
+            ).joinToString("\n\n"), Modifier.verticalScroll(rememberScrollState()))
         },
         confirmButton = {
             TextButton(

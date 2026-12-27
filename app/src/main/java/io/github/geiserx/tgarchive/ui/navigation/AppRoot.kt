@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -313,7 +315,7 @@ private fun UnconfirmedNotice(store: SessionStore) {
 @Composable
 private fun Notice(text: String, tag: String, onClose: () -> Unit) = AlertDialog(
     onDismissRequest = onClose,
-    text = { Text(text) },
+    text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
     confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.chat_unavailable_ok)) } },
     modifier = Modifier.testTag(tag),
 )

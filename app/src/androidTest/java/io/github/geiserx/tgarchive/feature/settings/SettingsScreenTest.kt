@@ -11,12 +11,15 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.WindowSize
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -315,6 +318,8 @@ class SettingsScreenTest {
         scrollTo(SettingsTags.EXIT)
         compose.onNodeWithTag(SettingsTags.EXIT).performClick()
         compose.onNodeWithText(text(R.string.settings_sign_out_confirm_title, "archive.example/work")).assertIsDisplayed()
+        // The whole of it can be reached, also with the largest text.
+        compose.onNode(hasText(text(R.string.archives_others_stay), substring = true)).assertIsDisplayed().assert(hasScrollAction())
     }
 
     @Test fun anOpenServerDisconnects() {

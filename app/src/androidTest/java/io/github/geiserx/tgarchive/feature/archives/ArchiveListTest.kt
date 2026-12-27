@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -81,6 +82,7 @@ class ArchiveListTest {
         compose.onNodeWithTag(ArchivesTags.ADD).performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithTag("choose.demo").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithTag(ArchivesTags.ALL).performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText(text(R.string.archives_sign_out_all_message)).assertIsDisplayed().assert(hasScrollAction())
         compose.onNodeWithTag(ArchivesTags.CONFIRM).performClick()
         compose.runOnIdle { assertEquals(listOf("open 2", "add", "demo", "all"), saved.calls) }
     }
