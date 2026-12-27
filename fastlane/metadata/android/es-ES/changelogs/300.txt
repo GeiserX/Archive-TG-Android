@@ -1,0 +1,1 @@
+Guarda varios archivos de chats con la sesión iniciada y cambia de uno a otro sin escribir otra vez la contraseña: otros servidores, otras cuentas y enlaces compartidos. Añádelos en Ajustes y cambia allí o en la parte de arriba de Chats. Un enlace compartido desde otra app ya no cierra tu sesión. Cierra la sesión de uno o de todos a la vez. Tu sesión actual se mantiene.
