@@ -283,6 +283,8 @@ class ArchivesFlowTest {
         tap(ArchivesTags.CONFIRM)
         waitFor(RootTags.UNCONFIRMED)
         compose.onNode(hasText(one.address.name, substring = true)).assertIsDisplayed()
+        val single = resumed().resources.getQuantityString(R.plurals.archives_unconfirmed, 1)
+        compose.onNode(hasText(single, substring = true)).assertIsDisplayed()
         assertFalse(store.unconfirmed.value.any { it.archive.host == two.address.name })
         compose.onNodeWithText(text(R.string.chat_unavailable_ok)).performClick()
         waitFor(RootTags.CONNECT)
@@ -397,7 +399,6 @@ class ArchivesFlowTest {
         val (first, _) = both()
         start()
         waitForText("Chat of two")
-        fun end() = runBlocking { store.sessionEnded((store.phase.value as Phase.Ready).session.generation) }
         end()
         waitFor("signin.changeServer")
         compose.onNodeWithTag("signin.changeServer").performScrollTo().performClick()
@@ -409,6 +410,54 @@ class ArchivesFlowTest {
         waitFor("signin.changeServer")
         compose.onNodeWithTag("signin.changeServer").performScrollTo().performClick()
         waitFor("connect.address")
+        compose.onNode(hasText("https://secret.example")).assertDoesNotExist()
+    }
+
+    private fun end() = runBlocking { store.sessionEnded((store.phase.value as Phase.Ready).session.generation) }
+
+    /** Opens Other Server from the sign-in that shows. */
+    private fun otherServer() {
+        waitFor("signin.changeServer")
+        compose.onNodeWithTag("signin.changeServer").performScrollTo().performClick()
+        waitFor("connect.address")
+    }
+
+    @Test fun r6WhatWasTypedForAnotherServerGoesWithCancelAndBack() {
+        both()
+        start()
+        waitForText("Chat of two")
+        end()
+        for (back in listOf(false, true)) {
+            otherServer()
+            compose.onNode(hasText("https://secret.example")).assertDoesNotExist()
+            compose.onNodeWithTag("connect.address").performTextReplacement("https://secret.example")
+            val activity = resumed()
+            if (back) instrumentation.runOnMainSync { (activity as MainActivity).onBackPressedDispatcher.onBackPressed() }
+            else compose.onNodeWithTag("connect.cancel").performScrollTo().performClick()
+        }
+        otherServer()
+        compose.onNode(hasText("https://secret.example")).assertDoesNotExist()
+    }
+
+    @Test fun r3WhatWasTypedGoesAlsoWhenItsVisitEndsBehindAStoppedScreen() {
+        val (first, _) = both()
+        val activity = start()
+        waitForText("Chat of two")
+        end()
+        otherServer()
+        compose.onNodeWithTag("connect.address").performTextReplacement("https://secret.example")
+        instrumentation.runOnMainSync { activity.moveTaskToBack(true) }
+        compose.waitUntil(10_000) {
+            var stopped = false
+            instrumentation.runOnMainSync {
+                stopped = activity in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.STOPPED)
+            }
+            stopped
+        }
+        runBlocking { store.open(first) }
+        end()
+        app.startActivity(Intent(Intent.ACTION_MAIN).setClass(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        otherServer()
         compose.onNode(hasText("https://secret.example")).assertDoesNotExist()
     }
 

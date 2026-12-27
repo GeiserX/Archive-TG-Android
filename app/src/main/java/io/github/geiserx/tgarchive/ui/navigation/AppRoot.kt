@@ -151,14 +151,16 @@ fun AppRoot(
     // No login is open on a form, so only the deletion of pictures that stayed can run again there.
     val retryOnForm = retryProblem.takeIf { problem == ApiError.CacheKept || problem == ApiError.LoginKept }
     val adding by store.adding.collectAsStateWithLifecycle()
+    val rootVisit by store.visit.collectAsStateWithLifecycle()
     val forms = viewModel { FormStores() }
     val rootForms = viewModel(key = "root") { FormStores() }
     val atForm = phase is Phase.Connect || phase is Phase.SignIn
     SideEffect {
         // What was typed or pasted while adding an archive goes with that visit.
         forms.keep(adding?.visit)
-        // The same for the forms that show while nothing is open: it goes once they no longer do.
-        rootForms.keep(ROOT_FORMS.takeIf { atForm })
+        // The same for the forms that show while nothing is open. The store numbers their visits, so one that ended
+        // while the screen was stopped is over too.
+        rootForms.keep(rootVisit.takeIf { atForm })
     }
     val opens = phase is Phase.Ready || phase == Phase.Choose
     LaunchedEffect(pending.link != null && opens, adding == null) {
@@ -176,7 +178,7 @@ fun AppRoot(
             }
             Phase.Connect, is Phase.SignIn -> if (visit == null) {
                 WithWarning(problem, store::dismissConnectionProblem, retryOnForm, retrying) {
-                    OwnModels(rootForms, ROOT_FORMS) { Forms(store, current, pending) }
+                    key(rootVisit) { OwnModels(rootForms, rootVisit) { Forms(store, current, pending) } }
                 }
             }
             Phase.Choose -> if (visit == null) WithWarning(problem, store::dismissConnectionProblem, retryOnForm, retrying) {
@@ -221,9 +223,6 @@ fun AppRoot(
     }
 }
 
-/** The one visit of the forms that show while nothing is open. */
-private val ROOT_FORMS = Any()
-
 /** Gives [content] the ViewModels of [visit]. */
 @Composable
 private fun OwnModels(forms: FormStores, visit: Any, content: @Composable () -> Unit) {
@@ -246,7 +245,7 @@ internal class FormStores : ViewModel() {
     }
 
     fun keep(visit: Any?) {
-        if (this.visit === visit) return
+        if (this.visit == visit) return
         this.visit = visit
         store.clear()
         store = ViewModelStore()

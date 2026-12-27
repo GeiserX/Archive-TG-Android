@@ -74,7 +74,7 @@ fun ConnectScreen(
     }
     val cancel: (() -> Unit)? = if (store.canCancel) {
         {
-            model.stop()
+            model.clear()
             scope.launch { store.cancelChange() }
         }
     } else null

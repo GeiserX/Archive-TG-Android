@@ -104,6 +104,15 @@ class ConnectViewModel(
     /** Ends a request that runs. A login it made already is released by the session store. */
     fun stop() { job?.cancel() }
 
+    /** The reader leaves the form: nothing of it may be there, ready to send, the next time it shows. */
+    fun clear() {
+        stop()
+        address = ""
+        link = null
+        error = null
+        permissionPending = false
+    }
+
     fun perform(action: suspend () -> Unit) = runBusy {
         action()
         link = null

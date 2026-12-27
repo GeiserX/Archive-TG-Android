@@ -40,6 +40,22 @@ class ConnectViewModelTest {
         assertEquals(listOf(input), actions.inputs)
     }
 
+    @Test fun leavingTheFormForgetsTheLinkAndTheAddress() = runTest(main) {
+        val model = ConnectViewModel { listOf(nonLocal) }
+        model.paste("https://archive.example/#token=demo")
+        assertTrue(model.hasLink)
+        model.submit(actions) { error("unexpected prompt") }
+        // It leaves while the request runs.
+        model.clear()
+        advanceUntilIdle()
+        assertEquals("", model.address)
+        assertFalse(model.hasLink || model.busy)
+        assertNull(model.error)
+        model.submit(actions)
+        advanceUntilIdle()
+        assertTrue("nothing is ready to send", actions.inputs.isEmpty())
+    }
+
     @Test fun localNamesPromptBeforeLookup() = runTest(main) {
         for (suffix in listOf("local", "lan", "home.arpa")) {
             val model = ConnectViewModel { error("unexpected lookup") }
