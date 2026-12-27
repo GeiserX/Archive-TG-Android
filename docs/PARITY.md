@@ -20,18 +20,20 @@ Status: Done, Partial (what is missing), or Not planned (why). Checked against `
 | Extract raw fragment token without decoding or hex checks. Accept a bare token on Sign In. | `Session/ServerAddress.swift`, `Features/SignIn/SignInModel.swift` | `session/ShareLink.kt` | A | Done |
 | Use saved base. Probe auth. Explain proxy, setup, wrong server, LAN, TLS and HTTPS errors. Link setup docs. | `Features/Connect/ConnectView.swift`, `Session/SessionStore.swift` | `feature/connect/ConnectScreen.kt` | A | Done |
 | Other Server opens Connect with Cancel. Reset form on server, link or reason change. | `App/RootView.swift`, `Features/SignIn/SignInView.swift` | `feature/signin/SignInScreen.kt` | A | Done |
-| Destination host, account or link selector, token prefill, last username, field hints and one-session explanation. | `Features/SignIn/SignInView.swift` | `feature/signin/SignInScreen.kt` | A | Done |
+| Destination host, account or link selector, token prefill, last username, field hints and session explanation. | `Features/SignIn/SignInView.swift` | `feature/signin/SignInScreen.kt` | A | Done |
 | Trim username. Preserve typed password. Require nonblank link or complete account. Submit once and clear after success. | `Features/SignIn/SignInModel.swift` | `feature/signin/SignInViewModel.kt` | A | Done |
 | Masked by default. Paste trims outer whitespace. Show and hide preserve focus. Include help and accessible labels. | `Features/SignIn/SignInView.swift`, `Features/SignIn/SignInModel.swift` | `feature/signin/PasswordField.kt` | A | Done |
 | Username Next and password Go. Disable corrections. Keep focused field and pinned Submit clear of IME during rotation. | `Features/SignIn/SignInView.swift` | `feature/signin/SignInScreen.kt` | A | Done |
 | Wrap one to four lines. Reposition after long paste and second paste after rotation. Preserve manual scroll. | `Features/SignIn/SignInView.swift` | `feature/signin/ShareLinkField.kt` | A | Done |
 | Setup and proxy notices take priority. Open anonymous servers without a login. Store the anonymous role. | `API/Models/AuthCheck.swift`, `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
 | Separate account and token JSON requests. Capture viewer_auth and handle anonymous success without cookie. | `API/Models/LoginResponse.swift`, `API/APIClient.swift` | `api/HttpArchiveApi.kt` | A | Done |
-| Verify before saving, release failed candidate, prefer check role and restrictions. Replace an existing login only after teardown. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
+| Verify before saving, release failed candidate, prefer check role and restrictions. Write the new login before the open one closes. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
 | Wrong credentials and invalid links have separate messages. After 429 show five-minute advice and disable submission for 60 seconds. | `Features/SignIn/SignInModel.swift`, `API/APIError.swift` | `feature/signin/SignInViewModel.kt` | A | Done |
 | End once on protected 401 including files. Ignore stale clients. Preserve session on 403, 404, 429, 503 and offline. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
-| Five-second best-effort logout. Wipe on every exit. Account returns to Sign In, with a notice when the server did not confirm the logout. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
-| Disconnect an open server locally. Exit Demo returns to Connect without logout. Wait for cleanup before re-entry. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
+| Five-second best-effort logout. Wipe on every exit. The list shows while other archives are saved. Else an account returns to Sign In, with a notice when the server did not confirm the logout. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
+| Disconnect an open server locally. Exit Demo returns to the saved archives, or to Connect, without logout. Wait for cleanup before re-entry. | `Session/SessionStore.swift` | `session/SessionStore.kt` | A | Done |
+| Keep several logins and open one. Switch without a logout. Add one over the open one. Sign out one or all. | `Session/SessionStore.swift` | `session/SessionStore.kt`, `session/SessionVault.kt` | A | Done |
+| List the archives in Settings, on the forms and where none is open. Switch from the bar of Chats. | `Features/Settings/SettingsView.swift` | `feature/archives/` | F | Done |
 
 ## Networking and shared presentation
 

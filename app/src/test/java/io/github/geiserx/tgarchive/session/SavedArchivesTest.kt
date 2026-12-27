@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import mockwebserver3.MockResponse
 import okhttp3.Cookie
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.*
@@ -901,6 +902,9 @@ class SavedArchivesTest {
             store.open(first)
             store.checked()
             store.open.repository.chats(1, 0, null, null, null)
+            assertTrue("the jar keeps to its prefix", store.api.jar.loadForRequest("${two.base}/media/x".toHttpUrl()).isEmpty())
+            assertEquals("and to its own archive it gives the cookie", 1, store.api.jar.loadForRequest("${one.base}/media/x".toHttpUrl()).size)
+            assertSame("images, files and the player use this very client", store.api.client, io.github.geiserx.tgarchive.media.MediaPolicy.client(store.open))
             // The client that the images and the player use, sent to the other archive, straight and by a redirect.
             val client = store.api.client
             one.instead = { if (it.path == "/api/moved") MockResponse(302, headersOf("Location", two.address.url.newBuilder().addPathSegments("api/stats").build().toString()), "") else null }
@@ -913,6 +917,7 @@ class SavedArchivesTest {
             }
             assertTrue(one.requests.mapNotNull { it.cookie }.all { it.startsWith("alma") })
             assertTrue(two.requests.mapNotNull { it.cookie }.all { it.startsWith("bruno") })
+            assertFalse("the client does not even go there", two.paths().any { it == "/media/x" || it == "/api/stats" })
             assertTrue(one.requests.any { it.cookie != null } && two.requests.any { it.cookie != null })
         } finally {
             host.close()

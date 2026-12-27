@@ -19,6 +19,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.core.net.toUri
+import androidx.media3.datasource.DataSpec
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -31,20 +33,26 @@ import io.github.geiserx.tgarchive.TGArchiveApp
 import io.github.geiserx.tgarchive.demo.DemoArchiveRepository
 import io.github.geiserx.tgarchive.feature.chats.ChatListTags
 import io.github.geiserx.tgarchive.feature.settings.SettingsTags
+import io.github.geiserx.tgarchive.media.MediaDataSources
+import io.github.geiserx.tgarchive.media.MediaPolicy
 import io.github.geiserx.tgarchive.session.FakeArchive
 import io.github.geiserx.tgarchive.session.MemoryVault
 import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.SessionStore
 import io.github.geiserx.tgarchive.ui.navigation.RootTags
 import io.github.geiserx.tgarchive.ui.navigation.ShellTags
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import okhttp3.Headers.Companion.headersOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -319,5 +327,35 @@ class ArchivesFlowTest {
         tap(ArchivesTags.CONFIRM)
         waitFor(RootTags.CHOOSE)
         assertFalse(link in vault.records)
+    }
+
+    /** R17: the source that both players load from sends a cookie only under its own archive's address. */
+    @Test fun r17ThePlayerSendsItsCookieOnlyToItsOwnArchive() {
+        val host = FakeArchive.FakeServer()
+        val alma = FakeArchive("/one", host)
+        val bruno = FakeArchive("/two", host)
+        try {
+            val session = runBlocking {
+                store.restore()
+                store.connect(alma.base)
+                store.signIn("alma", "p")
+                (store.phase.value as Phase.Ready).session
+            }
+            val factory = MediaDataSources.factory(app, MediaPolicy.client(session))
+            fun load(url: String) {
+                val source = factory.createDataSource()
+                try { source.open(DataSpec(url.toUri())) } finally { source.close() }
+            }
+            load("${alma.base}/media/a/1.mp4")
+            assertEquals("alma-1", alma.requests.last().cookie)
+            assertThrows(IOException::class.java) { load("${bruno.base}/media/a/1.mp4") }
+            assertTrue(bruno.requests.isEmpty())
+            // Nor does a redirect take it there.
+            alma.instead = { MockResponse(302, headersOf("Location", "${bruno.base}/media/a/1.mp4"), "") }
+            assertThrows(IOException::class.java) { load("${alma.base}/media/a/1.mp4") }
+            assertTrue(bruno.requests.isEmpty())
+        } finally {
+            host.close()
+        }
     }
 }

@@ -111,14 +111,16 @@ interface ArchiveApi : ArchiveRepository {
 }
 ```
 
-A's `session/SessionStore.kt` exposes `val phase: StateFlow<Phase>` with Restoring, Connect, SignIn and Ready.
-Ready carries a `Session`. SignIn carries the server and optional end reason.
+A's `session/SessionStore.kt` exposes `val phase: StateFlow<Phase>` with Restoring, Connect, SignIn, Choose and Ready.
+Ready carries a `Session`. SignIn carries the server, the optional end reason and the saved login it is for.
+Choose shows the saved archives while none is open. `val adding` carries the form that stands over the phase.
 Keep form inputs in memory outside routes. G supplies a demo factory from F. This keeps the core independent of assets.
 
 ```kotlin
 data class Session(val generation: Long, val repository: ArchiveRepository,
                    val host: String?, val username: String?, val role: Role,
-                   val noDownload: Boolean, val isDemo: Boolean)
+                   val noDownload: Boolean, val isDemo: Boolean,
+                   val login: String?, val opening: String)
 enum class Role { MASTER, VIEWER, TOKEN, ANONYMOUS }
 interface SessionActions {
     suspend fun restore()
@@ -126,9 +128,16 @@ interface SessionActions {
     suspend fun signIn(username: String, password: String)
     suspend fun signInWithToken(token: String)
     suspend fun startDemo()
-    suspend fun signOut()
+    suspend fun signOut(generation: Long? = null)
     suspend fun sessionEnded(generation: Long)
     suspend fun clearCache()
+}
+interface SavedArchives {
+    val archives: StateFlow<List<SavedArchive>>
+    suspend fun open(id: String)
+    suspend fun add()
+    suspend fun signOut(id: String)
+    suspend fun signOutAll()
 }
 ```
 
@@ -191,14 +200,31 @@ G passes the loader via a scoped CompositionLocal. This avoids making list cells
 
 ## Entry and exit
 
-1. **Restore.** Show progress once per process. Store the sanitized base, cookie and expiry, role, name and download flag atomically in app-private, backup-excluded storage protected by Android Keystore. Keep the last server with its username, and up to four earlier servers with a username, separately. Version 0.1.4 cannot read a list with earlier servers and deletes all of these hints, so going back to it loses them. The login itself stays. A corrupt record returns to Connect. Uninstall removes local state, so Android cannot run the iOS Keychain reinstall logout. A stranded server session expires naturally.
+1. **Restore.** Show progress once per process. Store the sanitized base, cookie and expiry, role, name and download flag atomically in app-private, backup-excluded storage protected by Android Keystore. [Several archives](#several-archives) has one such record for each login. Keep the last server with its username, and up to four earlier servers with a username, separately. Version 0.1.4 cannot read a list with earlier servers and deletes all of these hints, so going back to it loses them. The login itself stays. A corrupt record returns to Connect. Uninstall removes local state, so Android cannot run the iOS Keychain reinstall logout. A stranded server session expires naturally.
 2. **Verify.** Expired cookies go directly to Sign In with an expiry notice. Otherwise show the session and check it in the background. Refresh current permissions before unlocking newly allowed actions. Preserve the session on transport failure because a network outage says nothing about revocation.
 3. **Connect.** Show introduction, docs, address, Paste, Continue and Try the Demo. Trim surrounding whitespace. Accept a host, optional port and path prefix, or HTTP(S) URL. Default to HTTPS. Reject embedded whitespace, missing hosts and other schemes. Allow plain HTTP only for explicitly local destinations. Check local names and resolved addresses before connecting because user-selected LAN servers need no public certificate. Keep platform certificate checks and honor Secure cookies. Require HTTPS if a LAN server marks its cookie Secure.
-4. **Paste.** Only a user action reads the clipboard. Take the first nonblank item and probe its sanitized base immediately. Split the fragment at `&` and take a nonempty `token=` value verbatim. Keep percent escapes, case and plus signs. Ignore query tokens. A bare token belongs only in Sign In. Show the actual destination. A full link for another base must go through Change Server before submission so a token cannot reach the wrong archive. A link shared from another app is found inside its message and waits in memory only. Sign In takes one for its own server into the Share link field. Connect takes any other and says that Continue uses it. With an archive open, a message says which exit comes first, and the link waits. A text without a usable link says so. The activity is `singleTask`, so a share reuses the open app and Recents keeps one card. While Connect or Sign In shows, Recents gets no picture of the app, because a link can stand in its field. Before Android 13 that also blocks screenshots of these screens. The system itself still knows the link that opened the app while its task lives.
+4. **Paste.** Only a user action reads the clipboard. Take the first nonblank item and probe its sanitized base immediately. Split the fragment at `&` and take a nonempty `token=` value verbatim. Keep percent escapes, case and plus signs. Ignore query tokens. A bare token belongs only in Sign In. Show the actual destination. A full link for another base must go through Change Server before submission so a token cannot reach the wrong archive. A link shared from another app is found inside its message and waits in memory only. Sign In takes one for its own server into the Share link field. Connect takes any other and says that Continue uses it. With an archive open, the link opens the add flow, and that archive stays until the new one works. A text without a usable link says so. The activity is `singleTask`, so a share reuses the open app and Recents keeps one card. While Connect or Sign In shows, Recents gets no picture of the app, because a link can stand in its field. Before Android 13 that also blocks screenshots of these screens. The system itself still knows the link that opened the app while its task lives.
 5. **Discover.** Probe `/api/auth/check` without a cookie. Setup links to access docs. Proxy identity shows an unsupported notice. Anonymous mode saves a cookieless session. Otherwise show Account or preselect Share link. Changing server can be cancelled. A new server, pasted link or end reason resets the form to avoid stale input.
-6. **Submit.** Show host, session explanation, account and link tabs, field help and progress. Trim usernames and surrounding token whitespace. Preserve typed passwords. Disable empty and in-flight submissions. Serialize session changes. Wait for previous cleanup, release an old session, post once and verify. Disable transparent replay for login POSTs. Save only the verified session. Clear sensitive fields when done. Never save passwords, links or tokens in bundles, logs, analytics or navigation. Apply [error rules](API.md#requests-and-failure-rules) to both methods. Switching between the tabs clears an error, except too many attempts.
-7. **Leave.** Confirm Sign Out or Disconnect from the initiating row. Exit Demo is immediate. Hide private screens and invalidate persisted state immediately. Keep the old jar only for best-effort logout within five seconds. When the server does not confirm the logout, a one-time notice says so. It joins the form that is open already, and keeps what the form holds. Return account and link users to Sign In. Return anonymous and demo users to Connect. This releases a scarce session slot whenever the server is reachable.
+6. **Submit.** Show host, session explanation, account and link tabs, field help and progress. Trim usernames and surrounding token whitespace. Preserve typed passwords. Disable empty and in-flight submissions. Serialize session changes. Wait for previous cleanup, post once and verify. Disable transparent replay for login POSTs. Save only the verified session. Clear sensitive fields when done. Never save passwords, links or tokens in bundles, logs, analytics or navigation. Apply [error rules](API.md#requests-and-failure-rules) to both methods. Switching between the tabs clears an error, except too many attempts.
+7. **Leave.** Confirm Sign Out or Disconnect from the initiating row. Exit Demo is immediate. Hide private screens and invalidate persisted state immediately. Keep the old jar only for best-effort logout within five seconds. When the server does not confirm the logout, a one-time notice says so. It joins the form that is open already, and keeps what the form holds. When other archives are saved, show their list. Otherwise return account and link users to Sign In, and anonymous users to Connect. Exit Demo goes where a launch would go. This releases a scarce session slot whenever the server is reachable.
 8. **Wipe.** End a revoked generation only once, without another logout. Cancel its work and reject later requests as cancelled. Delete the picture cache before the logout goes out, and close it so that no load still running writes into it. The logout goes out also when that fails, or after two seconds while the deletion goes on. A folder that could not be deleted is marked, the reader is told, and nothing uses it until a later try has deleted it. The notice has a Retry on the sign-in and connect screens too. It only deletes, and asks the server nothing. When the mark cannot be written either, keep no new login: a restart would open the folder for it. Stop players, clear decoded data, temporary files, cookie, pages, banners and navigation. Wait before installing another session. Stale callbacks cannot wipe the replacement. Clear Cache runs the media cleanup alone and shows confirmation while keeping the login.
+
+## Several archives
+
+The app keeps a list of saved logins. One is open, or none. The app sends nothing to the servers of the others. The screens call each login an archive: a server account, a share link or an open server.
+
+- **Storage.** Each login has its own encrypted record under its own Keystore key. A record that cannot be read or deleted costs no other login. The list has only ids made on the device, their order, the open one and the ids that were signed out. Address, name and label stay inside the record. A share link has a SHA-256 fingerprint of its token there, and never the token. A list that cannot be read is not an empty list, and nothing writes over it.
+- **Update.** The one login of version 0.2.0 becomes the first archive and stays open. Its old record goes only after the new record and the list are written and read back. When storage does not answer, the next launch tries again. Going back to an older version needs a new sign-in.
+- **Switch.** Stop the player and the transfers. Delete the picture cache, the decoded images and the staged files. Then open the other archive at its chat list, with downloads off until its server confirms the policy. No logout goes out. The store marks the deletion as due before it writes the switch, so a kill in between cannot give one archive the pictures of another. When the switch cannot be written, nothing changes. Each opening has a new generation, and whatever comes late from an older one is dropped.
+- **Add.** The connect and sign-in forms stand over the open archive, which goes on. They start empty and offer no demo. Cancel, Back and every failure leave the open archive as it was. The new login is checked and written first, and only then the open one closes. A login that cannot be written is logged out again. Each try has a number, so an answer that comes after a cancel or a newer try changes nothing. Leaving the forms clears what they hold.
+- **Same login again.** It takes the place of its row, and then the server is asked to end the older session. Two logins are the same when the address with its path is the same, and the name the server returned or the fingerprint of the link is the same. An open server is one row. A label is never identity.
+- **Ended.** Only that archive needs a sign-in. Its cookie goes and its row stays, marked "Sign in again". A sign-in from that row takes its place. The form offers the other archives.
+- **Sign out.** The open archive, any row, or all of them. Each question names its archive or the number. With others left, their list shows, also after a relaunch. Sign Out of All takes the whole set out of use with one write, then deletes the records, then logs out of all servers at the same time. It also clears the remembered addresses and usernames. A notice names the servers that did not confirm.
+- **A deletion that fails.** The list keeps the id as signed out, so the login never opens again. Each launch tries the deletion again. It blocks the app only when nothing else is saved.
+
+A user of the server can hold ten sessions, and the eleventh ends the oldest. The app cannot prevent that and shows the ended archive as above.
+
+Settings lists the archives after Connection. With two or more, the bar of Chats has a button with a short name of the open one, which opens the list. No two rows read the same: the path, the day, the time and at last a number tell them apart.
 
 ## Screens and navigation
 
@@ -270,7 +296,7 @@ Lists run under the system bar, and their last row rests above it. Beside a rail
 | [#38](https://github.com/GeiserX/TG-Archive-iOS/pull/38) addressed missing password paste. | Preserve system paste. Add an explicit paste button that trims only outer whitespace on that action. Add help and a show/hide button. Toggle masking on the same focused field so the selection and IME survive. Username Next focuses password. Password Go submits once. Disable correction and capitalization. |
 
 Use `SavedStateHandle` or `rememberSaveable` for tab, list paths, folder, non-secret form mode, focused-field ID and scroll anchors.
-Scope everything to the active session. Restore only after validating the session identity.
+Scope everything to one opening of an archive. A launch goes on with the last opening. A switch, a sign-in and the demo start another one, so an archive that opens again starts at its chat list.
 Keep search text, message objects, full server input, credentials and link drafts in ViewModel memory through rotation.
 Never serialize private content. Recreate missing pages after process death.
 Hide the keyboard on navigation without requiring a second tap on a row.
