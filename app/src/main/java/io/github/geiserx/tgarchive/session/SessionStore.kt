@@ -272,7 +272,11 @@ class SessionStore internal constructor(
 
     private fun removeRow(id: String) { rows.value = rows.value.filter { it.id != id } }
 
-    private fun asList() = SavedList(rows.value.map { it.id }, openId, opening, imported, retired.toSet(), forgets)
+    private fun asList(): SavedList {
+        val ids = rows.value.map { it.id }
+        // Only of logins it names: one that was replaced has no end to tell.
+        return SavedList(ids, openId, opening, imported, retired.filter { it in ids }.toSet(), forgets)
+    }
 
     private fun adopt(list: SavedList) {
         openId = list.open
