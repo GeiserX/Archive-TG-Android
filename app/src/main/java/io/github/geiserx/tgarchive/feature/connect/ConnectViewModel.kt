@@ -10,8 +10,10 @@ import io.github.geiserx.tgarchive.session.ServerAddress
 import io.github.geiserx.tgarchive.session.SessionActions
 import java.net.InetAddress
 import java.net.UnknownHostException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
@@ -107,6 +109,9 @@ class ConnectViewModel(
     /** The reader leaves the form: nothing of it may be there, ready to send, the next time it shows. */
     fun clear() {
         stop()
+        // What still comes from that request belongs to nobody.
+        job = null
+        busy = false
         address = ""
         link = null
         error = null
@@ -123,14 +128,18 @@ class ConnectViewModel(
         busy = true
         val retry = error != null
         error = null
-        job = viewModelScope.launch {
+        // Started after [job] knows it: on the main thread it runs at once.
+        val request = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val own = coroutineContext.job
             try {
                 showingRetry(retry) { action() }
             } catch (failure: ArchiveException) {
-                error = failure.error
+                if (job === own) error = failure.error
             } finally {
-                busy = false
+                if (job === own) busy = false
             }
         }
+        job = request
+        request.start()
     }
 }

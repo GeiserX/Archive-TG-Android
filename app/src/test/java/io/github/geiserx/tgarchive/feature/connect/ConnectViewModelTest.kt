@@ -40,20 +40,33 @@ class ConnectViewModelTest {
         assertEquals(listOf(input), actions.inputs)
     }
 
-    @Test fun leavingTheFormForgetsTheLinkAndTheAddress() = runTest(main) {
-        val model = ConnectViewModel { listOf(nonLocal) }
+    @Test fun leavingTheFormForgetsWhatItHoldsAlsoWhileARequestRuns() = runTest(main) {
+        val lookup = CompletableDeferred<List<InetAddress>>()
+        var lookups = 0
+        val model = ConnectViewModel { if (++lookups == 1) lookup.await() else listOf(nonLocal) }
         model.paste("https://archive.example/#token=demo")
         assertTrue(model.hasLink)
         model.submit(actions) { error("unexpected prompt") }
-        // It leaves while the request runs.
+        runCurrent()
+        assertTrue(model.busy)
         model.clear()
-        advanceUntilIdle()
+        assertFalse("the form is free at once", model.busy)
         assertEquals("", model.address)
-        assertFalse(model.hasLink || model.busy)
+        assertFalse(model.hasLink)
         assertNull(model.error)
         model.submit(actions)
+        assertFalse("nothing is ready to send", model.busy)
+        // The old request has not ended yet. When it does, that changes nothing of a new one.
+        val answer = CompletableDeferred<Unit>()
+        actions.wait = answer
+        model.edit("other.example")
+        model.submit(actions) { error("unexpected prompt") }
+        runCurrent()
+        assertTrue(model.busy)
+        answer.complete(Unit)
         advanceUntilIdle()
-        assertTrue("nothing is ready to send", actions.inputs.isEmpty())
+        assertFalse(model.busy)
+        assertEquals(listOf("other.example"), actions.inputs)
     }
 
     @Test fun localNamesPromptBeforeLookup() = runTest(main) {
@@ -116,8 +129,10 @@ class ConnectViewModelTest {
     private class RecordingActions : SessionActions {
         val inputs = mutableListOf<String>()
         var failure: ApiError? = null
+        var wait: Deferred<Unit>? = null
         override suspend fun connect(input: String) {
             inputs += input
+            wait?.await()
             failure?.let { throw ArchiveException(it) }
         }
         override suspend fun signIn(form: Phase.SignIn, username: String, password: String) = error("unused")
