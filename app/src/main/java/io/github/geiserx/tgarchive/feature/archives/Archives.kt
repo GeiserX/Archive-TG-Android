@@ -205,7 +205,8 @@ private fun ArchiveRow(archive: SavedArchive, text: ArchiveText, open: Boolean, 
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            // Lighter than the group below it, or its edge would not show in the dark.
+            DropdownMenu(expanded, onDismissRequest = { expanded = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 DropdownMenuItem(
                     text = { Text(stringResource(archive.exit(actions.now))) },
                     onClick = { expanded = false; actions.ask(archive.id) },
