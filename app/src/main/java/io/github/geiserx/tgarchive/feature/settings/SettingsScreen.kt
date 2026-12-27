@@ -64,6 +64,7 @@ import io.github.geiserx.tgarchive.api.model.ArchiveStats
 import io.github.geiserx.tgarchive.feature.archives.ArchiveActions
 import io.github.geiserx.tgarchive.feature.archives.ArchiveQuestion
 import io.github.geiserx.tgarchive.feature.archives.SignOutOfAllRow
+import io.github.geiserx.tgarchive.feature.archives.archiveTexts
 import io.github.geiserx.tgarchive.feature.archives.archives
 import io.github.geiserx.tgarchive.feature.archives.rememberArchiveActions
 import io.github.geiserx.tgarchive.feature.archives.roleText
@@ -283,12 +284,14 @@ internal fun SettingsContent(
     if (saved != null) ArchiveQuestion(saved)
     if (confirming) {
         val others = saved != null && saved.archives.size > 1
+        // As its row says it: two archives can have one host, or one name.
+        val row = saved?.let { archiveTexts(it.archives)[session.login] }
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = {
                 Text(stringResource(
                     if (exit == ExitAction.DISCONNECT) R.string.settings_disconnect_confirm_title else R.string.settings_sign_out_confirm_title,
-                    session.host.orEmpty(),
+                    row?.host ?: session.host.orEmpty(),
                 ))
             },
             text = {
@@ -298,7 +301,7 @@ internal fun SettingsContent(
                     else -> R.string.settings_sign_out_confirm_message
                 })
                 Text(listOfNotNull(
-                    roleText(session.role, session.username).takeIf { exit != ExitAction.DISCONNECT },
+                    row?.who ?: roleText(session.role, session.username).takeIf { exit != ExitAction.DISCONNECT },
                     message, stringResource(R.string.archives_others_stay).takeIf { others },
                 ).joinToString("\n\n"))
             },

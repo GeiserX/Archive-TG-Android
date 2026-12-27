@@ -29,6 +29,7 @@ import io.github.geiserx.tgarchive.session.MemoryVault
 import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.SessionStore
 import io.github.geiserx.tgarchive.session.StoredSession
+import io.github.geiserx.tgarchive.session.signIn
 import io.github.geiserx.tgarchive.ui.navigation.RootTags
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit

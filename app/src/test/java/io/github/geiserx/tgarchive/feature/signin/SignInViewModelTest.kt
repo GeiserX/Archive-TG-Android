@@ -25,8 +25,12 @@ class SignInViewModelTest {
     @After fun cleanup() = Dispatchers.resetMain()
 
     private var answer: ApiError = ApiError.InvalidLink
+    private var sentWith: Phase.SignIn? = null
     private val actions = object : RecordingActions() {
-        override suspend fun signInWithToken(token: String) = throw ArchiveException(answer)
+        override suspend fun signInWithToken(form: Phase.SignIn, token: String) {
+            sentWith = form
+            throw ArchiveException(answer)
+        }
     }
 
     private fun failed() = SignInViewModel().apply {
@@ -39,6 +43,7 @@ class SignInViewModelTest {
         val model = failed()
         advanceUntilIdle()
         assertEquals(ApiError.InvalidLink, model.error)
+        assertEquals("it goes with the form it was typed for", "https://archive.example", sentWith?.server?.base)
         model.choose(link = true)
         assertEquals("the same way keeps its error", ApiError.InvalidLink, model.error)
         model.choose(link = false)

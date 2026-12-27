@@ -67,7 +67,7 @@ class SignInScreenTest {
         val pending = CompletableDeferred<Unit>()
         val attempts = mutableListOf<Pair<String, String>>()
         val actions = object : FormActions() {
-            override suspend fun signIn(username: String, password: String) {
+            override suspend fun signIn(form: Phase.SignIn, username: String, password: String) {
                 attempts += username to password
                 pending.await()
                 if (attempts.size == 1) throw ArchiveException(ApiError.WrongCredentials)
@@ -95,7 +95,7 @@ class SignInScreenTest {
         val limited = mutableStateOf(false)
         var sent: String? = null
         val actions = object : FormActions() {
-            override suspend fun signInWithToken(token: String) { sent = token }
+            override suspend fun signInWithToken(form: Phase.SignIn, token: String) { sent = token }
         }
         compose.setContent {
             TGArchiveTheme {
@@ -169,7 +169,7 @@ class SignInScreenTest {
         model.bind(phase, "reader")
         val limited = mutableStateOf(false)
         val actions = object : FormActions() {
-            override suspend fun signIn(username: String, password: String) = throw ArchiveException(ApiError.WrongCredentials)
+            override suspend fun signIn(form: Phase.SignIn, username: String, password: String) = throw ArchiveException(ApiError.WrongCredentials)
         }
         compose.setContent { TGArchiveTheme { SignInForm(model, phase, actions, limited.value) {} } }
         fun assertUnder(above: String) {

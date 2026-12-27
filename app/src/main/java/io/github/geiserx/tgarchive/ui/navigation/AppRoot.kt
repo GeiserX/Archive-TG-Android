@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import io.github.geiserx.tgarchive.api.message
 import io.github.geiserx.tgarchive.feature.archives.ArchiveQuestion
 import io.github.geiserx.tgarchive.feature.archives.ChooseScreen
 import io.github.geiserx.tgarchive.feature.archives.OtherArchives
+import io.github.geiserx.tgarchive.feature.archives.archiveTexts
 import io.github.geiserx.tgarchive.feature.archives.rememberArchiveActions
 import io.github.geiserx.tgarchive.feature.connect.ConnectScreen
 import io.github.geiserx.tgarchive.feature.signin.SignInScreen
@@ -148,15 +150,21 @@ fun AppRoot(
     val retryOnForm = retryProblem.takeIf { problem == ApiError.CacheKept || problem == ApiError.LoginKept }
     val adding by store.adding.collectAsStateWithLifecycle()
     val forms = viewModel { FormStores() }
-    // What was typed or pasted while adding an archive goes with that visit.
-    SideEffect { forms.keep(adding?.visit) }
+    val rootForms = viewModel(key = "root") { FormStores() }
+    val atForm = phase is Phase.Connect || phase is Phase.SignIn
+    SideEffect {
+        // What was typed or pasted while adding an archive goes with that visit.
+        forms.keep(adding?.visit)
+        // The same for the forms that show while nothing is open: it goes once they no longer do.
+        rootForms.keep(ROOT_FORMS.takeIf { atForm })
+    }
     val opens = phase is Phase.Ready || phase == Phase.Choose
     LaunchedEffect(pending.link != null && opens, adding == null) {
         if (pending.link != null && opens && adding == null) store.add()
     }
     ShareLinkNotice(pending)
     UnconfirmedNotice(store)
-    HideFromRecents(adding != null || phase is Phase.Connect || phase is Phase.SignIn)
+    HideFromRecents(adding != null || atForm)
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val visit = adding
@@ -166,7 +174,7 @@ fun AppRoot(
             }
             Phase.Connect, is Phase.SignIn -> if (visit == null) {
                 WithWarning(problem, store::dismissConnectionProblem, retryOnForm, retrying) {
-                    Forms(store, current, pending)
+                    OwnModels(rootForms, ROOT_FORMS) { Forms(store, current, pending) }
                 }
             }
             Phase.Choose -> if (visit == null) WithWarning(problem, store::dismissConnectionProblem, retryOnForm, retrying) {
@@ -206,19 +214,26 @@ fun AppRoot(
             }
         }
         if (visit != null) key(visit.visit) {
-            val owner = remember {
-                object : ViewModelStoreOwner {
-                    override val viewModelStore = forms.storeFor(visit.visit)
-                }
-            }
-            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                Forms(store, visit.form, pending, adds = true)
-            }
+            OwnModels(forms, visit.visit) { Forms(store, visit.form, pending, adds = true) }
         }
     }
 }
 
-/** The ViewModels of the forms over an open archive. They last for one visit, also through a rotation. */
+/** The one visit of the forms that show while nothing is open. */
+private val ROOT_FORMS = Any()
+
+/** Gives [content] the ViewModels of [visit]. */
+@Composable
+private fun OwnModels(forms: FormStores, visit: Any, content: @Composable () -> Unit) {
+    val owner = remember {
+        object : ViewModelStoreOwner {
+            override val viewModelStore = forms.storeFor(visit)
+        }
+    }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides owner, content = content)
+}
+
+/** The ViewModels of the forms. They last for one visit, also through a rotation. */
 internal class FormStores : ViewModel() {
     private var visit: Any? = null
     private var store = ViewModelStore()
@@ -283,13 +298,14 @@ private fun ShareLinkNotice(pending: PendingShareLink) {
     )
 }
 
-/** Names the servers that did not confirm a sign-out, when no form is left to say it. */
+/** Names the archives whose servers did not confirm a sign-out, as their rows did, when no form is left to say it. */
 @Composable
 private fun UnconfirmedNotice(store: SessionStore) {
-    val servers by store.unconfirmed.collectAsStateWithLifecycle()
-    if (servers.isEmpty()) return
+    val silent by store.unconfirmed.collectAsStateWithLifecycle()
+    if (silent.isEmpty()) return
+    val names = silent.map { archiveTexts(it.among).getValue(it.archive.id).full }
     Notice(
-        stringResource(R.string.archives_unconfirmed) + "\n\n" + servers.distinct().joinToString("\n"),
+        pluralStringResource(R.plurals.archives_unconfirmed, names.size) + "\n\n" + names.joinToString("\n"),
         RootTags.UNCONFIRMED, store::dismissUnconfirmed,
     )
 }

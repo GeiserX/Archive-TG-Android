@@ -34,7 +34,10 @@ import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveRepository
 import io.github.geiserx.tgarchive.api.model.ArchiveStats
 import io.github.geiserx.tgarchive.demo.DemoArchiveRepository
+import io.github.geiserx.tgarchive.feature.archives.ArchiveActions
+import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.Role
+import io.github.geiserx.tgarchive.session.SavedArchive
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionActions
 import io.github.geiserx.tgarchive.ui.navigation.Route
@@ -55,8 +58,8 @@ private class CountingActions : SessionActions {
     val clears = AtomicInteger()
     override suspend fun restore() = Unit
     override suspend fun connect(input: String) = Unit
-    override suspend fun signIn(username: String, password: String) = Unit
-    override suspend fun signInWithToken(token: String) = Unit
+    override suspend fun signIn(form: Phase.SignIn, username: String, password: String) = Unit
+    override suspend fun signInWithToken(form: Phase.SignIn, token: String) = Unit
     override suspend fun startDemo() = Unit
     override suspend fun signOut(generation: Long?) { signOuts.incrementAndGet() }
     override suspend fun sessionEnded(generation: Long) = Unit
@@ -98,7 +101,8 @@ class SettingsScreenTest {
 
     private fun content(session: Session, state: SettingsState, language: String? = null, dark: Boolean = false,
                         fontScale: Float = 1f, noBrowser: Boolean = false,
-                        window: DpSize? = null, live: () -> SettingsState = { state }): Calls {
+                        window: DpSize? = null, saved: ArchiveActions? = null,
+                        live: () -> SettingsState = { state }): Calls {
         val calls = Calls()
         compose.setContent {
             var chosen by remember { mutableStateOf(language) }
@@ -127,6 +131,7 @@ class SettingsScreenTest {
                         onTheme = { theme = it; calls.themes += it },
                         onOpen = { calls.opened += it },
                         onLeave = { calls.leaves++ },
+                        saved = saved,
                     )
                 } }
                 if (window == null) page()
@@ -298,6 +303,18 @@ class SettingsScreenTest {
         compose.onNodeWithTag(SettingsTags.EXIT).performClick()
         compose.onNodeWithTag(SettingsTags.CONFIRM).performClick()
         compose.runOnIdle { assertEquals(1, calls.leaves) }
+    }
+
+    @Test fun theSignOutQuestionNamesTheArchiveAsItsRowDoes() {
+        val rows = listOf(
+            SavedArchive("1", "https://archive.example/family", "reader", Role.VIEWER),
+            SavedArchive("2", "https://archive.example/work", "reader", Role.VIEWER),
+        )
+        val saved = ArchiveActions(rows, "2", open = {}, add = {}, signOut = {}, signOutAll = {}, asked = null, ask = {})
+        content(session().copy(login = "2"), SettingsState(loading = false), saved = saved)
+        scrollTo(SettingsTags.EXIT)
+        compose.onNodeWithTag(SettingsTags.EXIT).performClick()
+        compose.onNodeWithText(text(R.string.settings_sign_out_confirm_title, "archive.example/work")).assertIsDisplayed()
     }
 
     @Test fun anOpenServerDisconnects() {

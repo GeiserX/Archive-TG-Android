@@ -14,8 +14,9 @@ enum class Role { MASTER, VIEWER, TOKEN, ANONYMOUS }
 interface SessionActions {
     suspend fun restore()
     suspend fun connect(input: String)
-    suspend fun signIn(username: String, password: String)
-    suspend fun signInWithToken(token: String)
+    /** [form] is the one the reader filled in. What it holds goes to its server only, and only while it still shows. */
+    suspend fun signIn(form: Phase.SignIn, username: String, password: String)
+    suspend fun signInWithToken(form: Phase.SignIn, token: String)
     suspend fun startDemo()
     /** Ends what is open, or tries the deletion of [Phase.ClearFailed] again. With a [generation], only while that one is open. */
     suspend fun signOut(generation: Long? = null)

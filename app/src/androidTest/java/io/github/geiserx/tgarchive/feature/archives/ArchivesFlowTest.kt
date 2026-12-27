@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.core.net.toUri
 import androidx.media3.datasource.DataSpec
 import androidx.test.core.app.ApplicationProvider
@@ -39,6 +40,8 @@ import io.github.geiserx.tgarchive.session.FakeArchive
 import io.github.geiserx.tgarchive.session.MemoryVault
 import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.SessionStore
+import io.github.geiserx.tgarchive.session.signIn
+import io.github.geiserx.tgarchive.session.signInWithToken
 import io.github.geiserx.tgarchive.ui.navigation.RootTags
 import io.github.geiserx.tgarchive.ui.navigation.ShellTags
 import java.io.IOException
@@ -279,7 +282,7 @@ class ArchivesFlowTest {
         tap(ArchivesTags.CONFIRM)
         waitFor(RootTags.UNCONFIRMED)
         compose.onNode(hasText(one.address.name, substring = true)).assertIsDisplayed()
-        assertFalse(store.unconfirmed.value.contains(two.address.name))
+        assertFalse(store.unconfirmed.value.any { it.archive.host == two.address.name })
         compose.onNodeWithText(text(R.string.chat_unavailable_ok)).performClick()
         waitFor(RootTags.CONNECT)
         compose.onNodeWithTag(RootTags.UNCONFIRMED).assertDoesNotExist()
@@ -354,6 +357,126 @@ class ArchivesFlowTest {
             alma.instead = { MockResponse(302, headersOf("Location", "${bruno.base}/media/a/1.mp4"), "") }
             assertThrows(IOException::class.java) { load("${alma.base}/media/a/1.mp4") }
             assertTrue(bruno.requests.isEmpty())
+        } finally {
+            host.close()
+        }
+    }
+
+    private fun isEmpty(tag: String) = compose.onNodeWithTag(tag)
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
+
+    @Test fun r9AfterSignOutOfAllTheConnectScreenKnowsNoAddress() {
+        start()
+        waitFor("connect.address")
+        compose.onNodeWithTag("connect.address").performTextInput(one.base)
+        rotate()
+        waitFor("connect.address")
+        compose.onNodeWithTag("connect.address").assertTextContains(one.base)
+        compose.onNodeWithTag("connect.submit").performScrollTo().performClick()
+        waitFor("signin.username")
+        compose.onNodeWithTag("signin.username").performTextInput("reader")
+        compose.onNodeWithTag("signin.password").performTextInput("p")
+        compose.onNodeWithTag("signin.submit").performClick()
+        waitForText("Chat of one")
+        runBlocking {
+            store.add()
+            store.connect(two.base)
+            store.signIn("reader", "p")
+        }
+        waitForText("Chat of two")
+        tap(ShellTags.TAB_SETTINGS)
+        settings(ArchivesTags.ALL)
+        tap(ArchivesTags.ALL)
+        tap(ArchivesTags.CONFIRM)
+        waitFor("connect.address")
+        isEmpty("connect.address")
+    }
+
+    @Test fun r3WhatWasTypedWithNothingOpenGoesWhenAnArchiveOpens() {
+        val (first, _) = both()
+        start()
+        waitForText("Chat of two")
+        fun end() = runBlocking { store.sessionEnded((store.phase.value as Phase.Ready).session.generation) }
+        end()
+        waitFor("signin.changeServer")
+        compose.onNodeWithTag("signin.changeServer").performScrollTo().performClick()
+        waitFor("connect.address")
+        compose.onNodeWithTag("connect.address").performTextReplacement("https://secret.example")
+        compose.onNodeWithTag(ArchivesTags.row(first)).performScrollTo().performClick()
+        waitForText("Chat of one")
+        end()
+        waitFor("signin.changeServer")
+        compose.onNodeWithTag("signin.changeServer").performScrollTo().performClick()
+        waitFor("connect.address")
+        compose.onNode(hasText("https://secret.example")).assertDoesNotExist()
+    }
+
+    private fun share(link: String) = app.startActivity(
+        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+            .setClass(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
+    @Test fun r12ALinkFromOutsideAddsItsArchiveAndTheOpenOneStaysSignedIn() {
+        runBlocking { store.restore(); store.connect(one.base); store.signIn("reader", "p") }
+        val first = checkNotNull(open())
+        start()
+        waitForText("Chat of one")
+        share("${two.base}/#token=demo")
+        waitFor("connect.linkReady")
+        compose.onNodeWithTag("connect.address").assertTextContains(two.address.base)
+        assertEquals("it is still open", first, open())
+        assertTrue("nobody was asked yet", two.requests.isEmpty())
+        compose.onNodeWithTag("connect.submit").performScrollTo().performClick()
+        waitFor("signin.token")
+        compose.onNodeWithTag("signin.submit").performClick()
+        waitForText("Chat of two")
+        assertEquals(2, vault.records.size)
+        assertTrue(one.logouts().isEmpty())
+        runBlocking { store.open(first) }
+        waitForText("Chat of one")
+    }
+
+    @Test fun r12ALinkThatComesOverTheSignInOfAnotherServerNamesItsOwn() {
+        both()
+        start()
+        waitForText("Chat of two")
+        runBlocking { store.sessionEnded((store.phase.value as Phase.Ready).session.generation) }
+        waitFor(RootTags.SIGN_IN)
+        two.requests.clear()
+        share("${one.base}/#token=demo")
+        waitFor("connect.linkReady")
+        compose.onNodeWithTag("connect.address").assertTextContains(one.address.base)
+        compose.onNodeWithTag("connect.submit").performScrollTo().performClick()
+        waitFor("signin.token")
+        compose.onNodeWithTag("signin.submit").performClick()
+        waitForText("Chat of one")
+        assertTrue("the link went nowhere else", two.requests.isEmpty())
+        assertEquals("the ended one keeps its row", 3, store.archives.value.size)
+    }
+
+    @Test fun r9TheNoticeTellsTwoArchivesOnOneServerApart() {
+        val host = FakeArchive.FakeServer()
+        val family = FakeArchive("/family", host)
+        val work = FakeArchive("/work", host)
+        try {
+            runBlocking {
+                store.restore()
+                for (archive in listOf(family, work)) {
+                    archive.instead = { if (it.path == "/api/logout") FakeArchive.json("", 503) else null }
+                    store.add()
+                    store.connect(archive.base)
+                    store.signIn("reader", "p")
+                }
+            }
+            start()
+            waitFor(ArchivesTags.SWITCHER)
+            runBlocking { store.signOutAll() }
+            waitFor(RootTags.UNCONFIRMED)
+            for (archive in listOf(family, work)) {
+                compose.onNode(hasText(archive.address.base.substringAfter("://") + ",", substring = true)).assertIsDisplayed()
+            }
+            val many = resumed().resources.getQuantityString(R.plurals.archives_unconfirmed, 2)
+            compose.onNode(hasText(many, substring = true)).assertIsDisplayed()
         } finally {
             host.close()
         }

@@ -20,9 +20,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,7 +44,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.SavedArchive
@@ -52,6 +57,7 @@ import io.github.geiserx.tgarchive.ui.shared.Group
 import io.github.geiserx.tgarchive.ui.shared.GroupTitle
 import io.github.geiserx.tgarchive.ui.shared.groupRowColors
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 object ArchivesTags {
@@ -77,6 +83,8 @@ internal class ArchiveActions(
     /** The archive the question on the screen is about, [ALL], or null. */
     val asked: String?,
     val ask: (String?) -> Unit,
+    /** The time by which a row needs a sign-in again. */
+    val now: Long = System.currentTimeMillis(),
 ) {
     companion object {
         const val ALL = "*"
@@ -95,9 +103,29 @@ internal fun rememberArchiveActions(saved: SavedArchives, openId: String?): Arch
         add = { scope.launch { saved.add() } },
         signOut = { id -> scope.launch { saved.signOut(id) } },
         signOutAll = { scope.launch { saved.signOutAll() } },
-        asked = asked, ask = { asked = it },
+        asked = asked, ask = { asked = it }, now = timeOf(archives),
     )
 }
+
+/** The time, read again when the date of one of [archives] passes and when the app comes back to the front. */
+@Composable
+internal fun timeOf(archives: List<SavedArchive>, clock: () -> Long = System::currentTimeMillis): Long {
+    var now by remember { mutableLongStateOf(clock()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(archives, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = clock()
+                val next = archives.mapNotNull { it.expiresAt }.filter { it > now }.minOrNull() ?: break
+                // A reader can set the clock, so it never trusts one long wait.
+                delay((next - now).coerceAtMost(LONGEST_WAIT_MS))
+            }
+        }
+    }
+    return now
+}
+
+private const val LONGEST_WAIT_MS = 60_000L
 
 /** "Your archives": a row for each one, and Add Archive. The question stands outside the list, which drops rows that scroll away. */
 internal fun LazyListScope.archives(actions: ArchiveActions) {
@@ -138,16 +166,16 @@ internal fun SignOutOfAllRow(actions: ArchiveActions) = ListItem(
 
 /** The state of a row for TalkBack, or null for one that just waits to be opened. */
 @Composable
-private fun stateOf(archive: SavedArchive, open: Boolean): String? = when {
+private fun stateOf(archive: SavedArchive, open: Boolean, now: Long): String? = when {
     open -> stringResource(R.string.archives_open)
-    archive.needsSignIn(System.currentTimeMillis()) -> stringResource(R.string.archives_sign_in_again)
+    archive.needsSignIn(now) -> stringResource(R.string.archives_sign_in_again)
     else -> null
 }
 
 @Composable
 private fun ArchiveRow(archive: SavedArchive, text: ArchiveText, open: Boolean, actions: ArchiveActions) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val state = stateOf(archive, open)
+        val state = stateOf(archive, open, actions.now)
         Row(
             Modifier.weight(1f).clickable(role = SemanticsRole.Button) { actions.open(archive.id) }
                 .heightIn(min = 56.dp).padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
@@ -179,7 +207,7 @@ private fun ArchiveRow(archive: SavedArchive, text: ArchiveText, open: Boolean, 
             }
             DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(archive.exit())) },
+                    text = { Text(stringResource(archive.exit(actions.now))) },
                     onClick = { expanded = false; actions.ask(archive.id) },
                     modifier = Modifier.testTag(ArchivesTags.end(archive.id)),
                 )
@@ -189,8 +217,8 @@ private fun ArchiveRow(archive: SavedArchive, text: ArchiveText, open: Boolean, 
 }
 
 /** What ends [this] one: a login that is over has nothing to sign out of. */
-private fun SavedArchive.exit(): Int = when {
-    needsSignIn(System.currentTimeMillis()) || !readable -> R.string.archives_remove
+private fun SavedArchive.exit(now: Long): Int = when {
+    needsSignIn(now) || !readable -> R.string.archives_remove
     role == Role.ANONYMOUS -> R.string.settings_disconnect
     else -> R.string.settings_sign_out
 }
@@ -203,7 +231,7 @@ internal fun ArchiveQuestion(actions: ArchiveActions) {
     val archive = actions.archives.find { it.id == asked }
     // It can end while the question stands.
     if (!all && archive == null || all && actions.archives.size < 2) return
-    val exit = archive?.exit() ?: R.string.archives_sign_out_all
+    val exit = archive?.exit(actions.now) ?: R.string.archives_sign_out_all
     val text = archive?.let { archiveTexts(actions.archives).getValue(it.id) }
     AlertDialog(
         onDismissRequest = { actions.ask(null) },
@@ -269,7 +297,7 @@ internal fun ArchiveSwitcher(saved: SavedArchives, session: Session) {
             for (archive in actions.archives) key(archive.id) {
                 val text = texts.getValue(archive.id)
                 val open = archive.id == session.login
-                val state = stateOf(archive, open)
+                val state = stateOf(archive, open, actions.now)
                 DropdownMenuItem(
                     text = {
                         Column(Modifier.padding(vertical = 8.dp)) {

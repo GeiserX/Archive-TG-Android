@@ -2,6 +2,7 @@ package io.github.geiserx.tgarchive.feature.connect
 
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
+import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.SessionActions
 import java.net.InetAddress
 import java.net.UnknownHostException
@@ -103,8 +104,8 @@ class ConnectViewModelTest {
             inputs += input
             failure?.let { throw ArchiveException(it) }
         }
-        override suspend fun signIn(username: String, password: String) = error("unused")
-        override suspend fun signInWithToken(token: String) = error("unused")
+        override suspend fun signIn(form: Phase.SignIn, username: String, password: String) = error("unused")
+        override suspend fun signInWithToken(form: Phase.SignIn, token: String) = error("unused")
         override suspend fun startDemo() = error("unused")
         override suspend fun restore() = error("unused")
         override suspend fun signOut(generation: Long?) = error("unused")

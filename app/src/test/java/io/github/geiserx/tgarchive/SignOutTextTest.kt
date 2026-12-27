@@ -13,7 +13,7 @@ class SignOutTextTest {
     }
 
     @Test fun signOutTextsSayOnlyWhatTheAppKnows() {
-        val asks = mapOf("values" to Regex("asks (your|its|this|each) server"), "values-es" to Regex("pide a (tu|su|este|cada) servidor"))
+        val asks = mapOf("values" to Regex("asks (your|its|this|each) server"), "values-es" to Regex("pide (al|a (tu|su|este|cada)) servidor"))
         val claims = Regex("reached|stays open|contactar|sigue abierta")
         for ((folder, ask) in asks) {
             for (name in listOf("signin_footer_session", "settings_sign_out_confirm_message",

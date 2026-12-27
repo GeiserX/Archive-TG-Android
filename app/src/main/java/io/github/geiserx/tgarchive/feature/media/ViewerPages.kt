@@ -80,6 +80,7 @@ import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.media.MediaDataSources
 import io.github.geiserx.tgarchive.media.MediaPolicy
 import io.github.geiserx.tgarchive.media.MediaTarget
+import io.github.geiserx.tgarchive.media.PagePlayers
 import io.github.geiserx.tgarchive.media.PlaybackFailure
 import io.github.geiserx.tgarchive.media.PlaybackStatus
 import io.github.geiserx.tgarchive.media.formatPlaybackTime
@@ -208,7 +209,13 @@ private fun rememberPagePlayer(
             override fun onPlayerError(error: PlaybackException) = failed(MediaDataSources.failure(error))
         }
         player.addListener(listener)
+        // The end of the session stops it at once. This page releases it when it goes.
+        PagePlayers.shared.add(player, session.generation) {
+            player.stop()
+            player.clearMediaItems()
+        }
         onDispose {
+            PagePlayers.shared.remove(player)
             player.removeListener(listener)
             player.release()
         }

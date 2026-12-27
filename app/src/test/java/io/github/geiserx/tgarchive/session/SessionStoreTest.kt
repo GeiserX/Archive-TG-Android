@@ -901,7 +901,7 @@ class SessionStoreTest {
         assertNull("nothing is unsaved any more", store.connectionProblem.value)
     }
 
-    @Test fun aRotationBeforeTheCheckKeepsTheConfirmedDownloadPolicy() = runBlocking {
+    @Test fun r15ACheckWithoutAPolicyKeepsDownloadsLocked() = runBlocking {
         vault.saved = record(noDownload = false)
         val store = store(this)
         reply("", 503)
@@ -911,11 +911,13 @@ class SessionStoreTest {
         store.ready().repository.stats()
         withTimeout(3000) { while (vault.saved?.value != "second") delay(10) }
         assertTrue("locked until the check", store.ready().noDownload)
-        // An answer without the optional no_download keeps what the server last confirmed.
+        assertFalse("the record keeps what the server last confirmed", checkNotNull(vault.saved).noDownload)
         reply("""{"auth_required":true,"authenticated":true,"role":"viewer"}""")
         store.retryVerification()
+        assertTrue("an answer that does not say it unlocks nothing", store.ready().noDownload)
+        reply(signedIn)
+        store.retryVerification()
         assertFalse(store.ready().noDownload)
-        assertFalse(checkNotNull(vault.saved).noDownload)
         // Once confirmed, a rotation saves the session's own policy.
         reply("""{"auth_required":true,"authenticated":true,"role":"viewer","no_download":true}""")
         store.retryVerification()

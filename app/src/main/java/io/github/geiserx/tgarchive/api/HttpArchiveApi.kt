@@ -23,7 +23,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 
 class HttpArchiveApi internal constructor(
-    private val server: ServerAddress,
+    internal val server: ServerAddress,
     cacheDir: File? = null,
     internal val jar: ViewerCookieJar = ViewerCookieJar(server),
     // JSON is parsed here, never on the caller's thread: a page of messages can be large.

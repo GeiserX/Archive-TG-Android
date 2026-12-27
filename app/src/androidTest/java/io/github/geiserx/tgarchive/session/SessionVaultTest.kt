@@ -9,6 +9,10 @@ import java.security.KeyStore
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -51,7 +55,9 @@ class SessionVaultTest {
         assertFalse(file.exists())
         assertEquals("another-cookie", reopened.load("two")?.value)
         assertEquals("reader", reopened.hints().username)
+        assertTrue("$alias-two" in keys.aliases().toList())
         reopened.clear("two")
+        assertFalse("its key goes with it", "$alias-two" in keys.aliases().toList())
         assertNull(reopened.load("two"))
         assertTrue(reopened.ids().isEmpty())
     }
@@ -135,4 +141,38 @@ class SessionVaultTest {
             assertEquals(ApiError.Storage, e.error)
         }
     }
+
+    /** A list that nothing can read any more, while the login "gone" is signed out and its record is still there. */
+    private fun aLaunchAfter(damage: () -> Unit) = runBlocking {
+        val before = vault()
+        before.save("kept", record())
+        before.save("gone", record("another-cookie"))
+        before.keep(SavedList(listOf("kept"), "kept", "opening", setOf("gone"), imported = true))
+        before.mark("gone")
+        damage()
+        repeat(2) { assertSame("it is not taken for one that never was", SavedList.LOST, vault().list()) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val store = SessionStore(vault(), scope, { error("no demo") }, { _, _ -> }, null)
+            store.restore()
+            assertEquals("nothing opens by itself", Phase.Choose, store.phase.value)
+            assertEquals(listOf("kept"), store.archives.value.map { it.id })
+        } finally {
+            scope.cancel()
+        }
+        val after = vault()
+        assertEquals(setOf("kept"), after.ids())
+        assertTrue(after.marked().isEmpty())
+        assertEquals(listOf("kept"), after.list()?.ids)
+        assertEquals("fixture-only-cookie", after.load("kept")?.value)
+    }
+
+    @Test fun r1AListWithBadBytesBringsNoSignedOutLoginBack() = aLaunchAfter {
+        val file = File(dir, "archive-list")
+        val bytes = file.readBytes()
+        bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
+        file.writeBytes(bytes)
+    }
+
+    @Test fun r1AListWhoseKeyIsLostBringsNoSignedOutLoginBack() = aLaunchAfter { keys.deleteEntry("$alias-list") }
 }

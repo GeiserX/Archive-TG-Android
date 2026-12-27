@@ -75,7 +75,7 @@
     <string name="signin_token_prompt">Share link or token</string>
     <string name="signin_token_footer">Paste the whole link or only its token.</string>
     <string name="signin_submit">Sign In</string>
-    <string name="signin_footer_session">Archive TG keeps one session for each archive and asks its server to end it when you sign out, so it never pushes out your browser\'s session.</string>
+    <string name="signin_footer_session">Archive TG keeps one session for each archive and asks its server to end it when you sign out.</string>
     <string name="signin_notice_expired">Your session expired. Sign in again.</string>
     <string name="signin_notice_local_sign_out">Archive TG couldn\'t confirm the sign-out with your server. The session may stay open there until it expires.</string>
     <!-- Tabs. -->
@@ -314,5 +314,8 @@
         <item quantity="other">Sign out of all %1$d archives?</item>
     </plurals>
     <string name="archives_sign_out_all_message">Archive TG asks each server to end its session, and removes every login, the cache, temporary file copies, and the server addresses and usernames from this device. Files you saved elsewhere stay where you saved them.</string>
-    <string name="archives_unconfirmed">These servers didn\'t confirm the sign-out. The session may stay open there until it expires.</string>
+    <plurals name="archives_unconfirmed">
+        <item quantity="one">This server didn\'t confirm the sign-out. The session may stay open there until it expires.</item>
+        <item quantity="other">These servers didn\'t confirm the sign-out. The sessions may stay open there until they expire.</item>
+    </plurals>
 </resources>

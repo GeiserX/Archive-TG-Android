@@ -20,7 +20,8 @@ import kotlinx.coroutines.launch
 internal fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
 
 class SignInViewModel : ViewModel() {
-    private var form: Any? = null
+    /** What this was filled in for. It goes with a submit, so it can reach no other server. */
+    private var form: Phase.SignIn? = null
     private var job: Job? = null
     var username by mutableStateOf("")
     val password = TextFieldState()
@@ -55,9 +56,9 @@ class SignInViewModel : ViewModel() {
         private set
 
     fun bind(phase: Phase.SignIn, lastUsername: String?) {
-        if (phase.form === form) return
+        if (phase.form === form?.form) return
         clear()
-        form = phase.form
+        form = phase
         // A login that has to sign in again is the one to fill in, by its own way in.
         val link = phase.entry?.role == Role.TOKEN
         username = (if (phase.entry == null) lastUsername else phase.entry.username.takeIf { !link }).orEmpty()
@@ -70,6 +71,7 @@ class SignInViewModel : ViewModel() {
         if (share) token.text.isNotBlank() else username.isNotBlank() && password.text.isNotEmpty()
 
     fun submit(actions: SessionActions, limited: Boolean) {
+        val form = form ?: return
         if (!canSubmit(limited)) return
         val retry = error != null
         error = null
@@ -77,8 +79,8 @@ class SignInViewModel : ViewModel() {
         job = viewModelScope.launch {
             try {
                 showingRetry(retry) {
-                    if (share) actions.signInWithToken(token.text.trim())
-                    else actions.signIn(username.trim(), password.text.toString())
+                    if (share) actions.signInWithToken(form, token.text.trim())
+                    else actions.signIn(form, username.trim(), password.text.toString())
                 }
                 clear()
             } catch (failure: ArchiveException) {

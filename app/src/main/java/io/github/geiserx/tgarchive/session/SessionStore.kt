@@ -54,6 +54,9 @@ sealed interface Phase {
  */
 class Adding(val form: Phase, val visit: Any = Any())
 
+/** An archive whose server did not confirm a sign-out, and the list it stood in: its text tells it apart from those. */
+class Unconfirmed(val archive: SavedArchive, val among: List<SavedArchive>)
+
 /** How long the logout waits for the deletion of the pictures, which goes on after that. */
 private const val DELETION_FIRST_MS = 2_000L
 
@@ -78,7 +81,7 @@ class SessionStore internal constructor(
     private enum class WarningSource { ROTATION, VERIFICATION }
 
     /** What logs one login out at its server. */
-    private class Farewell(val host: String, val server: ServerAddress?, val cookie: Cookie?)
+    private class Farewell(val said: Unconfirmed, val server: ServerAddress?, val cookie: Cookie?)
 
     /** What a record says, once it is known that it can open. */
     private class Login(val server: ServerAddress, val cookie: Cookie?, val role: Role)
@@ -121,6 +124,8 @@ class SessionStore internal constructor(
     private var opening: String? = null
     private val ended = mutableSetOf<String>()
     private var imported = false
+    private val retired = mutableSetOf<String>()
+    private var forgets = false
     /** The list could not be read, so nothing may write over it. */
     private var unread = false
     /** Records that [Phase.ClearFailed] has to deal with. */
@@ -131,9 +136,9 @@ class SessionStore internal constructor(
 
     /** The forms that stand over [phase], if any. */
     val adding = over.asStateFlow()
-    private val silent = MutableStateFlow<List<String>>(emptyList())
+    private val silent = MutableStateFlow<List<Unconfirmed>>(emptyList())
 
-    /** Servers that did not confirm a sign-out, until the reader closes that notice. */
+    /** Archives whose servers did not confirm a sign-out, until the reader closes that notice. */
     val unconfirmed = silent.asStateFlow()
     private var hints = Hints()
     private val current = MutableStateFlow<Phase>(Phase.Restoring)
@@ -247,29 +252,41 @@ class SessionStore internal constructor(
     private fun removeRow(id: String) { rows.value = rows.value.filter { it.id != id } }
 
     /** Writes the list. False when the device keeps the one it had. */
-    private suspend fun persist(): Boolean = try {
-        if (unread) {
-            // It can be readable by now. What it names stays.
-            vault.list()?.let { known ->
-                ended += known.ended
-                imported = known.imported
-                for (id in known.ids - rows.value.map { it.id }.toSet() - ended) readRow(id)?.let(::setRow)
-            }
-            unread = false
+    private suspend fun persist(): Boolean {
+        if (unread) return false
+        return try {
+            vault.keep(SavedList(rows.value.map { it.id }, openId, opening, ended.toSet(), imported, retired.toSet(), forgets))
+            true
+        } catch (_: ArchiveException) {
+            false
         }
-        vault.keep(SavedList(rows.value.map { it.id }, openId, opening, ended.toSet(), imported))
-        true
-    } catch (_: ArchiveException) {
-        false
     }
 
     /** What the list said before a change, to put it back when the change cannot be written. */
     private fun snapshot(): () -> Unit {
         val rows = rows.value; val open = openId; val opening = opening; val ended = ended.toSet(); val imported = imported
+        val retired = retired.toSet(); val forgets = forgets
         return {
             this.rows.value = rows; openId = open; this.opening = opening; this.imported = imported
             this.ended.clear(); this.ended += ended
+            this.retired.clear(); this.retired += retired
+            this.forgets = forgets
         }
+    }
+
+    /** Keeps the last server and the usernames. A failure costs only what a form would fill in after the next launch. */
+    private suspend fun remember(updated: Hints): Boolean {
+        hints = updated
+        try {
+            vault.remember(updated)
+        } catch (_: ArchiveException) {
+            return false
+        }
+        if (forgets) {
+            forgets = false
+            persist()
+        }
+        return true
     }
 
     /** The row of a listed login. One that cannot be read now keeps an empty one, and one without a record has none. */
@@ -280,8 +297,11 @@ class SessionStore internal constructor(
     }
 
     /** The record of a login. While the import waits, the first one can still stand where version 0.2.0 kept it. */
-    private suspend fun read(id: String): StoredSession? =
-        vault.load(id) ?: if (id == FIRST_LOGIN && !imported) vault.old() else null
+    private suspend fun read(id: String): StoredSession? {
+        val record = vault.load(id) ?: if (id == FIRST_LOGIN && !imported) vault.old() else null
+        // Its session ended, and the record could not say so.
+        return if (record != null && !record.over && id in retired) record.ended() else record
+    }
 
     /** What opens with [record]: null when its session is over or it says nothing usable. */
     private fun login(record: StoredSession): Login? {
@@ -302,19 +322,28 @@ class SessionStore internal constructor(
     private suspend fun erase(id: String): Boolean = try {
         vault.clear(id)
         if (id == FIRST_LOGIN) vault.clearOld()
+        vault.unmark(id)
         ended -= id
+        retired -= id
         true
     } catch (_: ArchiveException) {
+        // The list says it as well, but a list can be lost.
+        vault.mark(id)
         false
     }
 
-    /** Takes the dead cookie out of a record, and leaves who it was. False when the cookie is still on disk. */
+    /**
+     * Takes the dead cookie out of a record, and leaves who it was. False when the cookie is still on disk: then the list
+     * says that this login is over.
+     */
     private suspend fun retire(id: String, record: StoredSession): Boolean {
         row(id, record.ended())?.let(::setRow)
         return try {
             vault.save(id, record.ended())
+            if (retired.remove(id)) persist()
             true
         } catch (_: ArchiveException) {
+            if (retired.add(id)) persist()
             false
         }
     }
@@ -331,21 +360,40 @@ class SessionStore internal constructor(
             current.value = Phase.Connect
             return@withLock
         }
+        val waiting = take(list)
+        // A session that opens drops the warnings of the one before. These are about the launch itself.
+        val said = warning.value
+        resume(keepCache = waiting)
+        if (said != null && warning.value == null) setWarning(said)
+    }
+
+    /** Takes in all that the device keeps: the [list] and every record. True while the login of version 0.2.0 waits for storage. */
+    private suspend fun take(list: SavedList?): Boolean {
+        val lost = list === SavedList.LOST
+        unread = false
         openId = list?.open
         opening = list?.opening
-        ended += list?.ended.orEmpty()
+        ended += list?.ended.orEmpty() + vault.marked()
+        retired += list?.over.orEmpty()
         imported = list?.imported == true
+        forgets = list?.forget == true
         val listed = list?.ids.orEmpty()
-        rows.value = listed.mapNotNull { readRow(it) }
-        var changed = list == null || rows.value.size != listed.size
+        rows.value = (listed - ended).mapNotNull { readRow(it) }
+        var changed = list == null || lost || rows.value.size != listed.size
         // A sign-in that a kill cut off right after its record: the login is there, so the list gets it.
+        val loose = mutableListOf<SavedArchive>()
         for (id in vault.ids() - listed.toSet() - ended) {
             changed = true
             val row = readRow(id)
-            if (row != null) setRow(row) else erase(id)
+            if (row != null) loose += row else erase(id)
         }
-        val waiting = if (imported) false else { changed = true; !takeOver(first = list == null) }
-        if (list == null && openId == null) openId = rows.value.singleOrNull()?.id
+        val known = (rows.value + loose).map { it.id }.toSet()
+        for (row in loose.sortedBy { it.added }) {
+            // It was to take the place of one that is still saved, so nothing of it was finished. Its session can be over.
+            if (row.replaces in known) ended += row.id else setRow(row)
+        }
+        val waiting = if (imported) false else { changed = true; !takeOver(first = list == null, lost) }
+        for (id in retired - ended) if (!retireAgain(id)) setWarning(ApiError.Storage)
         for (row in rows.value.filter { it.id != openId && it.readable && it.needsSignIn(now()) }) {
             val record = try { read(row.id) } catch (_: ArchiveException) { null }
             if (record != null && !record.over && !retire(row.id, record)) setWarning(ApiError.Storage)
@@ -355,17 +403,21 @@ class SessionStore internal constructor(
         if (opening == null) { opening = newId(); changed = true }
         if (changed) persist()
         if (imported) try { vault.clearOld() } catch (error: ArchiveException) { setWarning(error.error) }
-        // A session that opens drops the warnings of the one before. These are about the launch itself.
-        val said = warning.value
-        resume(keepCache = waiting)
-        if (said != null && warning.value == null) setWarning(said)
+        // Sign Out of All got no further than its first write.
+        if (forgets) remember(Hints())
+        return waiting
     }
 
     /**
      * Takes over the one login of version 0.2.0 or earlier. Its record stays until the new one and the list are on the
-     * device. False when storage cannot be read or written now: then the next launch tries again.
+     * device. False when storage cannot be read or written now: then the next launch tries again. It opens only when it is
+     * the [first] list that is written, or the only login, and never from a list that was [lost].
      */
-    private suspend fun takeOver(first: Boolean): Boolean {
+    private suspend fun takeOver(first: Boolean, lost: Boolean): Boolean {
+        if (FIRST_LOGIN in ended) {
+            imported = true
+            return true
+        }
         val old = try {
             vault.old()
         } catch (error: ArchiveException) {
@@ -373,14 +425,14 @@ class SessionStore internal constructor(
             return false
         }
         // Version 0.2.0 would open nothing with a record like this either.
-        val row = old?.let { row(FIRST_LOGIN, it) }
+        val row = old?.takeIf { it.isUsable() }?.let { row(FIRST_LOGIN, it) }
         if (old == null || row == null) {
             imported = true
             return true
         }
         if (rows.value.none { it.id == FIRST_LOGIN }) {
             rows.value = listOf(row) + rows.value
-            if (first || rows.value.size == 1) openId = FIRST_LOGIN
+            if (first || !lost && rows.value.size == 1) openId = FIRST_LOGIN
         }
         try {
             // A record that is there already is newer than the old one.
@@ -395,6 +447,16 @@ class SessionStore internal constructor(
         imported = true
         imported = persist()
         return imported
+    }
+
+    /** An expired cookie counts: it leads to a sign-in. One that is no cookie does not. */
+    private fun StoredSession.isUsable(): Boolean = try {
+        cookie(ServerAddress.parse(base))
+        true
+    } catch (_: ArchiveException) {
+        false
+    } catch (_: IllegalArgumentException) {
+        false
     }
 
     /** Opens the archive that was open, or shows the list, or Connect when nothing is saved. The one path for a launch and the demo's exit. */
@@ -421,6 +483,8 @@ class SessionStore internal constructor(
             if (!keepCache) dropCache()
             return
         }
+        // Its first read can have failed, and then its row says nothing yet.
+        setRow(row)
         val login = login(record)
         if (login == null) {
             val reason = if (record.over) EndReason.ENDED else EndReason.EXPIRED
@@ -481,9 +545,10 @@ class SessionStore internal constructor(
         val undo = snapshot()
         openId = id
         opening = newId()
-        if (!markDue() || !persist()) {
+        val marked = markDue()
+        if (marked == null || !persist()) {
             undo()
-            unmark()
+            if (marked == true) unmark()
             return setWarning(ApiError.Storage)
         }
         ready()?.let { close(it) }
@@ -493,15 +558,15 @@ class SessionStore internal constructor(
 
     /**
      * Notes on the device that the picture cache has to go before anything uses its folder again. It comes before the
-     * list names another archive, so a kill in between cannot give one archive the pictures of another.
+     * list names another archive, so a kill in between cannot give one archive the pictures of another. Null when that
+     * failed, and true when this is what set the note: one that stood there is about something older, and stays.
      */
-    private suspend fun markDue(): Boolean = cacheDir == null || cacheMark == null || withContext(Dispatchers.IO) {
+    private suspend fun markDue(): Boolean? = if (cacheDir == null || cacheMark == null) false else withContext(Dispatchers.IO) {
         try {
             // An empty folder holds nothing of anybody, but an archive that is open can still write into it.
-            if (cacheKept || ready() != null || !cacheDir.list().isNullOrEmpty()) cacheMark.createNewFile()
-            true
+            (cacheKept || ready() != null || !cacheDir.list().isNullOrEmpty()) && cacheMark.createNewFile()
         } catch (_: IOException) {
-            false
+            null
         }
     }
 
@@ -637,7 +702,8 @@ class SessionStore internal constructor(
                     val refreshed = session.copy(
                         role = check.roleOr(session.role),
                         username = check.username ?: session.username,
-                        noDownload = check.noDownload ?: record.noDownload,
+                        // A server with accounts always says it, so without a word from it nothing unlocks.
+                        noDownload = check.noDownload ?: (check.authRequired || record.noDownload),
                     )
                     // A server that is open to all now names nobody. The login stays who it was.
                     save(refreshed, api, account = check.username?.takeIf { check.authRequired && refreshed.role != Role.TOKEN })
@@ -695,11 +761,6 @@ class SessionStore internal constructor(
                 stillWanted(number)
                 if (check.authRequired) {
                     if (over.value == null && (ready() != null || current.value == Phase.Choose)) over.value = Adding(Phase.Connect)
-                    if (over.value == null) {
-                        val updated = hints.at(server.base)
-                        vault.remember(updated)
-                        hints = updated
-                    }
                     previous = null
                     show(Phase.SignIn(server, ShareLink.fragment(input)))
                 } else {
@@ -713,31 +774,35 @@ class SessionStore internal constructor(
         }
     }
 
-    private fun stillWanted(number: Long) {
-        if (trying != number) throw CancellationException("Another try or a cancel came first")
+    /** Whether the reader still has [form] in front of them. A reason that came late makes no other form of it. */
+    private fun shows(form: Phase.SignIn): Boolean = (shown() as? Phase.SignIn)?.form === form.form
+
+    private fun stillWanted(number: Long, form: Phase.SignIn? = null) {
+        if (trying != number || form != null && !shows(form)) throw CancellationException("Another try or a cancel came first")
     }
 
-    override suspend fun signIn(username: String, password: String) {
+    override suspend fun signIn(form: Phase.SignIn, username: String, password: String) {
         if (username.isBlank() || password.isEmpty()) throw ArchiveException(ApiError.InvalidRequest)
-        submit(username.trim(), { null }) { api, _ -> api.login(username.trim(), password) }
+        submit(form, username.trim(), { null }) { api, _ -> api.login(username.trim(), password) }
     }
 
-    override suspend fun signInWithToken(token: String) {
-        submit(null, { ShareLink.fingerprint(ShareLink.token(token, it)) }) { api, server -> api.tokenLogin(ShareLink.token(token, server)) }
+    override suspend fun signInWithToken(form: Phase.SignIn, token: String) {
+        submit(form, null, { ShareLink.fingerprint(ShareLink.token(token, it)) }) { api, server -> api.tokenLogin(ShareLink.token(token, server)) }
     }
 
     private suspend fun submit(
+        form: Phase.SignIn,
         username: String?,
         link: (ServerAddress) -> String?,
         login: suspend (HttpArchiveApi, ServerAddress) -> LoginResponse,
     ) {
         val number = tries.incrementAndGet()
-        val form = changes.withLock {
+        changes.withLock {
             if (trying != null) return
-            val form = shown() as? Phase.SignIn ?: return
+            // It waited for its turn, and by now another form can stand here: this login was not for that server.
+            if (!shows(form)) throw CancellationException("The form of this sign-in is gone")
             if (cooldowns[form.server.base]?.isActive == true) throw ArchiveException(ApiError.RateLimited)
             trying = number
-            form
         }
         val server = form.server
         val api = visitor(server)
@@ -760,10 +825,10 @@ class SessionStore internal constructor(
             val role = check.roleOr(parseRole(result.role ?: if (username == null) "token" else "viewer"))
             val named = check.username ?: result.username
             val fresh = Fresh(server, api.jar.cookie.takeIf { role != Role.ANONYMOUS }, named ?: username, role,
-                check.noDownload ?: result.noDownload ?: false,
+                check.noDownload ?: result.noDownload ?: check.authRequired,
                 account = named.takeIf { username != null && role != Role.ANONYMOUS }, link = fingerprint)
             changes.withLock {
-                stillWanted(number)
+                stillWanted(number, form)
                 withContext(NonCancellable) {
                     commit(fresh, form.entry, username)
                     // A server that is open to all by now also made a session, and nothing uses that one.
@@ -774,7 +839,7 @@ class SessionStore internal constructor(
             // Too many requests during a sign-in counts for the sign-in, whichever one hit the limit.
             val tooMany = error.error == ApiError.RateLimited || error.error is ApiError.TooManyRequests
             if (tooMany) changes.withLock { coolDown(server.base) }
-            stillWanted(number)
+            stillWanted(number, form)
             throw if (tooMany) ArchiveException(ApiError.RateLimited) else error
         } finally {
             withContext(NonCancellable) {
@@ -811,47 +876,45 @@ class SessionStore internal constructor(
     /**
      * Saves a login the server accepted, and opens it. Its record and the list are on the device before anything of the
      * open archive closes; when they cannot be written, nothing changed. It takes the place of [entry], the row its
-     * sign-in started from, or of the row of the same login, and then the server is asked to end that older session.
+     * sign-in started from, or of the row of the same login, and then the server is asked to end that older session. It
+     * has a record of its own, so the older login is whole until the list names the new one.
      */
     private suspend fun commit(fresh: Fresh, entry: SavedArchive?, typed: String?) {
+        // What could not be read at the launch comes first, or the list would lose it.
+        if (unread) take(vault.list())
         val same = rows.value.filter { it.isSame(fresh) }
         val row = entry?.let { from -> rows.value.find { it.id == from.id && it.needsSignIn(now()) } } ?: same.firstOrNull()
-        val others = same.filter { it.id != row?.id }
-        val older = (listOfNotNull(row) + others).mapNotNull { farewell(it) }
-            .filter { it.server != null && it.cookie?.value != fresh.cookie?.value }
-        val before = try { row?.let { read(it.id) } } catch (_: ArchiveException) { null }
-        val id = row?.id ?: newId()
+        val gone = (listOfNotNull(row) + same).distinctBy { it.id }
+        val goneIds = gone.map { it.id }.toSet()
+        val older = gone.mapNotNull { farewell(it) }.filter { it.server != null && it.cookie?.value != fresh.cookie?.value }
+        val id = newId()
         val record = StoredSession(fresh.server.base, fresh.username, fresh.role.name, fresh.noDownload, fresh.cookie?.value,
             fresh.cookie?.expiresAt, fresh.cookie?.secure == true, fresh.cookie?.path ?: "/", fresh.account, fresh.link,
-            added = row?.added?.takeIf { it > 0 } ?: now())
-        val updated = hints.at(fresh.server.base, typed)
-        vault.remember(updated)
-        hints = updated
+            added = row?.added?.takeIf { it > 0 } ?: now(), replaces = row?.id)
         // Without the mark a later launch would open the folder that still has other pictures.
-        if (!markDue()) throw ArchiveException(ApiError.Storage)
+        val marked = markDue() ?: throw ArchiveException(ApiError.Storage)
         val undo = snapshot()
         try {
             vault.save(id, record)
-            setRow(SavedArchive(id, record))
-            for (other in others) {
-                removeRow(other.id)
-                ended += other.id
-            }
+            val saved = SavedArchive(id, record)
+            // In place: the row it replaces turns into it, and the other ones of the same login go.
+            if (row == null) setRow(saved)
+            rows.value = rows.value.map { if (it.id == row?.id) saved else it }.filter { it.id !in goneIds }
+            ended += goneIds
+            if (FIRST_LOGIN in goneIds) imported = true
             openId = id
             opening = newId()
             if (!persist()) throw ArchiveException(ApiError.Storage)
         } catch (error: ArchiveException) {
             undo()
-            unmark()
-            try {
-                if (before != null) vault.save(id, before) else if (row == null) vault.clear(id)
-            } catch (_: ArchiveException) {
-                // Its session is released, so it opens nothing.
-            }
+            if (marked) unmark()
+            // Its session is released, so no launch may take it for a login.
+            if (!erase(id)) ended += id
             throw error
         }
-        ready()?.let { close(it, keepsLogin = it.login != id) }
-        for (other in others) erase(other.id)
+        remember(hints.at(fresh.server.base, typed))
+        ready()?.let { close(it, keepsLogin = it.login !in goneIds) }
+        for (old in goneIds) erase(old)
         start(id, record, Login(fresh.server, fresh.cookie, fresh.role), fresh.noDownload)
         closeForms()
         if (older.isNotEmpty()) scope.launch { for (login in older) launch { logOut(login) } }
@@ -859,15 +922,16 @@ class SessionStore internal constructor(
 
     /** What ends the session of a saved login at its server, or null when there is none to end. */
     private suspend fun farewell(row: SavedArchive): Farewell? {
+        val said = Unconfirmed(row, rows.value)
         val live = ready()?.takeIf { it.login == row.id }?.repository as? HttpArchiveApi
-        if (live != null) return live.jar.cookie?.let { Farewell(row.host, ServerAddress.parse(row.base), it) }
+        if (live != null) return live.jar.cookie?.let { Farewell(said, live.server, it) }
         val record = try {
             read(row.id) ?: return null
         } catch (_: ArchiveException) {
-            return Farewell(row.host, null, null)
+            return Farewell(said, null, null)
         }
         val login = login(record) ?: return null
-        return login.cookie?.let { Farewell(row.host, login.server, it) }
+        return login.cookie?.let { Farewell(said, login.server, it) }
     }
 
     /** False when the server did not confirm it. */
@@ -939,17 +1003,24 @@ class SessionStore internal constructor(
     /** Opens the demo where no archive is open. It is never saved, and it signs nobody out. */
     override suspend fun startDemo() {
         // Build the demo first: if it fails, the current form and server stay as they were.
-        val demo = demoFactory()
+        val demo = try { demoFactory() } catch (error: ArchiveException) { return noDemo(error) }
         changes.withLock {
             if (current.value is Phase.ClearFailed || ready() != null || over.value != null) return@withLock
-            closeForms()
+            val undo = snapshot()
             // None is open now, and a launch from here on shows the list too.
             openId = null
             opening = null
-            if (rows.value.isNotEmpty()) persist()
+            if (rows.value.isNotEmpty() && !persist()) {
+                undo()
+                return@withLock noDemo(ArchiveException(ApiError.Storage))
+            }
+            closeForms()
             publish(Session(++nextGeneration, demo, null, null, Role.ANONYMOUS, false, true, opening = newId()))
         }
     }
+
+    /** The list has no form that could show an error. */
+    private fun noDemo(error: ArchiveException) = if (current.value == Phase.Choose) setWarning(error.error) else throw error
 
     /** Sign Out, Disconnect or Exit Demo; from [Phase.ClearFailed], the retry of the deletion. */
     override suspend fun signOut(generation: Long?) = changes.withLock {
@@ -965,8 +1036,9 @@ class SessionStore internal constructor(
     }
 
     private suspend fun retireAgain(id: String): Boolean = try {
-        read(id)?.let { retire(id, it) } ?: true
+        read(id)?.let { retire(id, it) } ?: true.also { retired -= id }
     } catch (_: ArchiveException) {
+        if (retired.add(id)) persist()
         false
     }
 
@@ -982,8 +1054,9 @@ class SessionStore internal constructor(
     }
 
     /**
-     * Takes a login out of the list for good, then deletes its record. Once the list on the device says that it ended, it
-     * never opens again, also while its record stays. False when neither could be written: then it is still saved.
+     * Takes a login out of the list for good, then deletes its record. Once the list on the device says that it ended, or
+     * the note beside the record, it never opens again, also while its record stays. False when nothing could be written:
+     * then it is still saved.
      */
     private suspend fun forget(row: SavedArchive): Boolean {
         val undo = snapshot()
@@ -993,8 +1066,9 @@ class SessionStore internal constructor(
         if (openId == row.id) { openId = null; opening = null }
         val noted = persist()
         if (erase(row.id)) return true
-        if (!noted) undo()
-        return noted
+        if (noted || row.id in vault.marked()) return true
+        undo()
+        return false
     }
 
     private suspend fun leave(logout: Boolean) {
@@ -1015,7 +1089,9 @@ class SessionStore internal constructor(
             }
             val id = checkNotNull(session.login)
             val row = checkNotNull(rows.value.find { it.id == id })
-            var asks = logout && session.role != Role.ANONYMOUS
+            val said = Unconfirmed(row, rows.value)
+            // A cookie past its date has no session to end.
+            var asks = logout && session.role != Role.ANONYMOUS && api.jar.cookie != null
             val next: Phase
             if (logout) {
                 val gone = forget(row)
@@ -1038,10 +1114,10 @@ class SessionStore internal constructor(
                     }
                 }
             } else {
-                val retired = retireAgain(id)
-                val form = Phase.SignIn(ServerAddress.parse(row.base), reason = EndReason.ENDED, entry = rows.value.find { it.id == id })
-                val blocks = !retired && rows.value.size == 1
-                if (blocks) undeleted += id else if (!retired) setWarning(ApiError.Storage)
+                val cleared = opened?.let { retire(id, it) } ?: retireAgain(id)
+                val form = Phase.SignIn(api.server, reason = EndReason.ENDED, entry = rows.value.find { it.id == id })
+                val blocks = !cleared && rows.value.size == 1
+                if (blocks) undeleted += id else if (!cleared) setWarning(ApiError.Storage)
                 next = if (blocks) Phase.ClearFailed(form) else form
             }
             current.value = next
@@ -1054,7 +1130,7 @@ class SessionStore internal constructor(
                 if (shown is Phase.SignIn) {
                     val local = shown.because(EndReason.LOCAL_ONLY)
                     current.value = if (current.value is Phase.ClearFailed) Phase.ClearFailed(local) else local
-                } else silent.value += row.host
+                } else silent.value += said
             }
         }
     }
@@ -1094,7 +1170,7 @@ class SessionStore internal constructor(
             }
             withContext(NonCancellable) { remove(id) }
         } ?: return
-        withContext(NonCancellable) { if (!logOut(login) && login.host.isNotEmpty()) silent.value += login.host }
+        withContext(NonCancellable) { if (!logOut(login)) silent.value += login.said }
     }
 
     /** Takes a login that is not open out of the list. What it returns still has to end at its server. */
@@ -1126,6 +1202,7 @@ class SessionStore internal constructor(
         opening = null
         // Also a login of version 0.2.0 that could not be read yet.
         imported = true
+        forgets = true
         // One write puts the whole set out of use. Without it nothing is signed out.
         if (!persist()) {
             undo()
@@ -1140,16 +1217,15 @@ class SessionStore internal constructor(
         val demo = ready()?.isDemo == true
         if (!demo) current.value = Phase.Leaving
         val left = (all.map { it.id } + FIRST_LOGIN).filterNot { erase(it) }
-        hints = Hints()
-        try { vault.remember(hints) } catch (error: ArchiveException) { setWarning(error.error) }
+        if (!remember(Hints())) setWarning(ApiError.Storage)
         when {
             demo -> if (left.isNotEmpty()) setWarning(ApiError.LoginKept)
             left.isEmpty() -> current.value = Phase.Connect
             else -> { undeleted += left; current.value = Phase.ClearFailed(Phase.Connect) }
         }
         val logouts: suspend () -> Unit = {
-            val dead = coroutineScope { logins.map { async { it.host.takeUnless { _ -> logOut(it) } } }.awaitAll() }
-            silent.value += dead.filterNotNull().filter { it.isNotEmpty() }
+            val dead = coroutineScope { logins.map { async { it.said.takeUnless { _ -> logOut(it) } } }.awaitAll() }
+            silent.value += dead.filterNotNull()
         }
         if (session != null && api != null) wipe(session, api, logouts) else logouts()
     }

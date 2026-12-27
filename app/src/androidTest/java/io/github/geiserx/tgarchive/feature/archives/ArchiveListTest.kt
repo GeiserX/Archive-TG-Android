@@ -21,6 +21,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
@@ -113,5 +117,35 @@ class ArchiveListTest {
         }
         compose.onNodeWithTag(ArchivesTags.row("1")).assertIsSelected()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, text(R.string.archives_open)))
+    }
+
+    @Test fun r5ARowSaysSignInAgainAsSoonAsItsDatePasses() {
+        saved.archives.value = listOf(SavedArchive("1", "https://archive.example", "reader", expiresAt = System.currentTimeMillis() + 10_000))
+        show(DpSize(411.dp, 891.dp))
+        val again = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, text(R.string.archives_sign_in_again))
+        val row = compose.onNodeWithTag(ArchivesTags.row("1")).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        compose.waitUntil(20_000) { again.matches(row.fetchSemanticsNode()) }
+        compose.onNodeWithTag(ArchivesTags.more("1")).performClick()
+        compose.onNodeWithText(text(R.string.archives_remove)).assertIsDisplayed()
+    }
+
+    @Test fun r5TheTimeIsReadAgainWhenTheAppComesBack() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        val rows = listOf(SavedArchive("1", "https://archive.example", "reader", expiresAt = 1_000_000))
+        var clock = 1_000L
+        var seen = 0L
+        compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) { seen = timeOf(rows) { clock } }
+        }
+        compose.runOnIdle { assertEquals(1_000L, seen) }
+        compose.runOnUiThread {
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            clock = 1_000_001
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        compose.waitUntil(5_000) { seen == 1_000_001L }
     }
 }

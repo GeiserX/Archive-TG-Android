@@ -16,6 +16,7 @@ import io.github.geiserx.tgarchive.media.FileFailure
 import io.github.geiserx.tgarchive.media.MediaFiles
 import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.media.SharedPlayback
+import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.session.SessionActions
@@ -140,8 +141,8 @@ class AppScreensFileFailureTest {
 internal object NoActions : SessionActions {
     override suspend fun restore() = Unit
     override suspend fun connect(input: String) = Unit
-    override suspend fun signIn(username: String, password: String) = Unit
-    override suspend fun signInWithToken(token: String) = Unit
+    override suspend fun signIn(form: Phase.SignIn, username: String, password: String) = Unit
+    override suspend fun signInWithToken(form: Phase.SignIn, token: String) = Unit
     override suspend fun startDemo() = Unit
     override suspend fun signOut(generation: Long?) = Unit
     override suspend fun sessionEnded(generation: Long) = Unit

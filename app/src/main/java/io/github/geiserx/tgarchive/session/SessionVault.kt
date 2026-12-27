@@ -36,6 +36,8 @@ internal class StoredSession(
     val added: Long = 0,
     /** Its session ended. The row stays, and opens a sign-in. */
     val over: Boolean = false,
+    /** The login whose place this one took. While that one is still saved, this one was never finished. */
+    val replaces: String? = null,
 ) {
     /** The same login after its session ended: who it is, without the dead cookie. */
     fun ended() = StoredSession(base, username, role, noDownload, null, null, false, path, account, link, added, over = true)
@@ -84,11 +86,12 @@ data class SavedArchive(
     /** Which share link this is ([StoredSession.link]). */
     internal val link: String? = null,
     private val over: Boolean = false,
-    private val expiresAt: Long? = null,
+    internal val expiresAt: Long? = null,
+    internal val replaces: String? = null,
 ) {
     internal constructor(id: String, record: StoredSession) : this(
         id, record.base, record.username, Role.valueOf(record.role), record.added, record.account, record.link,
-        record.over, record.expiresAt,
+        record.over, record.expiresAt, record.replaces,
     )
 
     val readable: Boolean get() = base.isNotEmpty()
@@ -114,7 +117,16 @@ internal class SavedList(
     val ended: Set<String> = emptySet(),
     /** The login of the versions with one login (0.2.0 and before) was taken over, or there was none. */
     val imported: Boolean = false,
-)
+    /** Logins whose session ended while their record still has the cookie. They open a sign-in, and a launch deletes the cookie. */
+    val over: Set<String> = emptySet(),
+    /** Sign Out of All was written, and the remembered addresses and usernames are not deleted yet. */
+    val forget: Boolean = false,
+) {
+    companion object {
+        /** There is a list, and nothing can ever read it again. Its records have to say which logins there are. */
+        val LOST = SavedList()
+    }
+}
 
 /** The id of the login that comes from a version with one login. Fixed, so an import that starts again makes no second one. */
 internal const val FIRST_LOGIN = "first"
@@ -124,6 +136,7 @@ internal const val FIRST_LOGIN = "first"
  * ever be read; storage that cannot be read now throws [ApiError.Storage].
  */
 internal interface SessionVault {
+    /** Null when none was ever written, and [SavedList.LOST] when it is damaged. */
     suspend fun list(): SavedList?
     suspend fun keep(list: SavedList)
     /** Every login that has a record, also one the list does not name. */
@@ -131,6 +144,11 @@ internal interface SessionVault {
     suspend fun load(id: String): StoredSession?
     suspend fun save(id: String, session: StoredSession)
     suspend fun clear(id: String)
+    /** Notes beside the record of [id] that it has to go, for a launch that finds no list. It says only the id, and never fails. */
+    suspend fun mark(id: String)
+    suspend fun unmark(id: String)
+    /** The ids that [mark] noted. */
+    suspend fun marked(): Set<String>
     /** The record of a version with one login. */
     suspend fun old(): StoredSession?
     suspend fun clearOld()
@@ -171,7 +189,8 @@ internal class AndroidSessionVault(
             .apply { init(spec) }.generateKey()
     }
 
-    private suspend inline fun <reified T> read(from: Sealed): T? = withContext(Dispatchers.IO) {
+    /** A record that nothing can ever read again is deleted, unless there is something to say [instead] of it. */
+    private suspend inline fun <reified T> read(from: Sealed, instead: T? = null): T? = withContext(Dispatchers.IO) {
         val file = from.file
         try {
             val bytes = file.readFully()
@@ -187,11 +206,11 @@ internal class AndroidSessionVault(
         } catch (error: Exception) {
             when (error) {
                 // The record itself is unreadable (tampered, written under a lost key, or
-                // malformed): it can never be recovered, so delete it.
+                // malformed): it can never be recovered.
                 is javax.crypto.AEADBadTagException, is java.security.InvalidKeyException,
                 is IllegalArgumentException -> {
-                    file.delete()
-                    null
+                    if (instead == null) file.delete()
+                    instead
                 }
                 // Keystore or IO trouble can pass: keep the record and report storage.
                 else -> throw ArchiveException(ApiError.Storage)
@@ -234,7 +253,7 @@ internal class AndroidSessionVault(
         throw ArchiveException(ApiError.Storage)
     }
 
-    override suspend fun list() = read<SavedList>(list)
+    override suspend fun list() = read(list, instead = SavedList.LOST)
     override suspend fun keep(list: SavedList) = write(this.list, list)
 
     override suspend fun ids(): Set<String> = withContext(Dispatchers.IO) {
@@ -257,6 +276,26 @@ internal class AndroidSessionVault(
         }
     }
 
+    private fun note(id: String) = File(directory, NOTE + id)
+
+    override suspend fun mark(id: String) = withContext(Dispatchers.IO) {
+        try {
+            note(id).createNewFile()
+        } catch (_: java.io.IOException) {
+            // The list says it too.
+        }
+        Unit
+    }
+
+    override suspend fun unmark(id: String) = withContext(Dispatchers.IO) {
+        note(id).delete()
+        Unit
+    }
+
+    override suspend fun marked(): Set<String> = withContext(Dispatchers.IO) {
+        directory.list().orEmpty().filter { it.startsWith(NOTE) }.mapTo(LinkedHashSet()) { it.removePrefix(NOTE) }
+    }
+
     override suspend fun old() = read<StoredSession>(old)
 
     override suspend fun clearOld() = withContext(Dispatchers.IO) {
@@ -274,5 +313,6 @@ internal class AndroidSessionVault(
 
     private companion object {
         const val RECORD = "archive-login-"
+        const val NOTE = "archive-ended-"
     }
 }
