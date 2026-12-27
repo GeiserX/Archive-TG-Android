@@ -231,7 +231,7 @@ The app follows no redirect, for any request or for the players. So a cookie nev
 
 A user of the server can hold ten sessions, and the eleventh ends the oldest. The app cannot prevent that and shows the ended archive as above.
 
-Settings lists the archives after Connection. With two or more, the bar of Chats has a button with a short name of the open one, which opens the list. No two rows read the same: the path, the day, the time and at last a number tell them apart.
+Settings lists the archives after Connection. With two or more, the bar of Chats has a button with a short name of the open one, which opens the list. When two have the same name, the button also says what tells them apart, and it cuts the name before that part. Each menu reads the clock when it opens, so a login that ran out says so. No two rows read the same: the path, the day, the time and at last a number tell them apart.
 
 ## Screens and navigation
 

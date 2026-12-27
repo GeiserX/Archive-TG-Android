@@ -117,7 +117,7 @@ class AppScreens(
         val kept = kept(session)
         ChatListScreen(
             session, archived, selected, onOpen, onBack, refreshKey = changes, onChat = kept.known::add, left = kept.leftChats,
-            switcher = { if (archives != null) ArchiveSwitcher(archives, session) },
+            switcher = { if (archives != null) ArchiveSwitcher(archives, session.login) },
         )
     }
 

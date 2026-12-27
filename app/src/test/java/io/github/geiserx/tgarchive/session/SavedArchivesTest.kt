@@ -1865,11 +1865,14 @@ class SavedArchivesTest {
         assertEquals(ApiError.Storage, store.connectionProblem.value)
         store.dismissConnectionProblem()
         demo = { MediaRepository() }
+        // The write fails, and nothing can say what the device has now.
         device.failKeep = true
+        device.failList = true
         store.startDemo()
         assertEquals("not before the choice is on the device", Phase.Choose, store.phase.value)
         assertEquals(ApiError.Storage, store.connectionProblem.value)
         device.failKeep = false
+        device.failList = false
         store.startDemo()
         assertTrue(store.open.isDemo)
     }

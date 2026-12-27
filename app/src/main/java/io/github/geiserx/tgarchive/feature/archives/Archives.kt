@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -54,7 +55,6 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.session.Role
 import io.github.geiserx.tgarchive.session.SavedArchive
 import io.github.geiserx.tgarchive.session.SavedArchives
-import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.shared.Group
 import io.github.geiserx.tgarchive.ui.shared.GroupTitle
 import io.github.geiserx.tgarchive.ui.shared.groupRowColors
@@ -86,7 +86,9 @@ internal class ArchiveActions(
     val asked: String?,
     val ask: (String?) -> Unit,
     /** The time by which a row needs a sign-in again. */
-    val now: Long = System.currentTimeMillis(),
+    val now: Long,
+    /** Reads the time again, for a menu that is about to show. */
+    val look: () -> Unit,
 ) {
     companion object {
         const val ALL = "*"
@@ -95,9 +97,12 @@ internal class ArchiveActions(
 
 /** Draw [ArchiveQuestion] beside the list that uses this. */
 @Composable
-internal fun rememberArchiveActions(saved: SavedArchives, openId: String?): ArchiveActions {
+internal fun rememberArchiveActions(
+    saved: SavedArchives, openId: String?, clock: () -> Long = System::currentTimeMillis,
+): ArchiveActions {
     val archives by saved.archives.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    var now by timeOf(archives, clock)
     var asked by rememberSaveable { mutableStateOf<String?>(null) }
     return ArchiveActions(
         archives, openId,
@@ -105,14 +110,15 @@ internal fun rememberArchiveActions(saved: SavedArchives, openId: String?): Arch
         add = { scope.launch { saved.add() } },
         signOut = { id -> scope.launch { saved.signOut(id) } },
         signOutAll = { scope.launch { saved.signOutAll() } },
-        asked = asked, ask = { asked = it }, now = timeOf(archives),
+        asked = asked, ask = { now = clock(); asked = it }, now = now, look = { now = clock() },
     )
 }
 
 /** The time, read again when the date of one of [archives] passes and when the app comes back to the front. */
 @Composable
-internal fun timeOf(archives: List<SavedArchive>, clock: () -> Long = System::currentTimeMillis): Long {
-    var now by remember { mutableLongStateOf(clock()) }
+internal fun timeOf(archives: List<SavedArchive>, clock: () -> Long): MutableLongState {
+    val time = remember { mutableLongStateOf(clock()) }
+    var now by time
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(archives, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -124,7 +130,7 @@ internal fun timeOf(archives: List<SavedArchive>, clock: () -> Long = System::cu
             }
         }
     }
-    return now
+    return time
 }
 
 private const val LONGEST_WAIT_MS = 60_000L
@@ -201,7 +207,7 @@ private fun ArchiveRow(archive: SavedArchive, text: ArchiveText, open: Boolean, 
         }
         Box {
             var expanded by remember { mutableStateOf(false) }
-            IconButton({ expanded = true }, Modifier.size(ArchiveDimens.minTouchTarget).testTag(ArchivesTags.more(archive.id))) {
+            IconButton({ actions.look(); expanded = true }, Modifier.size(ArchiveDimens.minTouchTarget).testTag(ArchivesTags.more(archive.id))) {
                 Icon(
                     painterResource(R.drawable.ic_more), stringResource(R.string.archives_more, text.full),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -276,21 +282,25 @@ internal fun ArchiveQuestion(actions: ArchiveActions) {
 
 /** In the bar of Chats, with two or more saved: which archive is open, and a list to open another one. */
 @Composable
-internal fun ArchiveSwitcher(saved: SavedArchives, session: Session) {
-    val actions = rememberArchiveActions(saved, session.login)
+internal fun ArchiveSwitcher(saved: SavedArchives, openId: String?, clock: () -> Long = System::currentTimeMillis) {
+    val actions = rememberArchiveActions(saved, openId, clock)
     if (actions.archives.size < 2) return
     val texts = archiveTexts(actions.archives)
     val demo = stringResource(R.string.demo_server)
-    val name = shortNames(actions.archives)[session.login] ?: demo
-    val label = stringResource(R.string.archives_switcher, texts[session.login]?.full ?: demo)
+    val name = shortNames(actions.archives)[openId] ?: ShortName(demo)
+    val label = stringResource(R.string.archives_switcher, texts[openId]?.full ?: demo)
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton(
-            { expanded = true },
+            { actions.look(); expanded = true },
             Modifier.widthIn(max = 168.dp).heightIn(min = ArchiveDimens.minTouchTarget).testTag(ArchivesTags.SWITCHER)
                 .semantics { contentDescription = label },
         ) {
-            Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The part that tells it apart takes its room first, and the name gets the rest.
+            Row(Modifier.weight(1f, fill = false)) {
+                Text(name.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (name.apart.isNotEmpty()) Text(name.apart, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            }
             Icon(painterResource(R.drawable.ic_expand), contentDescription = null, Modifier.size(20.dp))
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
@@ -300,7 +310,7 @@ internal fun ArchiveSwitcher(saved: SavedArchives, session: Session) {
             )
             for (archive in actions.archives) key(archive.id) {
                 val text = texts.getValue(archive.id)
-                val open = archive.id == session.login
+                val open = archive.id == openId
                 val state = stateOf(archive, open, actions.now)
                 DropdownMenuItem(
                     text = {

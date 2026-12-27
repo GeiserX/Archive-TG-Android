@@ -313,7 +313,7 @@ class SettingsScreenTest {
             SavedArchive("1", "https://archive.example/family", "reader", Role.VIEWER),
             SavedArchive("2", "https://archive.example/work", "reader", Role.VIEWER),
         )
-        val saved = ArchiveActions(rows, "2", open = {}, add = {}, signOut = {}, signOutAll = {}, asked = null, ask = {})
+        val saved = ArchiveActions(rows, "2", open = {}, add = {}, signOut = {}, signOutAll = {}, asked = null, ask = {}, now = 0, look = {})
         content(session().copy(login = "2"), SettingsState(loading = false), saved = saved)
         scrollTo(SettingsTags.EXIT)
         compose.onNodeWithTag(SettingsTags.EXIT).performClick()
