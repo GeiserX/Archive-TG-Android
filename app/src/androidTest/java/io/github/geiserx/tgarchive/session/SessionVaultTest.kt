@@ -85,7 +85,7 @@ class SessionVaultTest {
     }
 
     /** Writes a record the way version 0.2.0 did: one key for the login and the hints, and the file name in the seal. */
-    private fun writeOld(name: String, json: String) {
+    private fun writeOld(name: String, json: String, alias: String = this.alias) {
         val key = keys.getKey(alias, null) as SecretKey
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
         cipher.updateAAD(name.encodeToByteArray())
@@ -119,6 +119,56 @@ class SessionVaultTest {
         assertNull("no launch can read it", later.old())
         assertEquals("old-cookie", later.load(FIRST_LOGIN)?.value)
         assertEquals("reader", later.hints().username)
+    }
+
+    /** What a kill leaves of a first write: a file beside the real one, empty or half-written. */
+    @Test fun r2AKillInTheFirstWriteOfTheListCostsTheImportNothing() = runBlocking {
+        for (left in listOf(0, 20)) for (name in listOf("archive-list.new", "archive-login-$FIRST_LOGIN.new")) {
+            dir.listFiles()?.forEach { it.deleteRecursively() }
+            vault().remember(Hints())
+            // Nothing listens there, so the check of the login fails and leaves it open.
+            writeOld("archive-session", written.replace("https://archive.example", "http://127.0.0.1:1").replace("\"secure\":true", "\"secure\":false"))
+            File(dir, name).writeBytes(ByteArray(left) { 7 })
+            assertNull("$name $left: there is no list yet", vault().list())
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val store = SessionStore(vault(), scope, { error("no demo") }, { _, _ -> }, null)
+                store.restore()
+                assertEquals("$name $left", FIRST_LOGIN, (store.phase.value as Phase.Ready).session.login)
+            } finally {
+                scope.cancel()
+            }
+            assertEquals(listOf(FIRST_LOGIN), vault().list()?.ids)
+            assertEquals("old-cookie", vault().load(FIRST_LOGIN)?.value)
+            assertNull(vault().old())
+            assertFalse("$name $left", File(dir, name).exists())
+        }
+    }
+
+    @Test fun r2ABackupThatTheVersionBeforeLeftIsReadAndGoesWithItsRecord() = runBlocking {
+        val vault = vault()
+        vault.remember(Hints("https://archive.example", "reader"))
+        writeOld("archive-session", written)
+        // As the platform's class did in a write that a kill cut off: the whole file aside, a part of the next one in its place.
+        val file = File(dir, "archive-session")
+        assertTrue(file.renameTo(File(dir, "archive-session.bak")))
+        file.writeBytes(ByteArray(5))
+        assertEquals("old-cookie", vault().old()?.value)
+        assertFalse(File(dir, "archive-session.bak").exists())
+        assertTrue(file.renameTo(File(dir, "archive-session.bak")))
+        vault().clearOld()
+        assertTrue(dir.list().orEmpty().none { it.startsWith("archive-session") })
+        assertEquals("reader", vault().hints().username)
+    }
+
+    @Test fun r1AFieldOfALaterVersionIsNoDamage() = runBlocking {
+        val vault = vault()
+        vault.save("one", record())
+        vault.keep(SavedList(listOf("one"), "one", "opening", imported = true))
+        writeOld("archive-list", """{"ids":["one"],"open":"one","opening":"opening","imported":true,"later":1}""", "$alias-list")
+        writeOld("archive-login-one", written.dropLast(1) + ""","later":"x"}""", "$alias-one")
+        assertEquals(SavedList(listOf("one"), "one", "opening", imported = true), vault().list())
+        assertEquals("old-cookie", vault().load("one")?.value)
     }
 
     @Test fun r2HintsThatCannotBeReadNowAreNotLostWithTheOldRecord() = runBlocking {

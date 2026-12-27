@@ -3,7 +3,7 @@ package io.github.geiserx.tgarchive.session
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.AtomicFile
+import androidx.core.util.AtomicFile
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import java.io.File
@@ -17,6 +17,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.Cookie
+
+/** How the records and the list are written. A later version can add a field, and this one still reads them after a step back. */
+internal val StoredJson = Json { ignoreUnknownKeys = true }
 
 @Serializable
 internal class StoredSession(
@@ -191,7 +194,7 @@ internal class AndroidSessionVault(
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key(from.alias), GCMParameterSpec(128, bytes, 0, 12))
             cipher.updateAAD(file.baseFile.name.encodeToByteArray())
-            Json.decodeFromString<T>(cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString())
+            StoredJson.decodeFromString<T>(cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString())
         } catch (_: java.io.FileNotFoundException) {
             // Also what a file that is there but cannot be opened throws: that one is not gone.
             if (stands(file)) throw ArchiveException(ApiError.Storage)
@@ -217,7 +220,7 @@ internal class AndroidSessionVault(
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key(to.alias))
             cipher.updateAAD(file.baseFile.name.encodeToByteArray())
-            val sealed = cipher.doFinal(Json.encodeToString(value).encodeToByteArray())
+            val sealed = cipher.doFinal(StoredJson.encodeToString(value).encodeToByteArray())
             val bytes = cipher.iv + sealed
             val output = file.startWrite()
             try {
@@ -237,7 +240,8 @@ internal class AndroidSessionVault(
         }
     }
 
-    // AtomicFile on older Android keeps a .bak during a write and restores it on read.
+    // The class of the platform, which version 0.2.0 used, keeps a .bak during a write on older Android and writes a first
+    // version straight into the file. This one writes beside the file, also the first time, and restores such a .bak.
     private fun stands(file: AtomicFile) = file.baseFile.exists() || File("${file.baseFile.path}.bak").exists()
 
     private fun deleteKey(alias: String) = try {

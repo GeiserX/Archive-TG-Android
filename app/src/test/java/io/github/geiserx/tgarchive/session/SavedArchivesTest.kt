@@ -1249,7 +1249,170 @@ class SavedArchivesTest {
     /** The write of the list fails in [vault], and nobody can see whether it [arrived]. */
     private fun hideTheList(vault: MemoryVault, arrived: Boolean) {
         if (arrived) vault.failKeepLate = true else vault.failKeep = true
-        vault.onStep = { vault.failList = true }
+        vault.failList = true
+    }
+
+    private fun showTheList(vault: MemoryVault) {
+        vault.failKeepLate = false
+        vault.failKeep = false
+        vault.failList = false
+    }
+
+    @Test fun r8ASignOutThatNobodyCanCheckLeavesAllAsItWas() = runBlocking {
+        for (which in listOf("a row", "the open one", "the last one")) for (arrived in listOf(true, false)) {
+            val what = "$which, arrived $arrived"
+            a.requests.clear()
+            val vault = MemoryVault()
+            val store = store(vault)
+            store.restore()
+            if (which == "the open one") store.sign(b)
+            val first = store.sign(a)
+            if (which == "a row") store.sign(b)
+            val rows = store.archives.value.map { it.id }
+            val cookie = checkNotNull(vault.records[first]?.value)
+            hideTheList(vault, arrived)
+            if (which == "a row") store.signOut(first) else store.signOut()
+            assertEquals(what, ApiError.Storage, store.connectionProblem.value)
+            assertEquals(what, rows, store.archives.value.map { it.id })
+            assertEquals(what, cookie, vault.records[first]?.value)
+            if (which != "a row") assertEquals(what, Phase.Choose, store.phase.value)
+            // While the list cannot be read, nothing is written over it.
+            vault.failKeepLate = false
+            vault.failKeep = false
+            val list = vault.list
+            store.add()
+            store.connect(b.base)
+            fails(ApiError.Storage) { store.signIn("later", "p") }
+            assertSame(what, list, vault.list)
+            store.cancelChange()
+            // Then it is read again, and what it says counts.
+            showTheList(vault)
+            store.sign(b, "later")
+            assertEquals(what, !arrived, first in checkNotNull(vault.list).ids)
+            assertEquals(what, !arrived, first in vault.records)
+            assertEquals(what, vault.list?.ids, store.archives.value.map { it.id })
+            assertTrue("$what: its server hears nothing", a.logouts().isEmpty())
+        }
+    }
+
+    @Test fun r8TheLastLoginStaysWhenNothingCanBeStored() = runBlocking {
+        val store = store()
+        store.restore()
+        val only = store.sign(a)
+        device.failKeep = true
+        device.failClear = true
+        store.signOut()
+        assertEquals(Phase.Choose, store.phase.value)
+        assertEquals(ApiError.Storage, store.connectionProblem.value)
+        assertEquals(listOf(only), store.archives.value.map { it.id })
+        assertTrue(a.logouts().isEmpty())
+        val next = store(MemoryVault(device.disk()))
+        next.restore()
+        next.checked()
+        assertEquals("its session lives", only, next.open.login)
+    }
+
+    @Test fun r7AnAddThatNobodyCouldCheckIsFoundWhenTheListReadsAgain() = runBlocking {
+        val store = store()
+        store.restore()
+        val first = store.sign(a)
+        store.add()
+        store.connect(a.base)
+        hideTheList(device, arrived = true)
+        fails(ApiError.Storage) { store.signIn("reader", "p") }
+        val cookies = device.records.values.map { it.value }.toSet()
+        assertEquals(2, cookies.size)
+        assertEquals(first, store.open.login)
+        showTheList(device)
+        store.cancelChange()
+        // The open one is not in that list, and it goes on until the new login takes the place of both.
+        store.sign(a)
+        assertEquals(1, store.archives.value.size)
+        assertEquals(setOf(store.open.login), device.records.keys.toSet<String?>())
+        eventually("both older sessions end") { a.logouts().toSet() == cookies }
+    }
+
+    @Test fun r2AnArchiveAddedBeforeAnyListWasWrittenCostsNoneOfThem() = runBlocking {
+        device.old = old(a)
+        device.failKeep = true
+        val store = store()
+        store.restore()
+        store.checked()
+        assertTrue("the import has its record and no list", FIRST_LOGIN in device.records && device.list == null)
+        store.add()
+        store.connect(b.base)
+        fails(ApiError.Storage) { store.signIn("reader", "p") }
+        assertEquals("no record without a list", setOf(FIRST_LOGIN), device.records.keys.toSet())
+        assertTrue(b.sessions.isEmpty())
+        device.failKeep = false
+        device.steps.clear()
+        store.signIn("reader", "p")
+        val seen = device.steps.toList()
+        assertTrue(seen.any { it.records.size == 2 })
+        for ((step, disk) in seen.withIndex()) {
+            val next = store(MemoryVault(disk))
+            next.restore()
+            assertTrue("step $step", next.phase.value is Phase.Ready)
+            assertTrue("step $step", next.archives.value.none { it.needsSignIn(System.currentTimeMillis()) })
+            assertTrue("step $step", FIRST_LOGIN in next.archives.value.map { it.id })
+        }
+    }
+
+    @Test fun r2ARecordOfTheImportWithoutListAndOldRecordIsNoImport() = runBlocking {
+        device.old = old(a)
+        store().run { restore(); checked(); signOut() }
+        // The list says that it was signed out, a kill came before the deletion, and then the list went missing.
+        val record = device.steps.last { FIRST_LOGIN in it.records }.records
+        a.requests.clear()
+        val store = store(MemoryVault(MemoryVault.Disk(record)))
+        store.restore()
+        assertEquals(Phase.Choose, store.phase.value)
+        assertTrue(store.archives.value.single().needsSignIn(System.currentTimeMillis()))
+        assertTrue(a.requests.isEmpty())
+    }
+
+    @Test fun r2ADamagedListKeepsTheOldRecordUntilAListCanBeRead() = runBlocking {
+        val vault = MemoryVault(MemoryVault.Disk(old = old(a))).also { it.damaged = true }
+        val store = store(vault)
+        store.restore()
+        assertEquals(Phase.Choose, store.phase.value)
+        assertNotNull(vault.old)
+        assertEquals(listOf(FIRST_LOGIN), vault.list?.ids)
+        val later = MemoryVault(vault.disk())
+        val next = store(later)
+        next.restore()
+        assertTrue(next.archives.value.single().needsSignIn(System.currentTimeMillis()))
+        assertNull(later.old)
+        assertTrue(a.requests.isEmpty())
+    }
+
+    @Test fun r4AnOpenIdThatTheListDoesNotNameOpensNothing() = runBlocking {
+        store().run { restore(); sign(a); sign(b) }
+        val (first, second) = device.records.keys.toList()
+        a.requests.clear(); b.requests.clear()
+        for (open in listOf(second, "gone")) {
+            val vault = MemoryVault(MemoryVault.Disk(device.records.toMap(), SavedList(listOf(first), open, "opening", imported = true)))
+            val store = store(vault)
+            store.restore()
+            assertEquals(Phase.Choose, store.phase.value)
+            assertEquals(listOf(first), store.archives.value.map { it.id })
+            assertNull(vault.list?.open)
+            assertEquals(setOf(first), vault.records.keys.toSet())
+        }
+        assertTrue(a.requests.isEmpty() && b.requests.isEmpty())
+    }
+
+    @Test fun r1WhatThisVersionWritesStaysReadableAndANewFieldCostsNothing() {
+        val list = """{"ids":["two","one"],"open":"one","opening":"o","imported":true,"over":["two"],"forget":true}"""
+        val saved = SavedList(listOf("two", "one"), "one", "o", imported = true, over = setOf("two"), forget = true)
+        assertEquals(list, StoredJson.encodeToString(saved))
+        assertEquals(saved, StoredJson.decodeFromString<SavedList>(list))
+        assertEquals(saved, StoredJson.decodeFromString<SavedList>(list.dropLast(1) + ""","later":{"a":[1]}}"""))
+        val record = """{"base":"https://archive.example/a","username":"token:Photos","role":"TOKEN","noDownload":true,"value":"cookie",""" +
+            """"expiresAt":253402300799999,"secure":true,"path":"/","account":"reader","link":"0a1b","added":1700000000000}"""
+        assertEquals(record, StoredJson.encodeToString(StoredJson.decodeFromString<StoredSession>(record)))
+        val newer = StoredJson.decodeFromString<StoredSession>(record.dropLast(1) + ""","later":null}""")
+        assertEquals(record, StoredJson.encodeToString(newer))
     }
 
     @Test fun r7AListThatNobodyCanCheckCostsNeitherLogin() = runBlocking {
@@ -1343,6 +1506,7 @@ class SavedArchivesTest {
         for ((what, disk) in mapOf("no record yet" to before, "a record and no list" to cut)) {
             val vault = MemoryVault(disk).also { it.failOld = true }
             store(vault).restore()
+            assertTrue("$what: it still waits", vault.old != null && vault.list?.imported == false && vault.list?.open == FIRST_LOGIN)
             val later = store(MemoryVault(vault.disk()))
             later.restore()
             later.checked()
