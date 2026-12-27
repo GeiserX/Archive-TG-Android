@@ -99,6 +99,9 @@ data class SavedArchive(
     /** The host as [ServerAddress.name] writes it. */
     val host: String get() = base.substringAfter("://").substringBefore('/')
 
+    /** The host and the path. */
+    val address: String get() = base.substringAfter("://")
+
     /** The path the archive stands under, or nothing. */
     val prefix: String get() = base.substringAfter("://").substringAfter('/', "")
 

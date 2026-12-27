@@ -77,7 +77,12 @@ fun SignInScreen(
                 scope.launch { store.cancelChange() }
             }
         } else null
-        BackHandler(enabled = cancel != null) { cancel?.invoke() }
+        BackHandler(enabled = cancel != null || phase.fromConnect) {
+            if (cancel != null) cancel() else {
+                model.stop()
+                scope.launch { store.backToConnect() }
+            }
+        }
         SignInForm(model, phase, store, limited, modifier, cancel, onRemove, saved) {
             scope.launch { store.changeServer() }
         }

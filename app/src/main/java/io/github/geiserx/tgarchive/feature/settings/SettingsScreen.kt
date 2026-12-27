@@ -242,7 +242,7 @@ internal fun SettingsContent(
                         Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxWidth().testTag(SettingsTags.LIST),
                         contentPadding = PaddingValues(bottom = 24.dp + padding.calculateBottomPadding()),
                     ) {
-                        connection(session)
+                        connection(session, saved?.archives?.find { it.id == session.login && it.readable }?.address)
                         if (saved != null) archives(saved)
                         appearance(theme, onTheme)
                         languages(language, onLanguage)
@@ -329,14 +329,15 @@ private fun LazyListScope.section(title: Int) {
     }
 }
 
-private fun LazyListScope.connection(session: Session) {
+/** [address]: the host with the path the archive stands under, where its saved login says it. */
+private fun LazyListScope.connection(session: Session, address: String?) {
     section(R.string.settings_section_connection)
     item {
         Group {
             ListItem(
                 content = { Text(stringResource(R.string.settings_server)) },
                 supportingContent = {
-                    Text(if (session.isDemo) stringResource(R.string.demo_server) else session.host.orEmpty())
+                    Text(if (session.isDemo) stringResource(R.string.demo_server) else address ?: session.host.orEmpty())
                 },
                 colors = groupRowColors(),
                 // ListItem merges its texts into one node for TalkBack, so the tag sits on the row.

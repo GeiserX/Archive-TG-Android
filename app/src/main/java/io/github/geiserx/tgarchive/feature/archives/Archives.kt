@@ -289,7 +289,7 @@ internal fun ArchiveSwitcher(saved: SavedArchives, openId: String?, clock: () ->
     val demo = stringResource(R.string.demo_server)
     val name = shortNames(actions.archives)[openId] ?: ShortName(demo)
     val label = stringResource(R.string.archives_switcher, texts[openId]?.full ?: demo)
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
         TextButton(
             { actions.look(); expanded = true },

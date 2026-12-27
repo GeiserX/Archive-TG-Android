@@ -315,6 +315,7 @@ class SettingsScreenTest {
         )
         val saved = ArchiveActions(rows, "2", open = {}, add = {}, signOut = {}, signOutAll = {}, asked = null, ask = {}, now = 0, look = {})
         content(session().copy(login = "2"), SettingsState(loading = false), saved = saved)
+        compose.onNodeWithTag(SettingsTags.SERVER).assertTextContains("archive.example/work")
         scrollTo(SettingsTags.EXIT)
         compose.onNodeWithTag(SettingsTags.EXIT).performClick()
         compose.onNodeWithText(text(R.string.settings_sign_out_confirm_title, "archive.example/work")).assertIsDisplayed()

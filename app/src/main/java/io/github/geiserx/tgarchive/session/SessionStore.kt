@@ -33,9 +33,11 @@ sealed interface Phase {
         val form: Any = Any(),
         /** The saved login that has to sign in again. A sign-in that works takes its place. */
         val entry: SavedArchive? = null,
+        /** It came after Connect, so Back goes there. */
+        val fromConnect: Boolean = false,
     ) : Phase {
         /** The same form, once a late [reason] is known: a link or typing in it stays. */
-        internal fun because(reason: EndReason) = SignIn(server, prefilledToken, reason, form, entry)
+        internal fun because(reason: EndReason) = SignIn(server, prefilledToken, reason, form, entry, fromConnect)
     }
     data class Ready(val session: Session) : Phase
 
@@ -797,6 +799,14 @@ class SessionStore internal constructor(
         show(Phase.Connect)
     }
 
+    /** Back from the sign-in that came after Connect. Unlike [changeServer], Connect keeps no way back to it: Back there leaves the app. */
+    suspend fun backToConnect() = changes.withLock {
+        if (over.value != null || (current.value as? Phase.SignIn)?.fromConnect != true) return@withLock
+        trying = null
+        previous = null
+        show(Phase.Connect)
+    }
+
     /** Back to the form before, or out of the forms over the archive. A try that still runs changes nothing any more. */
     suspend fun cancelChange() = changes.withLock {
         trying = null
@@ -827,7 +837,7 @@ class SessionStore internal constructor(
                 if (check.authRequired) {
                     if (over.value == null && (ready() != null || current.value == Phase.Choose)) over.value = Adding(Phase.Connect)
                     previous = null
-                    show(Phase.SignIn(server, ShareLink.fragment(input)))
+                    show(Phase.SignIn(server, ShareLink.fragment(input), fromConnect = true))
                 } else {
                     withContext(NonCancellable) {
                         commit(Fresh(server, null, null, Role.ANONYMOUS, check.noDownload ?: false), entry = null, typed = null)

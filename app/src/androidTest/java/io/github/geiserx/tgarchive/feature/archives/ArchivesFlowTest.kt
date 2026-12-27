@@ -217,6 +217,63 @@ class ArchivesFlowTest {
         assertTrue(one.logouts().isEmpty() && two.logouts().isEmpty())
     }
 
+    @Test fun r3TheSwitcherStaysOpenThroughARotation() {
+        val (first, _) = both()
+        start()
+        waitForText("Chat of two")
+        tap(ArchivesTags.SWITCHER)
+        waitFor(ArchivesTags.choice(first))
+        rotate()
+        waitFor(ArchivesTags.choice(first))
+        tap(ArchivesTags.choice(first))
+        waitForText("Chat of one")
+        compose.onNodeWithTag(ArchivesTags.choice(first)).assertDoesNotExist()
+    }
+
+    private fun back() {
+        val activity = resumed() as MainActivity
+        instrumentation.runOnMainSync { activity.onBackPressedDispatcher.onBackPressed() }
+    }
+
+    private fun backStays(): Boolean {
+        compose.waitForIdle()
+        val activity = resumed() as MainActivity
+        var stays = false
+        instrumentation.runOnMainSync { stays = activity.onBackPressedDispatcher.hasEnabledCallbacks() }
+        return stays
+    }
+
+    @Test fun backOnTheFirstSignInGoesToConnectAndThenOut() {
+        runBlocking { store.restore() }
+        start()
+        waitFor("connect.address")
+        compose.onNodeWithTag("connect.address").performTextReplacement(one.base)
+        compose.onNodeWithTag("connect.submit").performScrollTo().performClick()
+        waitFor("signin.username")
+        back()
+        waitFor("connect.address")
+        compose.onNodeWithTag("connect.address").assertTextContains(one.base)
+        assertFalse("Back here leaves the app", backStays())
+        compose.onNodeWithTag("connect.submit").performScrollTo().performClick()
+        waitFor("signin.username")
+        compose.onNodeWithTag("signin.username").performTextInput("reader")
+        compose.onNodeWithTag("signin.password").performTextInput("p")
+        compose.onNodeWithTag("signin.submit").performClick()
+        waitForText("Chat of one")
+        runBlocking { store.signOut() }
+        waitFor("signin.username")
+        assertFalse("after a sign-out there is nothing to go back to", backStays())
+    }
+
+    @Test fun backOnAnEndedArchiveWithOthersLeavesTheApp() {
+        both()
+        start()
+        waitForText("Chat of two")
+        end()
+        waitFor("signin.changeServer")
+        assertFalse(backStays())
+    }
+
     @Test fun r3ASwitchFromAnOpenChatStartsAtTheChatList() {
         val (first, second) = both()
         start()
