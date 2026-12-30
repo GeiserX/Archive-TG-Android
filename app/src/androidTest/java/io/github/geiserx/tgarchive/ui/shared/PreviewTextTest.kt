@@ -1,5 +1,8 @@
 package io.github.geiserx.tgarchive.ui.shared
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -70,5 +73,18 @@ class PreviewTextTest {
         assertEquals("Sep 30", RelativeDate.icu(Locale.US, RelativeDate.Skeleton.DAY_MONTH, date))
         val time = RelativeDate.icu(Locale.US, RelativeDate.Skeleton.TIME_24, date)
         assertEquals("09:00", time)
+    }
+
+    @Test
+    fun aKindWithoutTextIsReadOnce() {
+        val shown = mutableStateOf(preview(null, null, "voice"))
+        compose.setContent { TGArchiveTheme(dynamicColor = false) { PreviewText(PreviewLine.of(shown.value)) } }
+        for (kind in MediaKindLabel.KNOWN_KINDS) for (sender in listOf(null, "Esme")) {
+            compose.runOnIdle { shown.value = preview(null, sender, kind) }
+            val label = resources.getString(checkNotNull(MediaKindLabel.of(kind)).title)
+            val said = compose.onNodeWithTag(PreviewTextTags.PREVIEW).fetchSemanticsNode().config
+                .getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ")
+            assertEquals("$kind from $sender: $said", 1, said.split(label).size - 1)
+        }
     }
 }

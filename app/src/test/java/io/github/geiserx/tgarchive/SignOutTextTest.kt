@@ -27,4 +27,13 @@ class SignOutTextTest {
                 Regex("device|dispositivo").containsMatchIn(text(folder, "media_saved_copy_note")))
         }
     }
+
+    /** The app keeps the address and the username of a few servers after a sign-out, and forgets older ones. */
+    @Test fun textsAboutOneArchiveSayThatTheAddressMayStay() {
+        for ((folder, may) in mapOf("values" to Regex("server address .*may stay"), "values-es" to Regex("dirección del servidor .*puede"))) {
+            for (name in listOf("archives_account_may_stay", "archives_address_may_stay")) assertTrue("$folder/$name", may.containsMatchIn(text(folder, name)))
+            val all = Regex("deletes what it keeps|borra lo que guarda")
+            assertFalse("$folder: not everything goes", all.containsMatchIn(text(folder, "archives_remove_message")))
+        }
+    }
 }

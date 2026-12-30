@@ -258,14 +258,16 @@ internal class FormStores : ViewModel() {
 @Composable
 private fun Forms(store: SessionStore, form: Phase, pending: PendingShareLink, adds: Boolean = false) {
     val actions = rememberArchiveActions(store, openId = null)
-    val saved: @Composable () -> Unit = { if (!adds) OtherArchives(actions, (form as? Phase.SignIn)?.entry) }
+    val entry = (form as? Phase.SignIn)?.entry
+    val saved: (@Composable () -> Unit)? =
+        if (adds || actions.archives.none { it.id != entry?.id }) null else ({ OtherArchives(actions, entry) })
     if (form is Phase.SignIn) Box(Modifier.fillMaxSize().testTag(RootTags.SIGN_IN)) {
         SignInScreen(
             store, form, incomingLink = pending.link, onLinkConsumed = pending::consume, adds = adds,
             onRemove = { actions.ask(it.id) }, saved = saved,
         )
     } else Box(Modifier.fillMaxSize().testTag(RootTags.CONNECT)) {
-        ConnectScreen(store, incomingLink = pending.link, onLinkConsumed = pending::consume, adds = adds, saved = saved)
+        ConnectScreen(store, incomingLink = pending.link, onLinkConsumed = pending::consume, adds = adds, saved = saved ?: {})
     }
     ArchiveQuestion(actions)
 }

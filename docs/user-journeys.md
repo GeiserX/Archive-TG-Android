@@ -1,6 +1,6 @@
 # User journeys: Archive TG for Android
 
-This report says what happened when AI agents used the app as a person would. It covers version 0.3.0, released on 2026-12-27. The latest round walked that release. The earlier rounds used older builds.
+This report says what happened when AI agents used the app as a person would. It covers version 0.3.0, released on 2026-12-27. The latest round walked that release. The earlier rounds used older builds. Version 0.3.1 fixes some of the findings. No walk has used 0.3.1.
 
 The walkers were AI agents (Gemini and Codex) on Android emulators, with invented demo data. No real person has walked these journeys yet. A separate agent scored each walk from its transcript and screenshots.
 
@@ -22,8 +22,8 @@ The walkers were AI agents (Gemini and Codex) on Android emulators, with invente
 
 | Findings | Blocker | Major | Minor | Cosmetic | Total |
 | --- | --- | --- | --- | --- | --- |
-| Fixed | 2 | 4 | 28 | 18 | 52 |
-| Open | 0 | 0 | 8 | 3 | 11 |
+| Fixed | 2 | 4 | 33 | 19 | 58 |
+| Open | 0 | 0 | 3 | 2 | 5 |
 | Left as it is | 0 | 0 | 2 | 1 | 3 |
 
 A blocker stops a basic job or shows a false status. A major finding needs a workaround from outside the app. With a minor finding, the job takes extra steps or a message confuses. A cosmetic finding has no effect on the job.
@@ -117,7 +117,7 @@ In c2, two taps failed in the test equipment. Neither changed the screen. Both w
 
 ## Findings
 
-"Check" means that a separate agent repeated the problem outside a walk. "Tests" means that automated tests came with the fix, and that no walk has repeated the case. For [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84), the later fixes were also taken out in groups, and their tests failed without them. This was not done for every older test. Findings 58 to 66 come from round 3. That round made no fix.
+"Check" means that a separate agent repeated the problem outside a walk. "Tests" means that automated tests came with the fix, and that no walk has repeated the case. For [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84), the later fixes were also taken out in groups, and their tests failed without them. This was not done for every older test. Findings 58 to 66 come from round 3. That round made no fix. [#92](https://github.com/GeiserX/Archive-TG-Android/pull/92) fixed six of them for version 0.3.1. Each of its fixes was also taken out alone, and a test failed without it.
 
 | # | Severity | Finding | Seen in | State | Proof |
 | --- | --- | --- | --- | --- | --- |
@@ -178,15 +178,15 @@ In c2, two taps failed in the test equipment. Neither changed the screen. Both w
 | 55 | cosmetic | A search result from a direct chat showed the name twice | b3 | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
 | 56 | cosmetic | On a tablet, the title of Settings was out of line with its cards | b7 | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
 | 57 | cosmetic | Map pictures had no name for a screen reader | check | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
-| 58 | minor | The question before a sign-out leaves out facts when the archive is not the open one. It does not say that the server address and the user name stay, but they do. After a new start, the form shows the most recent sign-in, which can be another archive than the last one you left | c2, check | open | repeated by the check, 2 of 2 |
-| 59 | minor | After the server ends a session, the sign-in page shows no way to the other archives until you scroll down. The list below opens them without a password. Nothing in the first view points to that list | c2, check | open | repeated by the check, 2 of 2 |
-| 60 | minor | The menu beside an archive in the list says only "Sign Out", without a name, and covers the next row. The question after it names the right archive | c2, check | open | repeated by the check, 4 of 4 |
+| 58 | minor | The question before a sign-out leaves out facts when the archive is not the open one. It does not say that the server address and the user name stay, but they do. After a new start, the form shows the most recent sign-in, which can be another archive than the last one you left | c2, check | fixed, [#92](https://github.com/GeiserX/Archive-TG-Android/pull/92) | tests |
+| 59 | minor | After the server ends a session, the sign-in page shows no way to the other archives until you scroll down. The list below opens them without a password. Nothing in the first view points to that list | c2, check | fixed, [#92](https://github.com/GeiserX/Archive-TG-Android/pull/92) | tests, at four window and text sizes |
+| 60 | minor | The menu beside an archive in the list says only "Sign Out", without a name, and covers the next row. The question after it names the right archive | c2, check | fixed, [#92](https://github.com/GeiserX/Archive-TG-Android/pull/92) | tests |
 | 61 | minor | Two logins on one server have the same main line in the lists. Only the small second line tells them apart | c2, check | open | repeated by the check, 2 of 2 lists |
-| 62 | minor | When you add a second login on a server that is already in the app, nothing says that the first one stays | c2, check | open | repeated by the check, 2 of 2 pages |
-| 63 | minor | The server address is out of view while you type the password | c1, c2, check | open | repeated by the check, 3 of 3 |
+| 62 | minor | When you add a second login on a server that is already in the app, nothing says that the first one stays | c2, check | fixed, [#92](https://github.com/GeiserX/Archive-TG-Android/pull/92) | tests |
+| 63 | minor | The server address is out of view while you type the password | c1, c2, check | fixed, [#92](https://github.com/GeiserX/Archive-TG-Android/pull/92) | tests, at three window and text sizes. A small phone held sideways has no room for the address while the keyboard is open |
 | 64 | minor | The visible Sign Out button is up to two swipes down in Settings. The three-dot menu at the top also offers Sign Out, but you have to open it to see that | c1, check | open | repeated by the check, 2 of 2 |
 | 65 | minor | At the end of a long day in a chat, the date has scrolled out of sight. This makes a reference to Sunday hard to place | c1, check | open | The check found the date by scrolling up in the demo chat. In a short chat the date was already visible |
-| 66 | cosmetic | In the chat list of the demo, a screen reader gets "Voice message" twice for one message | c1, check | open | repeated by the check, 2 of 2 |
+| 66 | cosmetic | In the chat list of the demo, a screen reader gets "Voice message" twice for one message | c1, check | fixed, [#92](https://github.com/GeiserX/Archive-TG-Android/pull/92) | tests. Nobody listened to TalkBack |
 
 The code review for [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) names one more open fault. In Settings, the row "Downloads are off" can disappear after a start of the app.
 
@@ -195,7 +195,7 @@ The checks also refuted some reports of round 2. After signing out of the last a
 Noted in the walks or the check of round 3, but not repeated on purpose and not counted:
 
 - With one archive, the chat list does not name it. An open chat never names its archive.
-- The message about an ended session speaks of a revoked link, also to a person with a password.
+- The message about an ended session speaks of a revoked link, also to a person with a password. [#92](https://github.com/GeiserX/Archive-TG-Android/pull/92) fixed this, with tests.
 - The demo does not explain "Deleted in Telegram".
 - The names Archive TG (the app) and Archive-TG (the server) are easy to mix up.
 - After a wrong password for a new archive, Cancel stood slightly below the visible part of the page.

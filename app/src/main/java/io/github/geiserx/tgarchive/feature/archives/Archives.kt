@@ -216,7 +216,13 @@ private fun ArchiveRow(archive: SavedArchive, text: ArchiveText, open: Boolean, 
             // Lighter than the group below it, or its edge would not show in the dark.
             DropdownMenu(expanded, onDismissRequest = { expanded = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(archive.exit(actions.now))) },
+                    text = {
+                        // The menu covers rows, so it says itself which archive it is about.
+                        Column(Modifier.padding(vertical = 8.dp)) {
+                            Text(stringResource(archive.exit(actions.now)))
+                            Text(text.full, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
                     onClick = { expanded = false; actions.ask(archive.id) },
                     modifier = Modifier.testTag(ArchivesTags.end(archive.id)),
                 )
@@ -231,6 +237,10 @@ private fun SavedArchive.exit(now: Long): Int = when {
     role == Role.ANONYMOUS -> R.string.settings_disconnect
     else -> R.string.settings_sign_out
 }
+
+/** What the forms can still fill in once [this] one is gone. The app keeps the usernames of a few servers only. */
+private fun SavedArchive.mayStay(): Int =
+    if (role == Role.TOKEN || readable && username == null) R.string.archives_address_may_stay else R.string.archives_account_may_stay
 
 /** Asks before [ArchiveActions.asked] ends, and names it. */
 @Composable
@@ -262,8 +272,11 @@ internal fun ArchiveQuestion(actions: ArchiveActions) {
                     archive?.id == actions.openId && archive?.role == Role.TOKEN -> R.string.settings_sign_out_link_confirm_message
                     archive?.id == actions.openId -> R.string.settings_sign_out_confirm_message
                     exit == R.string.settings_sign_out -> R.string.archives_sign_out_message
+                    archive?.readable == false -> R.string.archives_remove_unreadable_message
                     else -> R.string.archives_remove_message
                 }),
+                // The messages of the open one say it themselves.
+                archive?.takeIf { it.id != actions.openId }?.let { stringResource(it.mayStay()) },
                 stringResource(R.string.archives_others_stay).takeIf { !all && actions.archives.size > 1 },
             ).joinToString("\n\n"), Modifier.verticalScroll(rememberScrollState()))
         },

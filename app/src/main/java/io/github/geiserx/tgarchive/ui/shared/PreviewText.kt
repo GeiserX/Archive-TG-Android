@@ -270,7 +270,8 @@ fun PreviewText(line: PreviewLine?, modifier: Modifier = Modifier) {
     val body = line?.text?.text()
     val sender = line?.sender?.text()
     val format = stringResource(R.string.chats_preview_sender, SENDER_MARK, GLYPH_MARK, BODY_MARK)
-    val glyphLabel = line?.iconLabel?.let { stringResource(it) }
+    // Where the text is the kind itself, the glyph says nothing more.
+    val glyphLabel = line?.iconLabel?.takeIf { line.text != Words.Res(it) }?.let { stringResource(it) }
     val text: AnnotatedString = when {
         line == null -> AnnotatedString(empty)
         line.isService -> buildAnnotatedString {
@@ -321,7 +322,7 @@ fun PreviewText(line: PreviewLine?, modifier: Modifier = Modifier) {
 
 /**
  * The glyph, then a space. Its alternate text is the kind's label, so
- * TalkBack reads "Video" where the eye sees the camera.
+ * TalkBack reads "Video" where the eye sees the camera. No [label]: it is only for the eye.
  */
 private fun AnnotatedString.Builder.appendGlyph(icon: Int?, label: String?) {
     if (icon == null) return

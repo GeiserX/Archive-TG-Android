@@ -20,8 +20,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -40,7 +42,7 @@ import kotlinx.coroutines.launch
 
 /**
  * [adds]: the form stands over what is open, so Cancel and Back return there. It knows no username then, unless a saved
- * login has to sign in again. [saved] stands below the form: the other archives. [onRemove] takes a share link that is
+ * login has to sign in again. [saved] stands below the form: the other archives, if any. [onRemove] takes a share link that is
  * over out of the list.
  */
 @Composable
@@ -52,10 +54,13 @@ fun SignInScreen(
     onLinkConsumed: () -> Unit = {},
     adds: Boolean = false,
     onRemove: (SavedArchive) -> Unit = {},
-    saved: @Composable () -> Unit = {},
+    saved: (@Composable () -> Unit)? = null,
 ) {
     val model: SignInViewModel = viewModel()
     val limited by store.rateLimited.collectAsStateWithLifecycle()
+    val archives by store.archives.collectAsStateWithLifecycle()
+    // A new login stands beside these. One that signs in again only renews its own.
+    val known = if (phase.entry != null) 0 else archives.count { it.base == phase.server.base && it.role != Role.ANONYMOUS }
     val scope = rememberCoroutineScope()
     key(phase.form) {
         model.bind(phase, if (adds) null else store.lastUsername(phase.server))
@@ -83,7 +88,7 @@ fun SignInScreen(
                 scope.launch { store.backToConnect() }
             }
         }
-        SignInForm(model, phase, store, limited, modifier, cancel, onRemove, saved) {
+        SignInForm(model, phase, store, limited, modifier, cancel, onRemove, saved, known) {
             scope.launch { store.changeServer() }
         }
     }
@@ -98,7 +103,9 @@ internal fun SignInForm(
     modifier: Modifier = Modifier,
     cancel: (() -> Unit)? = null,
     onRemove: (SavedArchive) -> Unit = {},
-    saved: @Composable () -> Unit = {},
+    saved: (@Composable () -> Unit)? = null,
+    /** How many logins on this server are in the app already. */
+    known: Int = 0,
     changeServer: () -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -121,6 +128,9 @@ internal fun SignInForm(
     val density = LocalDensity.current
     val account = remember { BringIntoViewRequester() }
     val help = remember { BringIntoViewRequester() }
+    val others = remember { BringIntoViewRequester() }
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     val submit: () -> Unit = {
         if (model.canSubmit(limited)) {
             keyboard?.hide()
@@ -142,12 +152,26 @@ internal fun SignInForm(
                     stringResource(R.string.signin_title), Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.headlineMedium,
                 )
+                // The list stands below the form, out of the first view.
+                if (saved != null) FilledTonalButton(
+                    onClick = {
+                        // A field with the focus would scroll back to itself, also after a rotation.
+                        focus.clearFocus()
+                        focusedField = null
+                        scope.launch { others.bringIntoView() }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("signin.others"),
+                ) { Text(stringResource(R.string.signin_others)) }
                 FormCard {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(stringResource(R.string.signin_server), style = MaterialTheme.typography.labelLarge, color = muted)
                         Text(phase.server.base, style = MaterialTheme.typography.titleMedium)
                     }
                     Text(stringResource(R.string.signin_server_footer), style = MaterialTheme.typography.bodySmall, color = muted)
+                    if (known > 0) Text(
+                        pluralStringResource(R.plurals.signin_known_server, known), Modifier.testTag("signin.known"),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     FilledTonalButton(onClick = { keyboard?.hide(); changeServer() }, enabled = !model.busy,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("signin.changeServer")) {
                         Text(stringResource(R.string.signin_change_server))
@@ -156,7 +180,8 @@ internal fun SignInForm(
                 phase.reason?.let {
                     Text(modifier = Modifier.padding(horizontal = 4.dp), text = stringResource(when (it) {
                         EndReason.EXPIRED -> R.string.signin_notice_expired
-                        EndReason.ENDED -> R.string.api_error_unauthorized
+                        EndReason.ENDED ->
+                            if (phase.entry?.role == Role.TOKEN) R.string.signin_notice_link_ended else R.string.api_error_unauthorized
                         EndReason.LOCAL_ONLY -> R.string.signin_notice_local_sign_out
                     }))
                 }
@@ -203,7 +228,7 @@ internal fun SignInForm(
                                 )
                             }
                             VisibleField(viewport, passwordFocus, { focusedField = "password" }, model.lastPaste, around = help) {
-                                PasswordField(model, submit, it)
+                                PasswordField(model, phase.server.base, submit, it)
                             }
                         }
                         answer()
@@ -219,7 +244,7 @@ internal fun SignInForm(
                     stringResource(R.string.signin_footer_session), Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodySmall, color = muted,
                 )
-                saved()
+                if (saved != null) Box(Modifier.bringIntoViewRequester(others)) { saved() }
                 if (cancel != null) TextButton(cancel, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("signin.cancel")) {
                     Text(stringResource(R.string.common_cancel))
                 }

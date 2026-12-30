@@ -1,0 +1,1 @@
+Small fixes for several archives. When a session ends, a button at the top of the sign-in page takes you to your other archives. The question before a sign-out says what stays on this device. The menu beside an archive names it. The server address shows under the password field. A screen reader says "Voice message" once in the chat list.
