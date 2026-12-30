@@ -6,6 +6,16 @@ them here.
 
 ## Unreleased
 
+## [0.3.1] - 2026-12-30
+
+- When a session ends, the sign-in page has a button at the top that takes you to your other archives.
+- The question before you sign out of an archive that is not open says what stays on this device and what goes.
+- The menu beside an archive names the archive that it signs out of or removes.
+- When you add a login on a server that is already in the app, the sign-in page says that the login you have there stays.
+- The server address shows under the password field, so you still see it while you type. A small phone held sideways has no room for it with the keyboard open.
+- The message about an ended session speaks of a revoked link only when you came in with a share link.
+- A screen reader says the kind of a message without text, such as "Voice message", once in the chat list.
+
 ## [0.3.0] - 2026-12-27
 
 - You can keep several archives signed in and switch between them without a new sign-in: other servers, other accounts and share links. Add one in Settings, and switch there or from the top of Chats.

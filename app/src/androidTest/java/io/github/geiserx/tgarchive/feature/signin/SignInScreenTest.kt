@@ -2,22 +2,30 @@ package io.github.geiserx.tgarchive.feature.signin
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.feature.connect.FormActions
+import io.github.geiserx.tgarchive.session.EndReason
 import io.github.geiserx.tgarchive.session.Phase
+import io.github.geiserx.tgarchive.session.Role
+import io.github.geiserx.tgarchive.session.SavedArchive
 import io.github.geiserx.tgarchive.session.ServerAddress
 import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
@@ -187,5 +195,104 @@ class SignInScreenTest {
         compose.runOnIdle { limited.value = true }
         node("linkTab").performScrollTo().performClick()
         assertUnder("pasteToken")
+    }
+
+    private fun text(id: Int, vararg args: Any) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id, *args)
+
+    /** All of the node [key] shows, above Sign In. */
+    private fun assertWhole(key: String, at: Any) {
+        val shown = compose.onNodeWithTag("signin.$key", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+        val submit = node("submit").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("$key at $at", shown.boundsInRoot.bottom <= submit.top + 1f)
+        assertEquals("$key is cut at $at", shown.size.height.toFloat(), shown.boundsInRoot.height, 1f)
+    }
+
+    @Test fun theWayToTheOtherArchivesShowsBeforeAnyScroll() {
+        val ended = Phase.SignIn(phase.server, reason = EndReason.ENDED, entry = SavedArchive("1", phase.server.base, "reader", over = true))
+        val size = mutableStateOf(DpSize(320.dp, 568.dp) to 1f)
+        model.bind(ended, null)
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(size.value.first)) {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(size.value.second)) {
+                    TGArchiveTheme {
+                        // A new size starts at the top again.
+                        androidx.compose.runtime.key(size.value) {
+                            SignInForm(model, ended, FormActions(), false, saved = {
+                                Column { for (row in 1..3) Text("Archive $row", Modifier.height(64.dp).testTag("signin.row$row")) }
+                            }) {}
+                        }
+                    }
+                }
+            }
+        }
+        for (window in listOf(DpSize(320.dp, 568.dp) to 1f, DpSize(320.dp, 568.dp) to 2f, DpSize(360.dp, 640.dp) to 1f, DpSize(740.dp, 360.dp) to 1f)) {
+            compose.runOnIdle { size.value = window }
+            compose.waitForIdle()
+            assertWhole("others", window)
+            node("row1").assertIsNotDisplayed()
+            // Also from a field, which stays in view while it has the focus.
+            node("password").performScrollTo().performClick()
+            node("others").performScrollTo().performClick()
+            compose.waitForIdle()
+            node("password").assertIsNotFocused()
+            for (row in 1..3) assertWhole("row$row", window)
+        }
+    }
+
+    @Test fun aRotationAfterTheWayToTheOthersDoesNotGoBackToTheField() {
+        model.bind(phase, "reader")
+        val screen = StateRestorationTester(compose)
+        screen.setContent { TGArchiveTheme { SignInForm(model, phase, FormActions(), false, saved = { Text("Archive 1") }) {} } }
+        node("password").performScrollTo().performClick()
+        screen.emulateSavedInstanceStateRestore()
+        node("password").assertIsFocused()
+        node("others").performScrollTo().performClick()
+        screen.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        node("password").assertIsNotFocused()
+    }
+
+    @Test fun withoutOtherArchivesNothingPointsToThem() {
+        model.bind(phase, null)
+        compose.setContent { TGArchiveTheme { SignInForm(model, phase, FormActions(), false) {} } }
+        node("others").assertDoesNotExist()
+        node("known").assertDoesNotExist()
+    }
+
+    @Test fun theServerStaysInViewWhileThePasswordIsTyped() {
+        model.bind(phase, "reader")
+        val height = mutableStateOf(700.dp)
+        val scale = mutableStateOf(1f)
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(scale.value)) {
+                TGArchiveTheme { SignInForm(model, phase, FormActions(), false, Modifier.height(height.value)) {} }
+            }
+        }
+        node("password").performScrollTo().performClick()
+        // The keyboard takes the lower part of the window.
+        for ((window, font) in listOf(340.dp to 1f, 420.dp to 1f, 340.dp to 2f)) {
+            compose.runOnIdle { height.value = window; scale.value = font }
+            compose.waitForIdle()
+            node("password").performTextInput("p")
+            compose.waitForIdle()
+            assertWhole("password", window)
+            assertWhole("passwordServer", window)
+            compose.onNodeWithTag("signin.passwordServer", useUnmergedTree = true)
+                .assertTextEquals(text(R.string.signin_password_server, phase.server.base))
+            compose.runOnIdle { height.value = 700.dp }
+            compose.waitForIdle()
+        }
+    }
+
+    @Test fun anEndedSessionSpeaksOfALinkOnlyToAnArchiveOfALink() {
+        fun over(role: Role) = Phase.SignIn(phase.server, reason = EndReason.ENDED, entry = SavedArchive("1", phase.server.base, "reader", role, over = true))
+        val shown = mutableStateOf(over(Role.VIEWER))
+        compose.setContent { TGArchiveTheme { SignInForm(model, shown.value, FormActions(), false) {} } }
+        for ((role, says) in listOf(Role.VIEWER to R.string.api_error_unauthorized, Role.MASTER to R.string.api_error_unauthorized, Role.TOKEN to R.string.signin_notice_link_ended)) {
+            compose.runOnIdle { shown.value = over(role) }
+            for (message in listOf(R.string.api_error_unauthorized, R.string.signin_notice_link_ended)) {
+                compose.onAllNodesWithText(text(message)).assertCountEquals(if (message == says) 1 else 0)
+            }
+        }
     }
 }

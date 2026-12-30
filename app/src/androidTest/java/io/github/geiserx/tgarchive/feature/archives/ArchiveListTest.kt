@@ -3,6 +3,8 @@ package io.github.geiserx.tgarchive.feature.archives
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,9 +21,11 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -239,5 +243,56 @@ class ArchiveListTest {
         compose.onNodeWithTag(ArchivesTags.more("1")).performClick()
         compose.onNodeWithText(text(R.string.archives_remove)).assertIsDisplayed()
         compose.onNodeWithTag(ArchivesTags.row("1")).assert(again)
+    }
+
+    @Test fun theMenuOfARowNamesItsArchive() {
+        saved.archives.value = listOf(
+            SavedArchive("1", "https://archive.example", "alma"), SavedArchive("2", "https://archive.example", "bruno"),
+        )
+        show(DpSize(320.dp, 568.dp), 2f)
+        for ((id, user) in listOf("1" to "alma", "2" to "bruno")) {
+            compose.onNodeWithTag(ArchivesTags.more(id)).performScrollTo().performClick()
+            compose.onNodeWithTag(ArchivesTags.end(id)).assertIsDisplayed().assertTextContains(text(R.string.settings_sign_out))
+                .assertTextContains("archive.example, $user · ${text(R.string.settings_role_viewer)}").performClick()
+            compose.onNodeWithText(text(R.string.common_cancel)).performClick()
+        }
+    }
+
+    private fun asks(id: String, vararg says: Int) {
+        compose.onNodeWithTag(ArchivesTags.more(id)).performScrollTo().performClick()
+        compose.onNodeWithTag(ArchivesTags.end(id)).performClick()
+        val all = listOf(
+            R.string.archives_sign_out_message, R.string.archives_remove_message, R.string.archives_remove_unreadable_message,
+            R.string.settings_sign_out_confirm_message,
+            R.string.archives_account_may_stay, R.string.archives_address_may_stay,
+        )
+        for (message in all) {
+            val shown = compose.onNode(hasText(text(message), substring = true))
+            if (message in says) shown.assertExists() else shown.assertDoesNotExist()
+        }
+        compose.onNodeWithText(text(R.string.common_cancel)).performClick()
+    }
+
+    @Test fun theQuestionSaysWhatStaysOfAnArchiveThatIsNotOpen() {
+        show(DpSize(411.dp, 891.dp))
+        asks("1", R.string.archives_sign_out_message, R.string.archives_account_may_stay)
+        asks("2", R.string.archives_sign_out_message, R.string.archives_address_may_stay)
+        asks("3", R.string.archives_remove_message, R.string.archives_address_may_stay)
+        asks("4", R.string.archives_remove_message, R.string.archives_account_may_stay)
+        asks("5", R.string.archives_remove_unreadable_message, R.string.archives_account_may_stay)
+    }
+
+    @Test fun theQuestionAboutTheOpenOneSaysItOnce() {
+        saved.archives.value = saved.archives.value.take(2)
+        compose.setContent {
+            TGArchiveTheme(dynamicColor = false) {
+                Surface {
+                    val actions = rememberArchiveActions(saved, "1")
+                    Column(Modifier.verticalScroll(rememberScrollState())) { ArchiveRows(actions) }
+                    ArchiveQuestion(actions)
+                }
+            }
+        }
+        asks("1", R.string.settings_sign_out_confirm_message)
     }
 }

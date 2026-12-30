@@ -4,7 +4,7 @@
     <string name="app_name" translatable="false">Archive TG</string>
 
     <!-- Errors from the archive server, one per kind (APIError.message). -->
-    <string name="api_error_unauthorized">Your session on this server ended. It may have expired, been signed out elsewhere, or the link may have been revoked. Sign in again.</string>
+    <string name="api_error_unauthorized">Your session on this server ended. It may have expired or been signed out elsewhere. Sign in again.</string>
     <string name="api_error_forbidden">Downloads are off for this login.</string>
     <string name="api_error_access_denied">This login does not have access to that.</string>
     <string name="api_error_not_found">This chat is no longer available to this login.</string>
@@ -63,11 +63,17 @@
     <string name="signin_change_server">Other Server</string>
     <string name="signin_server">Server</string>
     <string name="signin_server_footer">Your password or link goes only to this server.</string>
+    <plurals name="signin_known_server">
+        <item quantity="one">The login you already have on this server stays.</item>
+        <item quantity="other">The logins you already have on this server stay.</item>
+    </plurals>
+    <string name="signin_others">Show Other Archives</string>
     <string name="signin_method">Sign in with</string>
     <string name="signin_method_account">Account</string>
     <string name="signin_method_link">Share link</string>
     <string name="signin_username">Username</string>
     <string name="signin_password">Password</string>
+    <string name="signin_password_server">For %1$s</string>
     <string name="signin_password_show">Show password</string>
     <string name="signin_password_hide">Hide password</string>
     <string name="signin_password_footer">Copied your password from a message? Tap %1$s, then %2$s to check it.</string>
@@ -77,6 +83,7 @@
     <string name="signin_submit">Sign In</string>
     <string name="signin_footer_session">Archive TG keeps one session for each archive and asks its server to end it when you sign out.</string>
     <string name="signin_notice_expired">Your session expired. Sign in again.</string>
+    <string name="signin_notice_link_ended">Your session on this server ended. It may have expired, or the link may have been revoked. Sign in again.</string>
     <string name="signin_notice_local_sign_out">Archive TG couldn\'t confirm the sign-out with your server. The session may stay open there until it expires.</string>
     <!-- Tabs. -->
     <string name="tab_chats">Chats</string>
@@ -306,8 +313,11 @@
     <string name="archives_remove">Remove</string>
     <string name="archives_remove_this">Remove This Archive</string>
     <string name="archives_remove_title">Remove %1$s from this device?</string>
-    <string name="archives_remove_message">Archive TG takes this archive off your list and deletes what it keeps about it on this device. Nothing changes on its server.</string>
+    <string name="archives_remove_message">Archive TG takes this archive off your list and removes its entry from this device. Nothing changes on its server.</string>
+    <string name="archives_remove_unreadable_message">Archive TG takes this archive off your list and removes its entry from this device. If it can read the login by then, it asks the server to end the session. If not, the session may stay open there until it expires.</string>
     <string name="archives_sign_out_message">Archive TG asks this server to end the session, and removes the login from this device.</string>
+    <string name="archives_account_may_stay">The server address and your username may stay on this device to fill in next time. Files you saved elsewhere stay where you saved them.</string>
+    <string name="archives_address_may_stay">The server address may stay on this device to fill in next time. Files you saved elsewhere stay where you saved them.</string>
     <string name="archives_others_stay">Your other archives stay on this device.</string>
     <plurals name="archives_sign_out_all_title">
         <item quantity="one">Sign out of %1$d archive?</item>

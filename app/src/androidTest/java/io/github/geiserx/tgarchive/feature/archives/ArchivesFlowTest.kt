@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -357,7 +358,8 @@ class ArchivesFlowTest {
         waitFor(RootTags.SIGN_IN)
         compose.onNodeWithText(text(R.string.api_error_unauthorized)).assertExists()
         compose.onNodeWithTag(ArchivesTags.row(second)).assertDoesNotExist()
-        compose.onNodeWithTag(ArchivesTags.row(first)).performScrollTo().performClick()
+        tap("signin.others")
+        compose.onNodeWithTag(ArchivesTags.row(first)).assertIsDisplayed().performClick()
         waitForText("Chat of one")
         // Its mark stays, and a tap on it opens its sign-in over what is open.
         tap(ArchivesTags.SWITCHER)
@@ -587,5 +589,25 @@ class ArchivesFlowTest {
         } finally {
             host.close()
         }
+    }
+
+    @Test fun aSecondLoginOnAServerSaysThatTheFirstOneStays() {
+        runBlocking { store.restore(); store.connect(one.base); store.signIn("reader", "p"); store.add(); store.connect(two.base) }
+        start()
+        waitFor("signin.username")
+        compose.onNodeWithTag("signin.known").assertDoesNotExist()
+        runBlocking { store.cancelChange(); store.add(); store.connect(one.base) }
+        waitFor("signin.known")
+        compose.onNodeWithTag("signin.known").assertIsDisplayed()
+            .assertTextEquals(resumed().resources.getQuantityString(R.plurals.signin_known_server, 1))
+        compose.onNodeWithTag("signin.username").performTextInput("alma")
+        compose.onNodeWithTag("signin.password").performTextInput("p")
+        compose.onNodeWithTag("signin.submit").performClick()
+        waitFor(ArchivesTags.SWITCHER)
+        assertEquals("as it said", listOf("reader", "alma"), store.archives.value.map { it.username })
+        // The sign-in of a login that is over renews only that one.
+        end()
+        waitFor("signin.username")
+        compose.onNodeWithTag("signin.known").assertDoesNotExist()
     }
 }

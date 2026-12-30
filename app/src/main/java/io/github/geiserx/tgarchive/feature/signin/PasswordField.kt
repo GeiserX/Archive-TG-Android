@@ -16,13 +16,15 @@ import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.feature.connect.pastedText
 
 @Composable
-internal fun PasswordField(model: SignInViewModel, submit: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PasswordField(model: SignInViewModel, server: String, submit: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     OutlinedSecureTextField(
         state = model.password,
         modifier = modifier.testTag("signin.password"),
         enabled = !model.busy,
         label = { Text(stringResource(R.string.signin_password)) },
+        // Part of the field, so it stays in view with the keyboard open.
+        supportingText = { Text(stringResource(R.string.signin_password_server, server), Modifier.testTag("signin.passwordServer")) },
         shape = MaterialTheme.shapes.medium,
         textObfuscationMode = if (model.reveal) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None,
