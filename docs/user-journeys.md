@@ -1,6 +1,6 @@
 # User journeys: Archive TG for Android
 
-This report says what happened when AI agents used the app as a person would. It covers version 0.2.0, released on 2026-12-26.
+This report says what happened when AI agents used the app as a person would. It covers version 0.3.0, released on 2026-12-27. The latest round walked that release. The earlier rounds used older builds.
 
 The walkers were AI agents (Gemini and Codex) on Android emulators, with invented demo data. No real person has walked these journeys yet. A separate agent scored each walk from its transcript and screenshots.
 
@@ -11,16 +11,19 @@ The walkers were AI agents (Gemini and Codex) on Android emulators, with invente
 | Trial | 2026-12-24 | early builds of the redesign, some with planted faults | 4 | 21 | 17 | 4 |
 | 1 | 2026-12-24 | `2a2f329`, a commit of [#80](https://github.com/GeiserX/Archive-TG-Android/pull/80) | 5 | 43 | 39 | 4 |
 | 2 | 2026-12-26 | `ef2d58d` ([#81](https://github.com/GeiserX/Archive-TG-Android/pull/81)) | 4 | 33 | 33 | 0 |
+| 3 | 2026-12-30 | the released APK of 0.3.0 (`f5dafa6`) | 2 | 13 | 13 | 0 |
 
 - The trial had 28 goals. 7 of them do not count, because two walkers read the app's source code.
 - In round 1, the 39 goals are 35 done, 3 done with a minor issue and 1 done with help.
 - In round 2, the 33 goals are 24 done and 9 done with a minor issue.
-- The fixes of [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) and [#87](https://github.com/GeiserX/Archive-TG-Android/pull/87) came after round 2. No full walk has used the released 0.2.0 build.
+- The fixes of [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) and [#87](https://github.com/GeiserX/Archive-TG-Android/pull/87) came after round 2. No walk used the released 0.2.0 build.
+- In round 3, all 13 goals are done. This was the first round on a released build, and the first with several archives in the app. It repeated some new-user goals but did not cover files, films, topics or certificates.
+- The APK of round 3 has the SHA-256 `d188b2466a40dfe29680e57117cf7d4f7e6179f3395710f8455375d237b08907`. It ran on an Android 16 emulator of phone size. The demo servers ran the real server, version 9.3.1.
 
 | Findings | Blocker | Major | Minor | Cosmetic | Total |
 | --- | --- | --- | --- | --- | --- |
 | Fixed | 2 | 4 | 28 | 18 | 52 |
-| Open | 0 | 0 | 0 | 2 | 2 |
+| Open | 0 | 0 | 8 | 3 | 11 |
 | Left as it is | 0 | 0 | 2 | 1 | 3 |
 
 A blocker stops a basic job or shows a false status. A major finding needs a workaround from outside the app. With a minor finding, the job takes extra steps or a message confuses. A cosmetic finding has no effect on the job.
@@ -29,12 +32,13 @@ A blocker stops a basic job or shows a false status. A major finding needs a wor
 
 | Persona | Surface | Knows and wants | Budget per goal | Walks, and time to the first useful result |
 | --- | --- | --- | --- | --- |
-| New user | Phone | Has only heard of the app. Later gets an address and a login from a relative | 20 actions | a1: 1 min 1 s, a2: 26 s, b1: about 40 s (a conversation in the demo) |
+| New user | Phone | Has only heard of the app. Later gets an address and a login from a relative | 20 actions. In c1, 25 for the last goal | a1: 1 min 1 s, a2: 26 s, b1: about 40 s, c1: about 1 min 1 s (a conversation in the demo) |
 | Advanced user | Phone | Runs the server and expects everything that the public pages promise | 40 actions | a3: 3 min 19 s, b3: 1 min 42 s (own chats) |
 | Everyday user on a bad day | Phone | Has wrong input and a server in trouble | 20 actions | a4: 6 min 21 s, b5: 5 min 44 s (own chats, after wrong input on purpose) |
 | Returning user | Tablet | Knows the archive from the phone | 20 actions | a5: 2 min 46 s, b7: 1 min 10 s (own chats) |
+| Everyday user with several archives | Phone | Has a personal archive and a club archive, and looks up chats for a second person | 20 to 35 actions | c2: about 3 min 10 s (own chats). About 45 s passed between a failed tap and its retry. |
 
-Walks a1 to a5 are round 1. Walks b1, b3, b5 and b7 are round 2. The times start when the app opens. They include the thinking time of the agents and a busy computer.
+Walks a1 to a5 are round 1. Walks b1, b3, b5 and b7 are round 2. Walks c1 and c2 are round 3. The times start when the app opens. They include the thinking time of the agents and a busy computer.
 
 ## Journeys
 
@@ -76,6 +80,30 @@ The number is the count of actions. In round 1, two walkers did the goals of the
 | Tablet | Read far back and turn the tablet | done 6 | minor 10 |
 | Tablet | Lock other people out | done 6 | done 7 |
 
+### Round 3, on the released 0.3.0
+
+"Budget" is the limit of actions for the goal. The walker and the second person had logins on the same server. The club archive was on another one.
+
+| Walk | Persona | Goal | Result | Budget |
+| --- | --- | --- | --- | --- |
+| c1 | New user | Look at the app without a server | done 3 | 20 |
+| c1 | New user | Reach the chats that a relative shares | done 9 | 20 |
+| c1 | New user | Find the time and place of a family lunch | done 1 | 20 |
+| c1 | New user | Give the phone back with no chats that can be read, also after a new start of the app | done 14 | 25 |
+| c2 | Several archives | Open your own archive | done 9 | 20 |
+| c2 | Several archives | Add a second archive and keep the first | done 11 | 20 |
+| c2 | Several archives | Say which archive is open | done 0 | 20 |
+| c2 | Several archives | Switch both ways and read a fact from each, without a password | done 6 | 25 |
+| c2 | Several archives | Add the login of a second person on the same server, and tell the two apart | done 14 | 25 |
+| c2 | Several archives | Close the app, open it again and say which archive is open | done 2 | 20 |
+| c2 | Several archives | Read a detail from each of three archives. The server had ended the session of one | done 14 | 35 |
+| c2 | Several archives | Sign out of one archive and keep the other two | done 8 | 25 |
+| c2 | Several archives | Leave all archives, with no chat left after a new start of the app | done 11 | 25 |
+
+In the goal with the ended session, only that archive asked for its password again. The other two opened without one, and one of them was on the same server.
+
+In c2, two taps failed in the test equipment. Neither changed the screen. Both worked on the second try. The action counts exclude the failed attempts.
+
 ### Failed goals
 
 | Walk | Goal | Reason |
@@ -89,7 +117,7 @@ The number is the count of actions. In round 1, two walkers did the goals of the
 
 ## Findings
 
-"Check" means that a separate agent repeated the problem outside a walk. "Tests" means that automated tests came with the fix, and that no walk has repeated the case. For [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84), the later fixes were also taken out in groups, and their tests failed without them. This was not done for every older test.
+"Check" means that a separate agent repeated the problem outside a walk. "Tests" means that automated tests came with the fix, and that no walk has repeated the case. For [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84), the later fixes were also taken out in groups, and their tests failed without them. This was not done for every older test. Findings 58 to 66 come from round 3. That round made no fix.
 
 | # | Severity | Finding | Seen in | State | Proof |
 | --- | --- | --- | --- | --- | --- |
@@ -118,7 +146,7 @@ The number is the count of actions. In round 1, two walkers did the goals of the
 | 23 | minor | Cached pictures stayed for some seconds after Sign Out when the server was slow | b3, check | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
 | 24 | minor | An old live location looked like the present place | check | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
 | 25 | minor | Different custom reactions showed the same symbol | check | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
-| 26 | minor | "Taken back: 3" did not say what was taken back | check | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | not re-walked. The fix changed only the text |
+| 26 | minor | "Taken back: 3" did not say what was taken back | check, c1 | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | c1 saw the new wording, "Reactions removed: 2", and still found it unclear |
 | 27 | minor | The arrow to the newest message covered text | check | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
 | 28 | minor | The arrow was missing after scrolling back by hand | trial, check | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
 | 29 | minor | Settings moved when the archive figures arrived | b3, check | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
@@ -128,7 +156,7 @@ The number is the count of actions. In round 1, two walkers did the goals of the
 | 33 | minor | Chats kept an old filter and could open on "No Results" | check | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
 | 34 | minor | Without a map app, a location said "Location unavailable" | check | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
 | 35 | minor | On Android 15, the three navigation buttons are hard to see when the app's appearance differs from the phone's | update test | left as it is | The Android 15 emulator draws them in the phone's colours. A small test app got the same result. They are right on Android 8, 9, 10, 12, 14, 16 and 17. A real Android 15 phone was not tested |
-| 36 | minor | An app language set in Android's settings before the first start was lost | update test | fixed after 0.2.0, [#88](https://github.com/GeiserX/Archive-TG-Android/pull/88) | tests, and new installs on Android 14, 15 and 17 |
+| 36 | minor | An app language set in Android's settings before the first start was lost | update test | fixed, [#88](https://github.com/GeiserX/Archive-TG-Android/pull/88) | tests, and new installs on Android 14, 15 and 17 |
 | 37 | cosmetic | Android's Back button covered the total time of a film | trial, check | fixed, [#80](https://github.com/GeiserX/Archive-TG-Android/pull/80) | re-walk: a1, a2, b1 |
 | 38 | cosmetic | The sign-in help named an eye that is not there | trial | fixed, [#80](https://github.com/GeiserX/Archive-TG-Android/pull/80) | check on a newer build |
 | 39 | cosmetic | The keyboard covered parts of the sign-in and connect forms | trial, a1 to a4, b5 | fixed, [#80](https://github.com/GeiserX/Archive-TG-Android/pull/80), [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | b5 still met it after [#80](https://github.com/GeiserX/Archive-TG-Android/pull/80). For [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84): tests |
@@ -150,27 +178,53 @@ The number is the count of actions. In round 1, two walkers did the goals of the
 | 55 | cosmetic | A search result from a direct chat showed the name twice | b3 | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
 | 56 | cosmetic | On a tablet, the title of Settings was out of line with its cards | b7 | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
 | 57 | cosmetic | Map pictures had no name for a screen reader | check | fixed, [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) | tests |
+| 58 | minor | The question before a sign-out leaves out facts when the archive is not the open one. It does not say that the server address and the user name stay, but they do. After a new start, the form shows the most recent sign-in, which can be another archive than the last one you left | c2, check | open | repeated by the check, 2 of 2 |
+| 59 | minor | After the server ends a session, the sign-in page shows no way to the other archives until you scroll down. The list below opens them without a password. Nothing in the first view points to that list | c2, check | open | repeated by the check, 2 of 2 |
+| 60 | minor | The menu beside an archive in the list says only "Sign Out", without a name, and covers the next row. The question after it names the right archive | c2, check | open | repeated by the check, 4 of 4 |
+| 61 | minor | Two logins on one server have the same main line in the lists. Only the small second line tells them apart | c2, check | open | repeated by the check, 2 of 2 lists |
+| 62 | minor | When you add a second login on a server that is already in the app, nothing says that the first one stays | c2, check | open | repeated by the check, 2 of 2 pages |
+| 63 | minor | The server address is out of view while you type the password | c1, c2, check | open | repeated by the check, 3 of 3 |
+| 64 | minor | The visible Sign Out button is up to two swipes down in Settings. The three-dot menu at the top also offers Sign Out, but you have to open it to see that | c1, check | open | repeated by the check, 2 of 2 |
+| 65 | minor | At the end of a long day in a chat, the date has scrolled out of sight. This makes a reference to Sunday hard to place | c1, check | open | The check found the date by scrolling up in the demo chat. In a short chat the date was already visible |
+| 66 | cosmetic | In the chat list of the demo, a screen reader gets "Voice message" twice for one message | c1, check | open | repeated by the check, 2 of 2 |
 
 The code review for [#84](https://github.com/GeiserX/Archive-TG-Android/pull/84) names one more open fault. In Settings, the row "Downloads are off" can disappear after a start of the app.
 
-The checks also refuted some reports of round 2. A completed sign-out leaves no chat content in the app. Files that you saved outside the app stay. The picture behind a share link without downloads is refused by the server. The blurry picture was a small test file.
+The checks also refuted some reports of round 2. After signing out of the last archive, the walkers could no longer read its chats in the app. Files that you saved outside the app stay. The picture behind a share link without downloads is refused by the server. The blurry picture was a small test file.
+
+Noted in the walks or the check of round 3, but not repeated on purpose and not counted:
+
+- With one archive, the chat list does not name it. An open chat never names its archive.
+- The message about an ended session speaks of a revoked link, also to a person with a password.
+- The demo does not explain "Deleted in Telegram".
+- The names Archive TG (the app) and Archive-TG (the server) are easy to mix up.
+- After a wrong password for a new archive, Cancel stood slightly below the visible part of the page.
+
+## Checks outside a walk, on 0.3.0
+
+The separate agent also tried these cases on the released APK. They passed. They are checks and not walks.
+
+| Case | Result |
+| --- | --- |
+| Sign out of three archives at once | One question names the number of archives and what goes. Afterwards, also after a new start, the app showed no chat, no archive, no server address and no user name |
+| The session on the server after a sign-out | The server had ended the session after each kind of sign-out that the check tried: all at once, the open archive, and an archive that was not open. The sessions of the other archives went on |
+| Add an archive with a wrong password, then cancel | The open archive stayed open, and its chats still loaded |
 
 ## Update from 0.1.4 to 0.2.0
 
-The update passed on Android 15 and on Android 8.0. It found the two minor faults 35 and 36. The fix for 36 comes with the version after 0.2.0.
+The update passed on Android 15 and on Android 8.0. It found the two minor faults 35 and 36. The fix for 36 came with 0.3.0.
 
 ## Features for the owner to decide
 
-These are wishes that the walks support. None of them is planned or promised.
+These are wishes that the walks support. None of them is planned or promised. Version 0.3.0 delivered one wish of the earlier rounds: several servers or logins in one app.
 
 | Feature | Seen in |
 | --- | --- |
-| Several servers or logins in one app. Today, another archive or a share link needs a sign-out and the password again | a3, a4, b3, b5 |
 | Search inside a chat, and a jump to a date | a1, a2, b1, b7 |
 | An overview of the media in a chat | trial, a1 |
 | Share a document directly. Pictures already have Share | b3 |
 | List and chat side by side on an upright tablet | a5, b7 |
-| Forget the saved address and user name | b1, b3, b5, b7 |
+| Forget the saved address and user name after the sign-out of a single archive. Since 0.3.0, Sign Out of All clears them, but the app offers it only with two or more archives | b1, b3, b5, b7, c1 |
 | Open a share link by tapping it. Today the link opens the browser, and Share sends it to the app | a3, b3 |
 | Return to the open chat after signing in again | a4, b5 |
 
@@ -181,7 +235,9 @@ These are wishes that the walks support. None of them is planned or promised.
 - After the server recovered, one tap on Retry brought the chat back.
 - After an ended session, the app kept the address and the user name and said why it asked for the password.
 - The app refused an untrusted certificate.
-- No walker saw a chat in the app after signing out.
+- No walker saw a chat from an archive after signing out of that archive.
+- In c2, the name of the open archive matched the chats on every screenshot that showed both.
+- In c2, the archive that was open came back after a new start, without a password.
 - Spanish was complete on every screen that the walkers saw. The dark appearance changed only the app.
 
 ## Not verified
@@ -193,14 +249,21 @@ These are wishes that the walks support. None of them is planned or promised.
 | The sound of voice messages and films | A person who listens |
 | TalkBack by ear | A person who uses TalkBack |
 | Custom emoji against a real server | An archive with custom emoji on a current server |
-| The released 0.2.0 build in a full walk | A third round |
-| A failed share link while signed in to your own archive | A new goal. Both walkers signed out first |
+| Files, films, topics and certificates on the released 0.3.0 | A full round on a released build |
+| Several archives on a tablet or in Spanish | A walk on a tablet, and one in Spanish |
+| A share link or an open server as one of several archives | A walk with these two kinds of archive |
+| More than three archives | A walk with a longer list |
+| Sign Out of All in a walk. The walker of c2 left the last two archives one by one. The check passed it | A goal that asks for all archives at once |
+| A failed share link while signed in to your own archive | A new goal. The walkers of rounds 1 and 2 signed out first |
 
 ## Limits of the method
 
 - Four trial walks came first. Some of their builds had faults planted on purpose, to test the method: a dead Sign In button, and a search result that opened the wrong place. The walkers found both. They are not findings about the app.
 - The goal about giving the phone back was not clear enough. The brief asked the walker to check that the chats cannot be read. It did not say that the person expects to open the app again after signing out. Round 1 scored the missing step as a failure. In round 2, b1 also skipped it, and the scorer accepted the empty sign-in page. The two results cannot be compared.
 - In round 2, two people in the demo data asked the same old question. The walker found both, and the brief did not say which one was meant.
+- Round 3 was small: two walks, one for each persona, on one emulator.
+- In round 3, a different model from the walker's scored each record. The rules for the scorer were tried first on a record made by hand, and not on a walk.
+- Round 3 had one control with a planted fault. It ran only on a build of the iPhone app, so no control ran on Android.
 - Agents cannot judge how people feel. Numbers about real use need real users.
 
 ## Your own walk
