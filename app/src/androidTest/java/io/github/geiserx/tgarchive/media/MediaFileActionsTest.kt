@@ -69,12 +69,26 @@ class MediaFileActionsTest {
     )
 
     private fun files(open: (String) -> InputStream = { instrumentation.context.assets.open(it) }) =
-        MediaFiles(root, open, { null })
+        MediaFiles(root, open, { null }).also { made += it }
+
+    private val made = mutableListOf<MediaFiles>()
 
     @After fun clean() {
         scope.cancel()
-        root.deleteRecursively()
+        // A cancelled transfer still removes its own files. Wait for it, as the app does before a wipe.
+        runBlocking { made.forEach { it.cancelAll() } }
+        delete(root)
     }
+
+    // The app deletes cancelled copies in the background. File.walk fails an assertion when a folder
+    // goes while it looks, so these two read a folder that is gone as an empty one.
+    private fun delete(file: File) {
+        file.listFiles()?.forEach(::delete)
+        file.delete()
+    }
+
+    private fun filesIn(folder: File): List<File> =
+        folder.listFiles().orEmpty().flatMap { if (it.isDirectory) filesIn(it) else listOf(it) }
 
     private fun waitFor(condition: () -> Boolean) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
@@ -220,7 +234,7 @@ class MediaFileActionsTest {
         }
         // Dispatchers.Main (not immediate): the job resumes from staging only once the main thread is free.
         val queued = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        fun staged() = root.walkTopDown().filter { it.isFile && it.name == "voice.ogg" }.toList()
+        fun staged() = filesIn(root).filter { it.name == "voice.ogg" }
         var launched = false
         try {
             lateinit var actions: MediaFileActions
